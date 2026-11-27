@@ -19,10 +19,10 @@ from prophet.config import SummarySettings
 NOW = datetime(2026, 10, 30, 12, 30, tzinfo=UTC)
 ISSUE = NOW.replace(minute=0)
 LEVELS = {'v': [450, 500, 600, 700], 'n': [10, 20, 50, 80], 't': [100000, 200000, 500000, 800000],
-          'kp': [4, 5, 6, 7], 'ap': [27, 48, 80, 112], 'dst': [-30, -50, -100, -150],
+          'kp': [4, 5, 6, 7], 'ap': [27, 48, 80, 132], 'dst': [-30, -50, -100, -150],
           'bt': [5, 10, 15, 20], 'bx': [5, 10, 15, 20], 'by': [5, 10, 15, 20],
-          'bz': [-5, -10, -15, -20], 'f10_7': [75, 150, 190],
-          's10': [65, 150, 215], 'm10': [72, 144, 167], 'y10': [81, 148, 165]}
+          'bz': [-5, -10, -15, -20], 'f10_7': [150, 190],
+          's10': [150, 215], 'm10': [144, 167], 'y10': [148, 165]}
 
 
 def release(product, *, future_peak=None, peak_lead=12, speed=500., threshold_peak_lead=None):
@@ -237,6 +237,43 @@ def test_risk_levels_use_absolute_values_and_all_five_colors(value, expected):
     assert charts.risk_level(None, [value], LEVELS['v']) == expected
 
 
+@pytest.mark.parametrize('metric,value,expected', [
+    ('bz', 20, 0), ('bz', -4.99, 0), ('bz', -5, 1), ('bz', -20, 4),
+    ('dst', 150, 0), ('dst', -29.99, 0), ('dst', -30, 1), ('dst', -150, 4),
+    ('ap', 131, 3), ('ap', 132, 4),
+])
+def test_risk_threshold_boundaries_apply_to_observations_and_forecasts(metric, value, expected):
+    assert charts.risk_level({'value': value}, [], LEVELS[metric]) == expected
+    assert charts.risk_level(None, [value], LEVELS[metric]) == expected
+
+
+@pytest.mark.parametrize('values,expected', [
+    ((75., 65., 72., 81.), 0),
+    ((75.01, 65.01, 72.01, 81.01), 0),
+    ((149.99, 149.99, 143.99, 147.99), 0),
+    ((150., 150., 144., 148.), 1),
+    ((189.99, 214.99, 166.99, 164.99), 1),
+    ((190., 215., 167., 165.), 2),
+])
+def test_summary_applies_solar_risk_thresholds(monkeypatch, tmp_path, values, expected):
+    f10_7, s10, m10, y10 = values
+    current, _, _ = install_sources(monkeypatch, tmp_path)
+    current['f10_7']['value'] = f10_7
+    solar = SolarIndices(as_of=NOW, items=[
+        dict(metric=metric, value=value, observed_at=ISSUE)
+        for metric, value in [('s10', s10), ('m10', m10), ('y10', y10)]
+    ])
+    monkeypatch.setattr(charts, 'read_solar_indices', AsyncMock(return_value=solar))
+    outlooks = {'f10_7': [f10_7], 's10': [s10], 'm10': [m10], 'y10': [y10]}
+    monkeypatch.setattr(charts, 'render_charts', Mock(return_value=({}, outlooks)))
+    result, _ = asyncio.run(charts.build_summary())
+    radio = result['observations']['radio']
+    assert {item['title']: item['risk_level'] for item in radio['items']} == {
+        'F10.7': expected, 'S10': expected, 'M10': expected, 'Y10': expected,
+    }
+    assert radio['risk_level'] == expected
+
+
 @pytest.mark.parametrize('configured', [
     {'cme_grace_hours': -1}, {'critical_levels': {'kp': []}}, {'critical_levels': {'kp': [4, 6, 5]}},
 ])
@@ -262,7 +299,7 @@ def test_speed_risk_uses_only_current_and_three_hourly_forecast_points(monkeypat
 @pytest.mark.parametrize('peak_lead,included', [(1, False), (2, False), (3, True), (6, True), (9, False), (12, False)])
 def test_kp_ap_risk_uses_only_current_and_two_three_hour_forecast_points(monkeypatch, tmp_path, peak_lead, included):
     _, _, forecasts = install_sources(monkeypatch, tmp_path)
-    forecasts['geomagnetic-activity'] = release('geomagnetic-activity', future_peak=150.,
+    forecasts['geomagnetic-activity'] = release('geomagnetic-activity', future_peak=132.,
                                                peak_lead=peak_lead, threshold_peak_lead=peak_lead)
     result, _ = asyncio.run(charts.build_summary())
     kp, ap, _ = result['observations']['geo']['items']

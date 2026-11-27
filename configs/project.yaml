@@ -14,17 +14,17 @@ prophet:
       n: [10, 20, 50, 80]
       t: [100000, 200000, 500000, 800000]
       kp: [4, 5, 6, 7]
-      ap: [27, 48, 80, 112]
+      ap: [27, 48, 80, 132]
       dst: [-30, -50, -100, -150]
       bt: [5, 10, 15, 20]
       bx: [5, 10, 15, 20]
       by: [5, 10, 15, 20]
       bz: [-5, -10, -15, -20]
-      # Solar activity bands: doi:10.1029/2020SW002496, Table 1.
-      f10_7: [75, 150, 190]
-      s10: [65, 150, 215]
-      m10: [72, 144, 167]
-      y10: [81, 148, 165]
+      # Elevated and high solar activity boundaries: doi:10.1029/2020SW002496, Table 1.
+      f10_7: [150, 190]
+      s10: [150, 215]
+      m10: [144, 167]
+      y10: [148, 165]
 
 # Observation sources and historical horizons.
 clio:

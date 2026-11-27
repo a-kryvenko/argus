@@ -222,10 +222,10 @@ def read_observations(now):
 
 def risk_level(point, future, levels):
     values = ([point['value']] if point else []) + list(future)
-    magnitudes = [abs(value) for value in values if math.isfinite(value)]
-    if not magnitudes:
+    values = [value for value in values if math.isfinite(value)]
+    if not values or not levels:
         return 0
-    peak = max(magnitudes)
+    peak = -min(values) if all(level < 0 for level in levels) else max(map(abs, values))
     return min(4, sum(peak >= abs(level) for level in levels))
 
 

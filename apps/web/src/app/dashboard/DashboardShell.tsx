@@ -45,7 +45,12 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   }
   const current = dashboardLinks.find(link => link.href === pathname);
   const account = !login && user ? { username: user.username, role: user.groups.includes('admins') ? 'Administrator' : 'Member', signingOut, logout } : undefined;
-  const groups = !login && user ? navigation.map(group => ({ ...group, items: group.items.filter(item => item.href !== '/dashboard/risk/leo' && (!item.permission || user.permissions.includes(item.permission))) })).filter(group => group.items.length) : [];
+  const groups = !login && user ? navigation
+    .map(group => ({
+      ...group,
+      items: group.items.filter(item => !item.permission || user.permissions.includes(item.permission)),
+    }))
+    .filter(group => group.items.length > 0) : [];
   return <SessionContext value={login ? null : user}>
     <WorkspaceShell section={login ? 'Sign in' : current?.title ?? 'Dashboard'} contentId="dashboard-content" status={account?.role ?? (login ? 'Account access' : 'Opening workspace')} navigationGroups={groups} account={account}>
       <div className="dashboard dark dashboard-pane">

@@ -103,6 +103,16 @@ test("overview, chart and shared workspace navigation", async ({
     fullPage: true,
   });
   await expect(page.getByRole('navigation', { name: 'Analytics', exact: true }).getByRole('link', { name: 'Overview', exact: true })).toHaveAttribute('aria-current', 'page');
+  const main = page.getByRole('navigation', { name: 'Main navigation' });
+  const risks = page.getByRole('navigation', { name: 'Risk assessments' });
+  await expect(main.locator('svg')).toHaveCount(0);
+  await expect(risks.locator('svg')).toHaveCount(0);
+  await expect(main.getByRole('link', { name: 'Drag risk', exact: true })).toHaveCount(0);
+  await expect(risks.getByRole('link', { name: 'Drag risk', exact: true })).toHaveAttribute('href', '/dashboard/risk/leo');
+  await expect(risks.getByRole('link', { name: 'GIC risk', exact: true })).toHaveAttribute('href', '/dashboard/risk/gic');
+  await page.setViewportSize({ width: 900, height: 1000 });
+  await expect(main.getByText('Overview', { exact: true })).toBeVisible();
+  await expect(risks.getByText('GIC risk', { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -159,6 +169,9 @@ test("mobile workspace menu closes on navigation; users remain contained", async
   await page.getByText('Resources', { exact: true }).click();
   const menu = page.getByRole('navigation', { name: 'Mobile resources' });
   await expect(menu).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByText('Overview', { exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Drag risk', exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'GIC risk', exact: true })).toBeVisible();
   await menu.getByRole('link', { name: 'Users & access', exact: true }).click();
   await expect(menu).toBeHidden();
   await expect(

@@ -44,16 +44,18 @@ IntelligenceClient = Annotated[httpx.AsyncClient, Depends(intelligence_client)]
 MonitoringClient = Annotated[httpx.AsyncClient, Depends(monitoring_client)]
 
 
-async def read_response(client: httpx.AsyncClient, method: str, base: str, path: str, token: str, *,
+async def read_response(client: httpx.AsyncClient, method: str, base: str, path: str, token: str | None, *,
                         deadline: float, max_bytes: int, accepted: tuple[int, ...],
-                        params=None, body=None) -> Reply:
+                        params=None, body=None, data=None) -> Reply:
     timeout = httpx.Timeout(deadline, connect=min(deadline, 10), pool=min(deadline, 2))
+    headers = {'Accept-Encoding': 'identity'}
+    if token is not None:
+        headers['Authorization'] = f'Bearer {token}'
     try:
         async with asyncio.timeout(deadline):
             async with client.stream(
                 method, base.rstrip('/') + path, follow_redirects=False, timeout=timeout,
-                headers={'Authorization': f'Bearer {token}', 'Accept-Encoding': 'identity'},
-                params=params, json=body,
+                headers=headers, params=params, json=body, data=data,
             ) as response:
                 if response.status_code not in accepted:
                     return Reply(response.status_code)

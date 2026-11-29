@@ -15,8 +15,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from api.routers.dashboard import router as dashboard_router
 from api.routers.density_advisory import router as density_advisory_router
 from api.routers.drag_monitor import router as drag_monitor_router
+from api.routers.gic import router as gic_router
 from api.routers.healthcheck import router as healthcheck_router
 from api.services.authentication import dashboard_origins
+from api.services.gic import MagnetometerMonitor
 from api.services.upstream import upstream_client
 
 
@@ -27,9 +29,11 @@ PREFIX = '/api/v1'
 async def lifespan(application: FastAPI):
     setup_sentry(include_request_data=False)
     try:
-        async with upstream_client() as intelligence, upstream_client(max_connections=16) as monitoring:
+        async with (upstream_client() as intelligence, upstream_client(max_connections=16) as monitoring,
+                    upstream_client(max_connections=8) as magnetometers):
             application.state.intelligence_client = intelligence
             application.state.monitoring_client = monitoring
+            application.state.magnetometer_monitor = MagnetometerMonitor(magnetometers)
             yield
     finally:
         await dispose_engine()
@@ -92,6 +96,7 @@ def create_app() -> FastAPI:
     router.include_router(dashboard_router)
     router.include_router(drag_monitor_router)
     router.include_router(density_advisory_router)
+    router.include_router(gic_router)
     router.include_router(healthcheck_router)
     application.include_router(router)
     return application

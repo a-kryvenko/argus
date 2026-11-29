@@ -1,8 +1,3 @@
-import DragRiskIcon from '@/components/DragRiskIcon';
-import {
-  LayoutDashboard,
-  UsersRound,
-} from "lucide-react";
 export const navigation = [
   {
     title: "Analytics",
@@ -10,7 +5,6 @@ export const navigation = [
       {
         href: "/dashboard",
         title: "Overview",
-        icon: LayoutDashboard,
         permission: null,
       },
     ],
@@ -21,7 +15,11 @@ export const navigation = [
       {
         href: "/dashboard/risk/leo",
         title: "Drag risk",
-        icon: DragRiskIcon,
+        permission: null,
+      },
+      {
+        href: "/dashboard/risk/gic",
+        title: "GIC risk",
         permission: null,
       },
     ],
@@ -32,7 +30,6 @@ export const navigation = [
       {
         href: "/dashboard/users",
         title: "Users & access",
-        icon: UsersRound,
         permission: "users.manage",
       },
     ],

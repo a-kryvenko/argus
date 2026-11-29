@@ -118,5 +118,5 @@
 .dashboard .login-card { width: 100%; max-width: 420px; padding: 28px; border: 1px solid hsl(var(--border)); background: hsl(var(--card)); border-radius: 4px; }
 @media (max-width: 760px) {
   .dashboard .dashboard-content { padding: 22px 16px 16px; gap: 20px; }
-  .dashboard-pane, .dashboard .dashboard-login, .dashboard .dashboard-pending { min-height: calc(100svh - 102px); }
+  .dashboard-pane, .dashboard .dashboard-login, .dashboard .dashboard-pending { min-height: calc(100svh - var(--mobile-header-height)); }
 }

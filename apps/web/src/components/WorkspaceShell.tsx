@@ -1,22 +1,21 @@
 'use client';
-import DragRiskIcon from '@/components/DragRiskIcon';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Activity, BookOpen, ChartNoAxesCombined, ChevronRight, CircleHelp, LayoutGrid, Menu, LogOut, Radio, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { BookOpen, ChevronRight, CircleHelp, Menu, LogOut, ShieldCheck } from 'lucide-react';
 import { useDemo } from '../app/demo/_components/DemoContext';
 import { breadcrumbs } from './breadcrumbs';
 import styles from './workspace.module.css';
 
 const navigation = [
-  { href: '/', label: 'Overview', icon: LayoutGrid },
-  { href: '/live', label: 'Observations', icon: Radio },
-  { href: '/forecast', label: 'Forecast', icon: Activity },
-  { href: '/metrics', label: 'Metrics', icon: ChartNoAxesCombined },
-  { href: '/dashboard/risk/leo', label: 'Drag risk', icon: DragRiskIcon },
+  { href: '/', label: 'Overview' },
+  { href: '/live', label: 'Observations' },
+  { href: '/forecast', label: 'Forecast' },
+  { href: '/metrics', label: 'Metrics' },
+  { href: '/dashboard/risk/leo', label: 'Drag risk' },
 ];
 
-export type WorkspaceNavigationGroup = { title: string; items: { href: string; title: string; icon: LucideIcon }[] };
+export type WorkspaceNavigationGroup = { title: string; items: { href: string; title: string }[] };
 type WorkspaceAccount = { username: string; role: string; signingOut: boolean; logout: () => void };
 function Account({ account }: { account: WorkspaceAccount }) {
   return <details className={styles.account}>
@@ -29,31 +28,35 @@ export default function WorkspaceShell({ children, section, contentId = 'forecas
   children: ReactNode; section: string; contentId?: string; status?: string; statusTone?: 'neutral' | 'good' | 'warning'; navigationGroups?: WorkspaceNavigationGroup[]; account?: WorkspaceAccount;
 }) {
   const pathname = usePathname();
-  const textNavigation = !pathname.startsWith('/dashboard');
   const demo = useDemo();
   const hrefFor = (href: string) => demo ? demo.href(href) : href;
   const currentPath = demo ? pathname.replace(/^\/demo/, '') || '/' : pathname;
   const items = demo ? [
     ...navigation.filter(item => ['/', '/live', '/forecast'].includes(item.href)),
-    { href: '/leo', label: 'LEO density scenario', icon: DragRiskIcon },
-    { href: '/forecast/solar-events', label: 'Solar events · CME', icon: Activity },
-  ] : navigation;
-  return <div className={styles.workspace} data-demo={!!demo} data-text-navigation={textNavigation} onMouseDownCapture={event => {
+    { href: '/leo', label: 'LEO density scenario' },
+    { href: '/forecast/solar-events', label: 'Solar events · CME' },
+  ] : navigation.filter(({ href }) => !navigationGroups.some(group => group.items.some(item => item.href === href)));
+  return <div className={styles.workspace} data-demo={!!demo} onMouseDownCapture={event => {
     if (event.button === 0 && event.target instanceof Element && event.target.closest('.recharts-wrapper, [data-chart]')) event.preventDefault();
   }}>
     <a className={styles.skipLink} href={`#${contentId}`}>Skip to {section.toLowerCase()}</a>
     <aside className={styles.sidebar} aria-label="Workspace navigation">
       <Link className={styles.brand} href={hrefFor('/')} aria-label="Argus SunWatch home"><span>ARGUS<small>SUNWATCH</small></span></Link>
-      <nav className={`${styles.navigation} ${textNavigation ? styles.textNavigation : ''}`} aria-label="Main navigation">
-        {items.map(({ href, label, icon: Icon }) => {
+      <nav className={styles.navigation} aria-label="Main navigation">
+        {items.map(({ href, label }) => {
           const active = href === '/' ? currentPath === '/' : currentPath === href || currentPath.startsWith(`${href}/`);
           return <Link href={hrefFor(href)} key={href} aria-label={label} title={label} aria-current={active ? 'page' : undefined}>
-            {!textNavigation && <Icon size={17} strokeWidth={1.5} aria-hidden="true" />}<span>{label}</span>{active && <span className={styles.navMarker} />}
+            <span>{label}</span>{active && <span className={styles.navMarker} />}
           </Link>;
         })}
       </nav>
       {navigationGroups.length > 0 && <div className={styles.secondaryNavigation}>{navigationGroups.map(group => <div key={group.title}>
-        <div className={styles.navLabel}>{group.title}</div><nav className={styles.navigation} aria-label={group.title}>{group.items.map(({ href, title, icon: Icon }) => <Link href={href} key={href} aria-label={title} title={title} aria-current={pathname === href ? 'page' : undefined}><Icon size={17} strokeWidth={1.5} aria-hidden="true" /><span>{title}</span>{pathname === href && <span className={styles.navMarker} />}</Link>)}</nav>
+        <div className={styles.navLabel}>{group.title}</div>
+        <nav className={styles.navigation} aria-label={group.title}>
+          {group.items.map(({ href, title }) => <Link href={href} key={href} aria-current={pathname === href ? 'page' : undefined}>
+            <span>{title}</span>{pathname === href && <span className={styles.navMarker} />}
+          </Link>)}
+        </nav>
       </div>)}</div>}
       {!demo && <div className={styles.sidebarBottom}>
         <div className={styles.navLabel}>RESOURCES</div>

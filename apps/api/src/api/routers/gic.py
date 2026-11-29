@@ -1,0 +1,14 @@
+from common.schemas.response import ApiResponse, success_response
+from fastapi import APIRouter, Depends, Request
+
+from api.schemas.gic import GicSnapshot
+from api.services.authentication import current_user
+from api.services.gic import MagnetometerMonitor
+
+router = APIRouter(prefix='/dashboard/risk/gic', tags=['dashboard'])
+
+
+@router.get('', dependencies=[Depends(current_user)], response_model=ApiResponse[GicSnapshot])
+async def gic_snapshot(request: Request):
+    monitor: MagnetometerMonitor = request.app.state.magnetometer_monitor
+    return success_response(await monitor.snapshot())

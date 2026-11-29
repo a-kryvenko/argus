@@ -12,7 +12,11 @@ const navigation = [
   { href: '/live', label: 'Observations' },
   { href: '/forecast', label: 'Forecast' },
   { href: '/metrics', label: 'Metrics' },
-  { href: '/dashboard/risk/leo', label: 'Drag risk' },
+];
+
+const publicRiskNavigation = [
+  { href: '/risk/drag', label: 'Drag risk' },
+  { href: '/risk/gic', label: 'GIC risk' },
 ];
 
 export type WorkspaceNavigationGroup = { title: string; items: { href: string; title: string }[] };
@@ -31,11 +35,12 @@ export default function WorkspaceShell({ children, section, contentId = 'forecas
   const demo = useDemo();
   const hrefFor = (href: string) => demo ? demo.href(href) : href;
   const currentPath = demo ? pathname.replace(/^\/demo/, '') || '/' : pathname;
+  const dashboard = pathname === '/dashboard' || pathname.startsWith('/dashboard/');
   const items = demo ? [
     ...navigation.filter(item => ['/', '/live', '/forecast'].includes(item.href)),
     { href: '/leo', label: 'LEO density scenario' },
     { href: '/forecast/solar-events', label: 'Solar events · CME' },
-  ] : navigation.filter(({ href }) => !navigationGroups.some(group => group.items.some(item => item.href === href)));
+  ] : dashboard ? navigation : [...navigation, ...publicRiskNavigation];
   return <div className={styles.workspace} data-demo={!!demo} onMouseDownCapture={event => {
     if (event.button === 0 && event.target instanceof Element && event.target.closest('.recharts-wrapper, [data-chart]')) event.preventDefault();
   }}>

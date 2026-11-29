@@ -7,7 +7,7 @@ from api.db.session import get_request_db_session
 from api.main import app, create_app
 
 
-def test_dashboard_does_not_expose_public_routes(monkeypatch):
+def test_dashboard_does_not_expose_go_api_routes(monkeypatch):
     async def unused_session():
         yield SimpleNamespace(rollback=AsyncMock())
 

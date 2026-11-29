@@ -1,5 +1,5 @@
-import GicRiskView from './GicRiskView';
+import GicRiskView from '@/components/gic/GicRiskView';
 
 export default function GicRiskPage() {
-  return <GicRiskView />;
+  return <GicRiskView endpoint="/dashboard/risk/gic" />;
 }

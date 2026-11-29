@@ -20,7 +20,7 @@ const statusTimeout = 5 * time.Second
 
 type reader interface {
 	ready(context.Context) error
-	readRelease(context.Context, string, string) (release, error)
+	readReleaseConditional(context.Context, string, string, string) (release, error)
 	status(context.Context, time.Time, float64) ([]forecastStatus, error)
 	solarIndices(context.Context) (solarIndices, error)
 	verification(context.Context, string) (json.RawMessage, error)
@@ -75,8 +75,16 @@ func newHandler(db reader, token, summaryPath string, densityMaxAge float64, pre
 			detail(w, 404, "Unknown forecast product")
 			return
 		}
-		data, err := db.readRelease(r.Context(), product, id)
+		conditional := product == densityProduct && id == ""
+		var ifNoneMatch string
+		if conditional {
+			ifNoneMatch = r.Header.Get("If-None-Match")
+		}
+		data, err := db.readReleaseConditional(r.Context(), product, id, ifNoneMatch)
 		switch {
+		case errors.Is(err, errReleaseNotModified):
+			w.Header().Set("ETag", releaseETag(data.ID))
+			w.WriteHeader(http.StatusNotModified)
 		case errors.Is(err, pgx.ErrNoRows):
 			code := http.StatusServiceUnavailable
 			if id != "" {
@@ -86,6 +94,9 @@ func newHandler(db reader, token, summaryPath string, densityMaxAge float64, pre
 		case err != nil:
 			unavailable(w, "Forecast storage is not ready", err)
 		default:
+			if conditional {
+				w.Header().Set("ETag", releaseETag(data.ID))
+			}
 			writeJSON(w, 200, data)
 		}
 	}

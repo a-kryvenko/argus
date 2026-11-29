@@ -146,6 +146,7 @@ def route_text(service, target, *, keepalive=True, public_api=None):
     if public_api:
         extra_upstream, _, public_backend = upstream_config(public_api, HTTP['public-api'].port, keepalive, 'public_backend')
         upstreams += extra_upstream
+        locations += location('= /api/v1/risk/gic', backend, target)
         locations += location('~ ^/api/v1/(?!dashboard(?:/|$))', public_backend, public_api)
     return f'''{upstreams}server {{
 {resolver}    listen {settings.router_host}:{settings.router_port} bind;

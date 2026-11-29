@@ -1,14 +1,18 @@
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from functools import partial
 import hashlib
+from threading import Event
 from types import ModuleType, SimpleNamespace
 from uuid import uuid4
 
+import httpx
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 from common.schemas.forecast_release import ForecastRelease
 from common.schemas.leo_drag import LeoDragAssessment, LeoDragRequest
-from intelligence import drag, main
+from intelligence import cli, drag, main
 
 REQUEST = dict(altitude_km=400, inclination_deg=51.6, mass_kg=100,
                effective_area_m2=1, drag_coefficient=2.2, horizon_hours=24)
@@ -32,7 +36,8 @@ def release(monkeypatch):
                                artifacts=[dict(name='atmospheric_density', csv_text=csv,
                                                sha256=hashlib.sha256(csv.encode()).hexdigest(),
                                                row_count=len(frame), columns=list(frame.columns), model_info={})])
-    monkeypatch.setattr(drag, 'fetch_release', lambda _: build(frame))
+    monkeypatch.setattr(drag, '_latest_density', drag._DensityCache())
+    monkeypatch.setattr(drag, 'fetch_release', lambda _, **kwargs: build(frame))
     monkeypatch.setattr(drag, 'get_config', lambda: SimpleNamespace(models_registry={'models': {'atmospheric_density': {'max_age_hours': 6}}}))
     monkeypatch.setenv('INTELLIGENCE_SERVICE_TOKEN', 'impact-token')
     return frame
@@ -61,6 +66,82 @@ def test_validated_release_and_request_are_delegated(release, backend):
     assert arguments['density'].observed_at == release.observed_at.iloc[0]
     assert arguments['release_id'] is not None
     assert arguments['computed_at'] >= arguments['density'].issue_time
+
+
+def test_latest_drag_reuses_conditional_grid_and_loads_a_new_release(release, backend, monkeypatch):
+    first = drag.fetch_release('atmospheric-density')
+    release['rho_kg_m3'] *= 1.1
+    second = drag.fetch_release('atmospheric-density')
+    requests = []
+
+    def respond(request):
+        assert request.url.path == '/internal/v1/forecasts/atmospheric-density/latest'
+        requests.append(request.headers.get('If-None-Match'))
+        if len(requests) == 2:
+            return httpx.Response(304, headers={'ETag': f'"{first.release_id}"'})
+        if len(requests) == 4:
+            return httpx.Response(503)
+        selected = first if len(requests) == 1 else second
+        return httpx.Response(200, content=selected.model_dump_json())
+
+    monkeypatch.setenv('FORECASTS_URL', 'https://prophet.test')
+    monkeypatch.setenv('FORECASTS_SERVICE_TOKEN', 'test-token')
+    monkeypatch.setattr(drag, 'fetch_release', partial(cli.fetch_release, transport=httpx.MockTransport(respond)))
+    request = LeoDragRequest(**REQUEST)
+    for _ in range(3):
+        assert drag.assess_drag(request) is backend.result
+    with pytest.raises(drag.DragNotReadyError):
+        drag.assess_drag(request)
+
+    cold, hit, updated = [arguments for _, arguments in backend.calls]
+    assert requests == [None, f'"{first.release_id}"', f'"{first.release_id}"', f'"{second.release_id}"']
+    assert hit['density'] is cold['density']
+    assert hit['computed_at'] >= cold['computed_at']
+    assert updated['release_id'] == second.release_id
+    assert updated['density'].predictions[0].cells[0].rho_kg_m3 != hit['density'].predictions[0].cells[0].rho_kg_m3
+
+
+def test_cached_grid_is_rejected_after_the_freshness_limit(release, backend, monkeypatch):
+    current = drag.fetch_release('atmospheric-density')
+    times = iter([current.issue_time, current.issue_time + timedelta(hours=6, seconds=1)])
+    monkeypatch.setattr(drag, 'datetime', SimpleNamespace(now=lambda _: next(times)))
+    monkeypatch.setattr(drag, 'fetch_release', lambda _, known_release_id: current if known_release_id is None else None)
+    request = LeoDragRequest(**REQUEST)
+    assert drag.assess_drag(request) is backend.result
+    with pytest.raises(drag.DragNotReadyError):
+        drag.assess_drag(request)
+    assert len(backend.calls) == 1
+
+
+def test_request_reuses_in_flight_density_warmup(release, backend, monkeypatch):
+    current = drag.fetch_release('atmospheric-density')
+    started, joined, finish = Event(), Event(), Event()
+
+    class PendingDensity(Future):
+        def result(self, timeout=None):
+            joined.set()
+            return super().result(timeout)
+
+    def fetch(product, known_release_id):
+        assert product == 'atmospheric-density' and known_release_id is None
+        started.set()
+        assert finish.wait(timeout=5)
+        return current
+
+    monkeypatch.setattr(drag, 'Future', PendingDensity)
+    monkeypatch.setattr(drag, 'fetch_release', fetch)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        preload = pool.submit(drag.refresh_drag_density)
+        try:
+            assert started.wait(timeout=5)
+            request = pool.submit(drag.assess_drag, LeoDragRequest(**REQUEST))
+            assert joined.wait(timeout=5)
+        finally:
+            finish.set()
+        preload.result(timeout=5)
+        assert request.result(timeout=5) is backend.result
+    assert len(backend.calls) == 1
+    assert backend.calls[0][1]['release_id'] == current.release_id
 
 
 @pytest.mark.parametrize('failure', ['stale', 'future', 'wrong-mode', 'partial', 'hole', 'negative', 'duplicate', 'time'])

@@ -104,7 +104,7 @@ def test_reference_line_projects_the_causal_eastward_field_and_requires_complete
     assert reference_fields(minutes)[0].eastward_v_per_km == 0
 
 
-def test_session_protected_snapshot_keeps_other_stations_when_one_fails():
+def test_public_and_authenticated_snapshots_share_cache_when_one_station_fails():
     application = create_app()
     now = datetime.now(UTC).replace(second=0, microsecond=0)
     start = now - 5 * MINUTE
@@ -141,21 +141,29 @@ def test_session_protected_snapshot_keeps_other_stations_when_one_fails():
             application.state.magnetometer_monitor = MagnetometerMonitor(upstream)
             assert (await client.get(path)).status_code == 401
             assert not calls
+            public = await client.get('/api/v1/risk/gic')
+            assert public.status_code == 200
+            public_body = public.json()
+            assert public_body['success'] is True and public_body['error'] is None
+            assert set(public_body['data']) == {'generated_at', 'stations', 'reference_line'}
+            public_refresh_requests = len(calls)
             application.dependency_overrides[current_user] = session_user
             response = await client.get(path)
             assert response.status_code == 200
             assert response.headers['Cache-Control'] == 'no-store'
             body = response.json()
             assert body['success'] is True and body['error'] is None
+            assert body['data']['stations'] == public_body['data']['stations']
             rows = {row['code']: row for row in body['data']['stations']}
             assert rows['KEV']['status'] == 'unavailable' and not rows['KEV']['series']
             assert rows['TAR']['country'] == 'Estonia' and rows['TAR']['current_nt_per_min'] == 5
             assert rows['SPT']['country'] == 'Spain' and rows['SPT']['current_nt_per_min'] == 5
             line = body['data']['reference_line']
+            assert line == public_body['data']['reference_line']
             assert line['station_code'] == 'NUR' and line['status'] == 'fresh'
             assert line['current_a'] == line['peak_30m_current_a'] == 0.0148
             assert len(line['series']) == 1 and line['series'][0]['current_a'] == line['current_a']
             assert (await client.get(path)).status_code == 200
-            assert len(calls) == len(rows)
+            assert len(calls) == public_refresh_requests == len(rows)
 
     asyncio.run(verify_snapshot())

@@ -1,0 +1,58 @@
+.refresh {
+  flex: none;
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: #151e28;
+  color: #c1d4e5;
+  font-size: 12px;
+  cursor: pointer;
+}
+.refresh:hover:not(:disabled) { background: #203040; }
+.refresh:disabled { color: var(--text-muted); cursor: wait; }
+.pending { margin-bottom: 14px; color: var(--text-muted); font-size: 12px; }
+.metric {
+  min-width: 0;
+  padding: 16px;
+  border-right: 1px solid var(--border);
+  background: #151d26;
+}
+.metric:last-child { border-right: 0; }
+.metric dt { color: #b4c3d1; font-size: 11px; }
+.metric dd { margin-top: 8px; font: clamp(17px, 2.15vw, 29px) var(--font-mono); letter-spacing: -.06em; }
+.metric dd small { color: #a5b6c5; font: 11px var(--font-mono); letter-spacing: normal; }
+.metric .metricNote { margin-top: 6px; color: #a0b2c3; font-family: inherit; font-size: 10px; letter-spacing: normal; }
+.risk[data-level='low'] { color: #83c8b1; }
+.risk[data-level='elevated'] { color: #e5b96c; }
+.risk[data-level='high'] { color: #f18b85; }
+.risk[data-level='not_assessed'] { color: #acbbc8; }
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 280px); gap: 16px; align-items: start; }
+.columns[data-has-assessment='false'] { grid-template-columns: minmax(0, 560px); }
+.satellite {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: #151d26;
+  padding: 15px;
+  font-size: 12px;
+}
+.satellite h2, .chartHeading h2 { color: #cbd9e5; font-size: 13px; font-weight: 550; }
+.satellite > p { margin: 6px 0 11px; color: var(--text-muted); line-height: 1.5; }
+.facts > div { display: flex; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; border-bottom: 1px solid var(--border-subtle); padding: 7px 0; }
+.facts dt { color: #a3b4c5; }
+.facts dd { font-family: var(--font-mono); text-align: right; }
+.method { margin-top: 12px; color: #afc1d1; line-height: 1.6; }
+.method summary { cursor: pointer; }
+.method p { margin-top: 8px; }
+.chartHeading h2 small { margin-left: 8px; color: var(--text-muted); font: 10px var(--font-mono); }
+.elevated, .high { width: 15px; border-top: 1px dashed #e5b96c; }
+.high { border-color: #f18b85; }
+@media (max-width: 1000px) {
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  .summary .metric:nth-child(2n) { border-right: 0; }
+  .summary .metric:nth-child(-n+2) { border-bottom: 1px solid var(--border); }
+}
+@media (max-width: 460px) {
+  .metric { padding: 11px; }
+}

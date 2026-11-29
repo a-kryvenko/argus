@@ -16,17 +16,24 @@ PROCESS_PRODUCTS = tuple(product for product in PRODUCT_ARTIFACTS if product != 
 MAX_RESPONSE_BYTES = 64 * 1024 * 1024
 
 
-def fetch_release(product, *, release_id=None, transport=None):
+def fetch_release(product, *, release_id=None, known_release_id: UUID | None = None, transport=None) -> ForecastRelease | None:
     if product not in PRODUCT_ARTIFACTS:
         raise ValueError('Unsupported product')
     url, token = os.getenv('FORECASTS_URL'), os.getenv('FORECASTS_SERVICE_TOKEN')
     if not url or not token:
         raise ValueError('FORECASTS_URL and FORECASTS_SERVICE_TOKEN are required')
     suffix = 'latest' if release_id is None else f'releases/{UUID(str(release_id))}'
+    headers = {'Authorization': f'Bearer {token}'}
+    if known_release_id is not None:
+        headers['If-None-Match'] = f'"{known_release_id}"'
     with httpx.Client(timeout=httpx.Timeout(60, connect=10), follow_redirects=False,
                       trust_env=False, transport=transport) as client:
         with client.stream('GET', url.rstrip('/') + f'/internal/v1/forecasts/{product}/{suffix}',
-                           headers={'Authorization': f'Bearer {token}'}) as response:
+                           headers=headers) as response:
+            if known_release_id is not None and response.status_code == 304:
+                if response.headers.get('ETag') != headers['If-None-Match']:
+                    raise ValueError('Unexpected release validator')
+                return None
             response.raise_for_status()
             content = bytearray()
             for chunk in response.iter_bytes():

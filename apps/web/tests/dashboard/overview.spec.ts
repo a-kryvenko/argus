@@ -61,6 +61,8 @@ test('homepage grid shrinks and stacks without page overflow', async ({ page }) 
   await expect(plasma).toBeVisible();
   const navigation = page.getByRole('navigation', { name: 'Main navigation' });
   await expect(navigation.locator('svg')).toHaveCount(0);
+  await expect(navigation.getByRole('link', { name: 'Drag risk' })).toHaveAttribute('href', '/risk/drag');
+  await expect(navigation.getByRole('link', { name: 'GIC risk' })).toHaveAttribute('href', '/risk/gic');
   for (const width of [1440, 900, 390, 320]) {
     await page.setViewportSize({ width, height: 1000 });
     expect(await navigation.getByRole('link', { name: 'Overview', exact: true }).locator('span').first()

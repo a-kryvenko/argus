@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -50,6 +51,8 @@ const latestReleases = `SELECT DISTINCT ON (r.product) r.*
 
 const maxArtifactBytes = 32 * 1024 * 1024
 
+var errReleaseNotModified = errors.New("forecast release not modified")
+
 type release struct {
 	ContractVersion int        `json:"contract_version"`
 	ID              string     `json:"release_id"`
@@ -70,6 +73,12 @@ type artifact struct {
 }
 
 func (db postgres) readRelease(ctx context.Context, product, id string) (release, error) {
+	return db.readReleaseConditional(ctx, product, id, "")
+}
+
+func releaseETag(id string) string { return `"` + id + `"` }
+
+func (db postgres) readReleaseConditional(ctx context.Context, product, id, ifNoneMatch string) (release, error) {
 	result := release{ContractVersion: 1, Product: product}
 	var names []string
 	tx, err := db.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
@@ -93,6 +102,10 @@ func (db postgres) readRelease(ctx context.Context, product, id string) (release
 	slices.Sort(ordered)
 	if !slices.Equal(names, ordered) {
 		return result, fmt.Errorf("incomplete release for %s", product)
+	}
+	// The release ID identifies the immutable artifact the client already read.
+	if ifNoneMatch == releaseETag(result.ID) {
+		return result, errReleaseNotModified
 	}
 	rows, err := tx.Query(ctx, `SELECT name,sha256,row_count,columns,csv_gzip,model_info
 		FROM prophet.forecast_artifact

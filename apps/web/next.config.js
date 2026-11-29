@@ -17,6 +17,10 @@ const nextConfig = {
 
         return [
             {
+                source: "/api/v1/risk/gic",
+                destination: "http://127.0.0.1:8000/api/v1/risk/gic",
+            },
+            {
                 source: "/api/v1/dashboard/:path*",
                 destination: "http://127.0.0.1:8000/api/v1/dashboard/:path*",
             },

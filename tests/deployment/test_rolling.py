@@ -81,6 +81,13 @@ def test_existing_router_preserves_docker_dns_on_both_nginx_versions(tmp_path, v
         assert 'proxy_pass http://$backend;' in route
 
 
+@pytest.mark.parametrize('keepalive', [False, True])
+def test_gic_public_path_shares_the_dashboard_api_slot(keepalive):
+    route = proxy.route_text('api', 'api-blue', keepalive=keepalive, public_api='public-api-blue')
+    assert 'location = /api/v1/risk/gic {\n        add_header X-Argus-Upstream api-blue always;' in route
+    assert 'location ~ ^/api/v1/(?!dashboard(?:/|$)) {\n        add_header X-Argus-Upstream public-api-blue always;' in route
+
+
 def test_backup_retention_counts_old_sql_and_compressed_archives_together(tmp_path):
     deployment = harness(tmp_path)
     directory = tmp_path / 'backups'

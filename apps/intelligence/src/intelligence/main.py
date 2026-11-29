@@ -1,7 +1,8 @@
 """Authenticated on-demand impact calculations; no forecast generation."""
+import asyncio
 import os
 import secrets
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from common.db.session import dispose_engine
 from intelligence.db.session import get_db_session
@@ -10,17 +11,31 @@ from sqlalchemy import text
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from common.schemas.leo_drag import LeoDragAssessment, LeoDragRequest
-from intelligence.drag import assess_drag, DragDomainError, DragNotReadyError
+from intelligence.drag import assess_drag, DragDomainError, DragNotReadyError, refresh_drag_density
 from intelligence.public_drag import PublicLeoDragAssessment
 from intelligence.monitor_routes import router as monitor_router
 from intelligence.density_routes import router as density_router
 
 
+async def _refresh_density_cache():
+    while True:
+        with suppress(DragNotReadyError):
+            await asyncio.to_thread(refresh_drag_density)
+        await asyncio.sleep(60)
+
+
 @asynccontextmanager
 async def lifespan(_):
+    refresh = None
+    if os.getenv('FORECASTS_URL') and os.getenv('FORECASTS_SERVICE_TOKEN'):
+        refresh = asyncio.create_task(_refresh_density_cache())
     try:
         yield
     finally:
+        if refresh is not None:
+            refresh.cancel()
+            with suppress(asyncio.CancelledError):
+                await refresh
         await dispose_engine()
 
 

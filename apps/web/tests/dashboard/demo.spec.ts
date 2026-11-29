@@ -156,7 +156,7 @@ test('LEO scenario switches chains, hides future outcomes and preserves the repl
   await page.getByRole('checkbox', { name: 'Show actual future values' }).uncheck();
   await expect(page.getByText('Full replay evaluation · Includes future outcomes and later issues')).toHaveCount(0);
   await expect(page.getByText(/Gold: actual future \(hidden\)/)).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Exit demo' })).toHaveAttribute('href', '/dashboard/risk/leo');
+  await expect(page.getByRole('link', { name: 'Exit demo' })).toHaveAttribute('href', '/risk/drag');
   expect(requests).toEqual([]);
 });
 

@@ -24,7 +24,7 @@ import (
 type emptyStore struct{}
 
 func (emptyStore) ready(context.Context) error { return nil }
-func (emptyStore) readRelease(context.Context, string, string) (release, error) {
+func (emptyStore) readReleaseConditional(context.Context, string, string, string) (release, error) {
 	return release{}, pgx.ErrNoRows
 }
 func (emptyStore) status(context.Context, time.Time, float64) ([]forecastStatus, error) {
@@ -72,6 +72,65 @@ func TestRoutes(t *testing.T) {
 			handler.ServeHTTP(result, request)
 			if result.Code != tc.code || !json.Valid(result.Body.Bytes()) {
 				t.Fatalf("got %d %s, expected %d and JSON", result.Code, result.Body, tc.code)
+			}
+		})
+	}
+}
+
+type conditionalReleaseStore struct {
+	emptyStore
+	read func(product, id, validator string) (release, error)
+}
+
+func (s conditionalReleaseStore) readReleaseConditional(_ context.Context, product, id, validator string) (release, error) {
+	return s.read(product, id, validator)
+}
+
+func TestLatestDensityReleaseETag(t *testing.T) {
+	const prefix = "/internal/v1/forecasts/"
+	const id = "b2be2c45-bcf3-431f-b676-0c98b99b82fa"
+	const etag = `"` + id + `"`
+	const previous = `"989a2458-5c21-4cf5-85df-d850cf9b170d"`
+	for _, tc := range []struct {
+		name, path, token, header, wantValidator, wantETag string
+		status                                             int
+	}{
+		{"initial", densityProduct + "/latest", "token", "", "", etag, 200},
+		{"same release", densityProduct + "/latest", "token", etag, etag, etag, 304},
+		{"new release", densityProduct + "/latest", "token", previous, previous, etag, 200},
+		{"unauthenticated", densityProduct + "/latest", "", etag, "", "", 401},
+		{"pinned release", densityProduct + "/releases/" + id, "token", etag, "", "", 200},
+		{"another product", "dst/latest", "token", etag, "", "", 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			called := false
+			store := conditionalReleaseStore{read: func(product, pinnedID, validator string) (release, error) {
+				called = true
+				wantProduct, suffix, _ := strings.Cut(tc.path, "/")
+				wantPinnedID, _ := strings.CutPrefix(suffix, "releases/")
+				if suffix == "latest" {
+					wantPinnedID = ""
+				}
+				if product != wantProduct || pinnedID != wantPinnedID || validator != tc.wantValidator {
+					t.Fatalf("unexpected release selection: %s %s %s", product, pinnedID, validator)
+				}
+				data := release{ID: id}
+				if validator == etag {
+					return data, errReleaseNotModified
+				}
+				data.Artifacts = []artifact{{Name: productArtifacts(product)[0], CSVText: "test CSV"}}
+				return data, nil
+			}}
+			request := httptest.NewRequest(http.MethodGet, prefix+tc.path, nil)
+			request.Header.Set("Authorization", "Bearer "+tc.token)
+			request.Header.Set("If-None-Match", tc.header)
+			response := httptest.NewRecorder()
+			newHandler(store, "token", "", 6, nil, metricReports{}).ServeHTTP(response, request)
+			if response.Code != tc.status || response.Header().Get("ETag") != tc.wantETag || called != (tc.token != "") {
+				t.Fatalf("status=%d ETag=%q read=%t", response.Code, response.Header().Get("ETag"), called)
+			}
+			if response.Code == 304 && response.Body.Len() != 0 || response.Code == 200 && !strings.Contains(response.Body.String(), "test CSV") {
+				t.Fatalf("unexpected body for %d: %s", response.Code, response.Body)
 			}
 		})
 	}
@@ -187,7 +246,7 @@ type unavailableStore struct{ emptyStore }
 
 var errPrivateStorage = errors.New("private storage details")
 
-func (unavailableStore) readRelease(context.Context, string, string) (release, error) {
+func (unavailableStore) readReleaseConditional(context.Context, string, string, string) (release, error) {
 	return release{}, errPrivateStorage
 }
 

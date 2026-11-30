@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class MagnetometerSource(BaseModel):
@@ -55,6 +55,8 @@ class ReferenceLine(BaseModel):
     peak_30m_current_a: float | None
     peak_30m_at: datetime | None
     series: list[ReferenceLineCurrent]
+    current_projection: list[ReferenceLineCurrent] = Field(default_factory=list)
+    projection_expires_at: datetime | None = None
 
 
 class GicSnapshot(BaseModel):

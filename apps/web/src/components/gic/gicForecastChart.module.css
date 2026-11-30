@@ -1,0 +1,11 @@
+section.chart { min-width: 0; padding: 10px 12px; border: 1px solid #2a3643; border-radius: 3px; background: #121a23; }
+.heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
+.heading h3 { font-size: 13px; font-weight: 550; }
+.heading h3 small { margin-left: 3px; color: var(--text-secondary); font-size: 11px; font-weight: 400; }
+.heading p, p.caption { color: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+p.caption { margin-bottom: 10px; }
+.inspector { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 20px; padding-top: 10px; border-top: 1px solid #2a3643; }
+.control, .readout { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; color: var(--text-secondary); font-size: 12px; }
+.control { min-width: 0; }
+.control select { min-width: 0; max-width: 100%; padding: 4px 6px; border: 1px solid #3d5165; border-radius: 3px; color: var(--text-primary); background: #151d26; font-size: 12px; }
+.readout dd { color: var(--text-primary); font-size: 13px; font-weight: 550; font-variant-numeric: tabular-nums; }

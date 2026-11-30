@@ -13,8 +13,9 @@ from api.db.session import get_request_db_session
 from api.main import create_app
 from api.services.authentication import current_user
 from api.services.gic import (
-    FMI_STATIONS, MINUTE, REFERENCE_HISTORY_MINUTES, MagnetometerMonitor, fmi_minutes,
-    ign_minutes, minute_variations, reference_fields, reference_line, station_variation,
+    FMI_STATIONS, MINUTE, REFERENCE_HISTORY_MINUTES, REFERENCE_PROJECTION_MINUTES, MagnetometerMonitor,
+    baseline_reference_fields, fmi_minutes, ign_minutes, minute_variations, reference_fields,
+    reference_line, station_variation,
 )
 
 
@@ -104,6 +105,29 @@ def test_reference_line_projects_the_causal_eastward_field_and_requires_complete
     assert reference_fields(minutes)[0].eastward_v_per_km == 0
 
 
+def test_reference_baseline_retains_observed_induction_and_expires():
+    end = datetime(2026, 11, 29, 12, tzinfo=UTC)
+    minutes = {end - offset * MINUTE: (30.0, 40.0) for offset in range(1, REFERENCE_HISTORY_MINUTES + 1)}
+    minutes[end] = (31.0, 40.0)
+    fields = reference_fields(minutes)
+    baseline = baseline_reference_fields(minutes, end)
+    assert len(baseline) == REFERENCE_PROJECTION_MINUTES
+    assert baseline[-1].time == end + 30 * MINUTE
+    assert baseline[0].eastward_v_per_km == pytest.approx(fields[0].eastward_v_per_km * (2**0.5 - 1))
+    assert fields[0].eastward_v_per_km < baseline[0].eastward_v_per_km < baseline[-1].eastward_v_per_km < 0
+
+    line = reference_line(fields, end, end + MINUTE, baseline)
+    assert len(line.series) == 1
+    assert line.current_projection[0].time == end + 2 * MINUTE
+    assert line.current_projection[0].current_a == 0.0047
+    assert line.projection_expires_at == end + 10 * MINUTE
+    assert not reference_line(fields, end, end + 11 * MINUTE, baseline).current_projection
+    assert not reference_line(fields, end + MINUTE, end + MINUTE, baseline).current_projection
+
+    del minutes[end - 200 * MINUTE]
+    assert not baseline_reference_fields(minutes, end)
+
+
 def test_public_and_authenticated_snapshots_share_cache_when_one_station_fails():
     application = create_app()
     now = datetime.now(UTC).replace(second=0, microsecond=0)
@@ -143,6 +167,7 @@ def test_public_and_authenticated_snapshots_share_cache_when_one_station_fails()
             assert not calls
             public = await client.get('/api/v1/risk/gic')
             assert public.status_code == 200
+            assert public.headers['Cache-Control'] == 'no-store'
             public_body = public.json()
             assert public_body['success'] is True and public_body['error'] is None
             assert set(public_body['data']) == {'generated_at', 'stations', 'reference_line'}
@@ -159,10 +184,19 @@ def test_public_and_authenticated_snapshots_share_cache_when_one_station_fails()
             assert rows['TAR']['country'] == 'Estonia' and rows['TAR']['current_nt_per_min'] == 5
             assert rows['SPT']['country'] == 'Spain' and rows['SPT']['current_nt_per_min'] == 5
             line = body['data']['reference_line']
-            assert line == public_body['data']['reference_line']
+            public_line = public_body['data']['reference_line']
+            assert {k: v for k, v in line.items() if k != 'current_projection'} == {
+                k: v for k, v in public_line.items() if k != 'current_projection'
+            }
             assert line['station_code'] == 'NUR' and line['status'] == 'fresh'
             assert line['current_a'] == line['peak_30m_current_a'] == 0.0148
             assert len(line['series']) == 1 and line['series'][0]['current_a'] == line['current_a']
+            for snapshot in (body['data'], public_body['data']):
+                projection = snapshot['reference_line']['current_projection']
+                assert datetime.fromisoformat(projection[-1]['time']) == now + 29 * MINUTE
+                generated_at = datetime.fromisoformat(snapshot['generated_at'])
+                assert all(datetime.fromisoformat(point['time']) > generated_at for point in projection)
+                assert projection[-1]['current_a'] == 0.0013
             assert (await client.get(path)).status_code == 200
             assert len(calls) == public_refresh_requests == len(rows)
 

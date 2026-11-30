@@ -6,10 +6,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { EmptyState, Message, PageHeading, Pending } from '@/app/dashboard/_components/presentation';
 import { useLiveQuery } from '@/app/live/useLiveQuery';
 import { formatForecastTime } from '@/forecast/format';
+import type { Forecast } from '@/forecast/types';
+import { useClock } from '@/hooks/useClock';
 import { cn } from '@/app/dashboard/_lib/classes';
+import GicForecastView from './GicForecastView';
 import GicReferenceLine, { conductivityStudyUrl, referenceLineMethod, type ReferenceLineSnapshot } from './GicReferenceLine';
 import HistoryChart, { historyMinutes, utcClock } from './HistoryChart';
 import GicStationMap from './GicStationMap';
+import { buildGicOutlook } from './gicOutlook';
+import referenceRiskModel from './gic-reference-line-v1.json';
 
 type Source = { name: string; url: string; license: string; license_url: string };
 type Rate = { time: string; nt_per_min: number };
@@ -46,6 +51,8 @@ function StationHistory({ station, generatedAt }: { station: Station; generatedA
 
 export default function GicRiskView({ endpoint }: { endpoint: '/risk/gic' | '/dashboard/risk/gic' }) {
   const { data, failed, loading } = useLiveQuery<Snapshot>(endpoint);
+  const geomagnetic = useLiveQuery<Forecast>('/forecasts/geomagnetic-activity');
+  const now = useClock();
   const [selectedCode, setSelectedCode] = useState<string>();
   const stations = (data?.stations ?? []).map(station => failed
     ? { ...station, status: station.status === 'fresh' ? 'stale' as const : station.status, current_nt_per_min: null, peak_30m_nt_per_min: null, peak_30m_at: null }
@@ -61,6 +68,7 @@ export default function GicRiskView({ endpoint }: { endpoint: '/risk/gic' | '/da
   return <>
     <PageHeading title="GIC risk for European power lines"
       description="Estimate geomagnetically induced current for one reference line and compare geomagnetic conditions at European magnetometers." />
+    <GicForecastView outlook={buildGicOutlook(now, geomagnetic, referenceRiskModel)} />
     {loading && <Pending label="Loading European magnetometer observations…" />}
     {failed && <Message>{data ? 'Refresh failed. The last available observation history is shown.' : 'Magnetometer data could not be loaded. Retrying automatically.'}</Message>}
     {!loading && <GicReferenceLine snapshot={data} failed={failed} />}

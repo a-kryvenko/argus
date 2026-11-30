@@ -58,6 +58,7 @@ REFERENCE_LOOP_RESISTANCE_OHM = 5.0
 # Effective homogeneous-Earth conductivity used with NUR data by Pulkkinen et al. (2006), §5.
 REFERENCE_RESISTIVITY_OHM_M = 1 / 0.031
 REFERENCE_HISTORY_MINUTES = 360
+REFERENCE_PROJECTION_MINUTES = 30
 MU_0 = 4 * pi * 1e-7
 HALF_SPACE_SCALE = 2e-6 * sqrt(REFERENCE_RESISTIVITY_OHM_M / (pi * MU_0 * MINUTE.total_seconds()))
 HALF_SPACE_WEIGHTS = tuple(HALF_SPACE_SCALE * (sqrt(lag + 1) - sqrt(lag)) for lag in range(REFERENCE_HISTORY_MINUTES))
@@ -87,14 +88,33 @@ def reference_fields(minutes: FieldMinutes) -> list[ReferenceField]:
     return fields
 
 
-def reference_line(fields: list[ReferenceField], latest_field_at: datetime | None, now: datetime) -> ReferenceLine:
+def baseline_reference_fields(minutes: FieldMinutes, latest: datetime) -> list[ReferenceField]:
+    start = latest - REFERENCE_HISTORY_MINUTES * MINUTE
+    baseline = {time: fields for time, fields in minutes.items() if start <= time <= latest}
+    if len(baseline) != REFERENCE_HISTORY_MINUTES + 1 or latest not in baseline:
+        return []
+
+    # Holding B constant adds zero new increments while prior changes continue inducing E.
+    last = baseline[latest]
+    baseline.update((latest + lead * MINUTE, last) for lead in range(1, REFERENCE_PROJECTION_MINUTES + 1))
+    fields = reference_fields(baseline)
+    return [field for field in fields if field.time > latest] if fields and fields[0].time == latest else []
+
+
+def line_current(field: ReferenceField) -> ReferenceLineCurrent:
+    current = abs(field.eastward_v_per_km) * (REFERENCE_LENGTH_KM / REFERENCE_LOOP_RESISTANCE_OHM)
+    return ReferenceLineCurrent(time=field.time, current_a=round(current, 4))
+
+
+def reference_line(fields: list[ReferenceField], latest_field_at: datetime | None, now: datetime,
+                   baseline: list[ReferenceField] | None = None) -> ReferenceLine:
     recent = [field for field in fields if now - RETAIN < field.time <= now]
     latest = recent[-1] if recent else None
     fresh = latest is not None and latest.time == latest_field_at and now - latest.time <= FMI_FRESHNESS
     peak = max((field for field in recent if now - field.time < PEAK_WINDOW),
                key=lambda field: (abs(field.eastward_v_per_km), field.time), default=None)
     voltage = abs(latest.eastward_v_per_km) * REFERENCE_LENGTH_KM if latest and fresh else None
-    current_per_field = REFERENCE_LENGTH_KM / REFERENCE_LOOP_RESISTANCE_OHM
+    projection = [line_current(field) for field in baseline or [] if fresh and field.time > now]
     return ReferenceLine(
         station_code=REFERENCE_STATION, location='Nurmijärvi, Finland', length_km=REFERENCE_LENGTH_KM,
         bearing_deg=REFERENCE_BEARING_DEG, loop_resistance_ohm=REFERENCE_LOOP_RESISTANCE_OHM,
@@ -103,10 +123,11 @@ def reference_line(fields: list[ReferenceField], latest_field_at: datetime | Non
         eastward_field_v_per_km=(round(latest.eastward_v_per_km, 6) or 0.0) if latest and fresh else None,
         induced_voltage_v=round(voltage, 4) if voltage is not None else None,
         current_a=round(voltage / REFERENCE_LOOP_RESISTANCE_OHM, 4) if voltage is not None else None,
-        peak_30m_current_a=round(abs(peak.eastward_v_per_km) * current_per_field, 4) if peak else None,
+        peak_30m_current_a=line_current(peak).current_a if peak else None,
         peak_30m_at=peak.time if peak else None,
-        series=[ReferenceLineCurrent(time=field.time, current_a=round(abs(field.eastward_v_per_km) * current_per_field, 4))
-                for field in recent if now - field.time < HISTORY],
+        series=[line_current(field) for field in recent if now - field.time < HISTORY],
+        current_projection=projection,
+        projection_expires_at=latest.time + FMI_FRESHNESS if latest and projection else None,
     )
 
 
@@ -222,6 +243,7 @@ class MagnetometerMonitor:
         self.refresh_at = 0.0
         self.points: dict[str, list[MagneticVariation]] = {}
         self.reference_fields: list[ReferenceField] = []
+        self.reference_baseline: list[ReferenceField] = []
         self.reference_latest_field_at: datetime | None = None
 
     async def snapshot(self) -> GicSnapshot:
@@ -240,11 +262,13 @@ class MagnetometerMonitor:
                         latest = max(minutes)
                         if self.reference_latest_field_at is None or latest >= self.reference_latest_field_at:
                             self.reference_fields = reference_fields(minutes)
+                            self.reference_baseline = baseline_reference_fields(minutes, latest)
                             self.reference_latest_field_at = latest
                 self.refresh_at = loop.time() + REFRESH_SECONDS
             now = datetime.now(UTC)
             return GicSnapshot(
                 generated_at=now,
                 stations=[station_variation(station, self.points.get(station.code, []), now) for station in STATIONS],
-                reference_line=reference_line(self.reference_fields, self.reference_latest_field_at, now),
+                reference_line=reference_line(self.reference_fields, self.reference_latest_field_at, now,
+                                              self.reference_baseline),
             )

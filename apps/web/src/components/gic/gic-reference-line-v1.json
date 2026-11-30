@@ -1,0 +1,264 @@
+{
+  "schema_version": 1,
+  "station_code": "NUR",
+  "kp_cutoffs": [
+    4,
+    5,
+    6
+  ],
+  "current_thresholds_a": [
+    0.5,
+    1.0,
+    2.0
+  ],
+  "default_threshold_a": 1.0,
+  "exceedance_by_kp_band": [
+    [
+      0.00059294,
+      0.00039175,
+      4.26e-06
+    ],
+    [
+      0.11039408,
+      0.02283458,
+      7.234e-05
+    ],
+    [
+      0.50630692,
+      0.12428748,
+      0.00023046
+    ],
+    [
+      0.84217921,
+      0.67108961,
+      0.36389039
+    ]
+  ],
+  "provenance": {
+    "magnetometer": {
+      "name": "FMI IMAGE · Nurmijärvi",
+      "url": "https://space.fmi.fi/image/www/wget_instructions_month.php",
+      "license": "CC BY 4.0",
+      "license_url": "https://space.fmi.fi/image/www/?page=rules_of_road"
+    },
+    "kp": {
+      "name": "GFZ definitive planetary Kp",
+      "url": "https://doi.org/10.5880/Kp.0001",
+      "license": "CC BY 4.0"
+    },
+    "train_start_utc": "2023-01-01T00:00:00+00:00",
+    "train_end_utc": "2025-01-01T00:00:00+00:00",
+    "counts_by_kp_band": [
+      5244,
+      305,
+      93,
+      84
+    ],
+    "exceedances_by_kp_band": [
+      [
+        3,
+        2,
+        0
+      ],
+      [
+        34,
+        7,
+        0
+      ],
+      [
+        49,
+        12,
+        0
+      ],
+      [
+        74,
+        59,
+        32
+      ]
+    ],
+    "climatology": [
+      0.02794272,
+      0.01397136,
+      0.00558854
+    ],
+    "prior_intervals": 4,
+    "length_km": 100.0,
+    "bearing_deg": 90.0,
+    "loop_resistance_ohm": 5.0,
+    "resistivity_ohm_m": 32.25806451612903,
+    "history_minutes": 360,
+    "target": "At least 0.5, 1 or 2 A in the modeled 180 complete minutes of a native UTC 3-hour interval"
+  },
+  "validation": {
+    "observed_kp_2025": {
+      "intervals": 2727,
+      "exceedances": [
+        113,
+        36,
+        11
+      ],
+      "brier": [
+        0.0212349,
+        0.0079312,
+        0.0033558
+      ],
+      "climatology_brier": [
+        0.0399025,
+        0.0130276,
+        0.0040199
+      ],
+      "brier_skill": [
+        0.46783,
+        0.3912,
+        0.1652
+      ]
+    },
+    "ordinal_kp_hindcast_2026": {
+      "file": "data/revalidation/frozen/2026-11-26-kp-ap-v1/ordinal/predictions.parquet",
+      "sha256": "93c9854f3329850e6a450a639db357f705e6b3d5ecae1e8657507e1307b98c32",
+      "start_utc": "2026-01-01T03:00:00+00:00",
+      "end_utc": "2026-09-01T00:00:00+00:00",
+      "issue_target_pairs": 12533,
+      "weighted_by_target": {
+        "intervals": 1793,
+        "exceedances": [
+          44,
+          20,
+          12
+        ],
+        "brier": [
+          0.0212318,
+          0.0102331,
+          0.0064934
+        ],
+        "climatology_brier": [
+          0.0239493,
+          0.011038,
+          0.0066491
+        ],
+        "brier_skill": [
+          0.11347,
+          0.07292,
+          0.02342
+        ]
+      },
+      "by_lead_hours": {
+        "1": {
+          "intervals": 1793,
+          "exceedances": [
+            44,
+            20,
+            12
+          ],
+          "brier": [
+            0.0187069,
+            0.0094408,
+            0.0062585
+          ],
+          "climatology_brier": [
+            0.0239493,
+            0.011038,
+            0.0066491
+          ],
+          "brier_skill": [
+            0.21889,
+            0.1447,
+            0.05875
+          ]
+        },
+        "6": {
+          "intervals": 1792,
+          "exceedances": [
+            44,
+            20,
+            12
+          ],
+          "brier": [
+            0.0207405,
+            0.0100283,
+            0.006442
+          ],
+          "climatology_brier": [
+            0.0239622,
+            0.0110441,
+            0.0066528
+          ],
+          "brier_skill": [
+            0.13445,
+            0.09197,
+            0.03169
+          ]
+        },
+        "12": {
+          "intervals": 1790,
+          "exceedances": [
+            44,
+            20,
+            12
+          ],
+          "brier": [
+            0.0221584,
+            0.0105291,
+            0.0066063
+          ],
+          "climatology_brier": [
+            0.0239881,
+            0.0110562,
+            0.0066602
+          ],
+          "brier_skill": [
+            0.07627,
+            0.04767,
+            0.00809
+          ]
+        },
+        "18": {
+          "intervals": 1788,
+          "exceedances": [
+            44,
+            20,
+            12
+          ],
+          "brier": [
+            0.0231909,
+            0.0108755,
+            0.0066325
+          ],
+          "climatology_brier": [
+            0.024014,
+            0.0110683,
+            0.0066676
+          ],
+          "brier_skill": [
+            0.03428,
+            0.01742,
+            0.00527
+          ]
+        },
+        "24": {
+          "intervals": 1786,
+          "exceedances": [
+            44,
+            20,
+            12
+          ],
+          "brier": [
+            0.0235559,
+            0.0109415,
+            0.0066612
+          ],
+          "climatology_brier": [
+            0.0240401,
+            0.0110805,
+            0.0066751
+          ],
+          "brier_skill": [
+            0.02014,
+            0.01254,
+            0.00207
+          ]
+        }
+      }
+    }
+  }
+}

@@ -4,6 +4,8 @@ import { formatForecastTime } from '@/forecast/format';
 import HistoryChart, { historyMinutes } from './HistoryChart';
 import styles from './referenceLine.module.css';
 
+export type ReferenceLineCurrent = { time: string; current_a: number };
+
 type ReferenceLineModel = {
   station_code: string;
   location: string;
@@ -19,7 +21,9 @@ type ReferenceLineModel = {
   current_a: number | null;
   peak_30m_current_a: number | null;
   peak_30m_at: string | null;
-  series: { time: string; current_a: number }[];
+  series: ReferenceLineCurrent[];
+  current_projection?: ReferenceLineCurrent[];
+  projection_expires_at?: string | null;
 };
 
 export type ReferenceLineSnapshot = { generated_at: string; reference_line: ReferenceLineModel };

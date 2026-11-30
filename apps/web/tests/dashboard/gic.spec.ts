@@ -1,7 +1,21 @@
 import { expect, test, type Page } from '@playwright/test';
+import referenceRiskModel from '../../src/components/gic/gic-reference-line-v1.json' with { type: 'json' };
 
 const time = '2026-11-26T12:00:00Z';
 const observed = '2026-11-26T11:59:00Z';
+const forecastNow = '2026-11-26T12:03:00Z';
+const forecastIssue = '2026-11-26T10:00:00Z';
+const firstWindow = Date.parse('2026-11-26T15:00:00Z');
+const windowStarts = Array.from({ length: 8 }, (_, index) => new Date(firstWindow + index * 10_800_000).toISOString());
+const highWindow = 2;
+const missingWindow = 3;
+const forecastPath = '/api/v1/forecasts/geomagnetic-activity';
+const currentThresholdColumn = referenceRiskModel.current_thresholds_a.indexOf(1);
+const percentFormat = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 });
+const expectedRisk = (weights: number[]) => percentFormat.format(weights.reduce((total, weight, index) =>
+  total + weight * referenceRiskModel.exceedance_by_kp_band[index][currentThresholdColumn], 0));
+const highRisk = expectedRisk([0.04, 0.08, 0.23, 0.65]);
+const lowRisk = expectedRisk([0.88, 0.06, 0.04, 0.02]);
 const source = { name: 'Example observatory network', url: 'https://example.com', license: 'CC BY 4.0', license_url: 'https://creativecommons.org/licenses/by/4.0/' };
 const stations = [
   {
@@ -25,6 +39,23 @@ const referenceLine = {
 };
 const snapshot = { generated_at: time, reference_line: referenceLine, stations };
 const envelope = (data: unknown) => ({ success: true, data, error: null });
+
+async function mockGeomagneticForecast(page: Page, missingIndex?: number) {
+  const predictions = windowStarts.flatMap((valid_time, index) => {
+    if (index === missingIndex) return [];
+    const probabilities = index === highWindow ? [0.96, 0.88, 0.65] : [0.12, 0.06, 0.02];
+    return [{
+      valid_time,
+      lead_hours: (Date.parse(valid_time) - Date.parse(forecastIssue)) / 3_600_000,
+      variables: {
+        kp: { binary: [4, 5, 6].map((threshold, index) => ({ threshold, operator: 'gte', probability: probabilities[index] })) },
+      },
+    }];
+  });
+  await page.route(`**${forecastPath}`, route => route.fulfill({ json: envelope({
+    target: 'geomagnetic-activity', issue_time: forecastIssue, horizon_hours: 48, available_variables: ['kp'], predictions,
+  }) }));
+}
 
 async function mockSession(page: Page) {
   await page.route('**/api/v1/dashboard/me', route => route.fulfill({
@@ -66,7 +97,8 @@ test('shows station screening and lets the reader inspect unavailable coverage',
 });
 
 test('keeps history and withdraws current rates when a refresh fails', async ({ page }) => {
-  await page.clock.install();
+  await page.clock.install({ time: new Date(forecastNow) });
+  await mockGeomagneticForecast(page);
   await mockSession(page);
   let reads = 0;
   await page.route('**/api/v1/dashboard/risk/gic', route => {
@@ -74,12 +106,16 @@ test('keeps history and withdraws current rates when a refresh fails', async ({ 
     return route.fulfill({ status: 503, json: { success: false, data: null, error: { message: 'Unavailable' } } });
   });
   await page.goto('/dashboard/risk/gic');
+  const outlook = page.getByRole('region', { name: 'GIC risk outlook' });
+  await expect(outlook.getByRole('status')).toHaveText('Forecast available');
   const model = page.getByRole('region', { name: 'Nurmijärvi reference line' });
   await expect(model.getByText('0.36 A', { exact: true })).toBeVisible();
   const row = page.getByRole('row', { name: /Nurmijärvi/ });
   await expect(row).toContainText('15.2');
   await page.clock.fastForward(60_000);
   await expect(page.getByRole('main').getByRole('alert')).toContainText('Refresh failed');
+  await expect(outlook.getByRole('status')).toHaveText('Forecast available');
+  await expect(outlook.getByRole('region', { name: 'GIC threshold exceedance probability' })).toBeVisible();
   await expect(row).toContainText('Delayed');
   await expect(row).not.toContainText('15.2');
   await expect(page.getByRole('heading', { name: 'Nurmijärvi · NUR' })).toBeVisible();
@@ -109,6 +145,8 @@ test('shows model assumptions when usable input is unavailable', async ({ page }
 });
 
 test('shows a recent peak while a newer estimate is delayed', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(forecastNow));
+  await mockGeomagneticForecast(page);
   await mockSession(page);
   await page.route('**/api/v1/dashboard/risk/gic', route => route.fulfill({
     json: envelope({
@@ -117,6 +155,9 @@ test('shows a recent peak while a newer estimate is delayed', async ({ page }) =
     }),
   }));
   await page.goto('/dashboard/risk/gic');
+  const outlook = page.getByRole('region', { name: 'GIC risk outlook' });
+  await expect(outlook.getByRole('status')).toHaveText('Forecast available');
+  await expect(outlook.getByRole('region', { name: 'GIC threshold exceedance probability' })).toBeVisible();
   const model = page.getByRole('region', { name: 'Nurmijärvi reference line' });
   await expect(model.getByText('Delayed', { exact: true })).toBeVisible();
   await expect(model.getByText('0.36 A', { exact: true })).toHaveCount(0);
@@ -156,21 +197,96 @@ test('public GIC shows the dashboard station view without a session', async ({ p
 });
 
 test('public GIC keeps history and withdraws current estimates when a refresh fails', async ({ page }) => {
-  await page.clock.install();
+  await page.clock.install({ time: new Date(forecastNow) });
+  await mockGeomagneticForecast(page);
   let reads = 0;
   await page.route('**/api/v1/risk/gic', route => reads++ === 0
     ? route.fulfill({ json: envelope(snapshot) })
     : route.fulfill({ status: 503, json: { success: false, data: null, error: null } }));
   await page.goto('/risk/gic');
+  const outlook = page.getByRole('region', { name: 'GIC risk outlook' });
+  await expect(outlook.getByRole('status')).toHaveText('Forecast available');
   const model = page.getByRole('region', { name: 'Nurmijärvi reference line' });
   await expect(model.getByText('0.36 A', { exact: true })).toBeVisible();
   const row = page.getByRole('row', { name: /Nurmijärvi/ });
   await expect(row).toContainText('15.2');
   await page.clock.fastForward(60_000);
   await expect(page.getByRole('main').getByRole('alert')).toContainText('Refresh failed');
+  await expect(outlook.getByRole('status')).toHaveText('Forecast available');
+  await expect(outlook.getByRole('region', { name: 'GIC threshold exceedance probability' })).toBeVisible();
   await expect(model.getByText('Delayed', { exact: true })).toBeVisible();
   await expect(model.getByText('0.36 A', { exact: true })).toHaveCount(0);
   await expect(model.locator('.recharts-wrapper')).toBeVisible();
   await expect(row).toContainText('Delayed');
   await expect(row).not.toContainText('15.2');
+});
+
+test('both GIC pages show the line-current forecast above the reference line', async ({ page }) => {
+  const errors: string[] = [];
+  const forecastRequests = new Set<string>();
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/api/v1/forecasts/')) forecastRequests.add(path);
+  });
+  await page.clock.setFixedTime(new Date(forecastNow));
+  await mockGeomagneticForecast(page, missingWindow);
+  await mockSession(page);
+  await page.route('**/api/v1/dashboard/risk/gic', route => route.fulfill({ json: envelope(snapshot) }));
+  await page.route('**/api/v1/risk/gic', route => route.fulfill({ json: envelope(snapshot) }));
+
+  for (const path of ['/risk/gic', '/dashboard/risk/gic']) {
+    await page.goto(path);
+    const outlook = page.getByRole('region', { name: 'GIC risk outlook' });
+    const model = page.getByRole('region', { name: 'Nurmijärvi reference line' });
+    await expect(outlook.getByRole('status')).toHaveText('Partial forecast');
+    await expect(model).toBeVisible();
+    expect(await outlook.evaluate(element => element.getBoundingClientRect().top))
+      .toBeLessThan(await model.evaluate(element => element.getBoundingClientRect().top));
+    const threshold = outlook.getByText('Screening threshold', { exact: true }).locator('..');
+    await expect(threshold.getByRole('definition')).toHaveText('1 A');
+    const issued = outlook.getByText('Forecast issued', { exact: true }).locator('..');
+    await expect(issued.locator('time')).toHaveAttribute('datetime', forecastIssue);
+    const peak = outlook.getByText('Highest three-hour probability', { exact: true }).locator('..').getByRole('definition').first();
+    await expect(peak).toHaveText(highRisk);
+    const chart = outlook.getByRole('region', { name: 'GIC threshold exceedance probability', exact: true });
+    await expect(chart.locator('.recharts-wrapper > svg.recharts-surface')).toBeVisible();
+    await expect(chart.getByRole('application')).toContainText('50%');
+    const curve = chart.locator('path.recharts-line-curve');
+    await expect(curve).toBeVisible();
+    await expect(curve).toHaveAttribute('d', /^M[^M]+M[^M]+$/);
+    await expect(chart.locator('circle.recharts-line-dot')).toHaveCount(7);
+    const intervalSelect = chart.getByRole('combobox', { name: 'Forecast interval (UTC)' });
+    await expect(intervalSelect.locator('option')).toHaveCount(8);
+    const probability = chart.getByRole('definition');
+    await intervalSelect.selectOption(windowStarts[highWindow]);
+    await expect(probability).toHaveText(highRisk);
+    await intervalSelect.selectOption(windowStarts[0]);
+    await expect(probability).toHaveText(lowRisk);
+    await intervalSelect.selectOption(windowStarts[missingWindow]);
+    await expect(probability).toHaveText('Unavailable');
+    await expect(outlook.getByText(/\b(?:Kp|ap|Dst)\b/)).toHaveCount(0);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const chart = page.getByRole('region', { name: 'GIC threshold exceedance probability', exact: true });
+  expect(await chart.evaluate(element => element.getBoundingClientRect().right)).toBeLessThanOrEqual(390);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect([...forecastRequests]).toEqual([forecastPath]);
+  expect(errors).toEqual([]);
+});
+
+test('a failed geomagnetic forecast keeps the line estimate and stations visible', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(forecastNow));
+  await page.route(`**${forecastPath}`, route => route.fulfill({
+    status: 503, json: { success: false, data: null, error: { message: 'Unavailable' } },
+  }));
+  await page.route('**/api/v1/risk/gic', route => route.fulfill({ json: envelope(snapshot) }));
+  await page.goto('/risk/gic');
+  const outlook = page.getByRole('region', { name: 'GIC risk outlook' });
+  await expect(outlook.getByRole('status')).toHaveText('Forecast unavailable');
+  await expect(outlook.getByRole('region', { name: 'GIC threshold exceedance probability' })).toHaveCount(0);
+  const model = page.getByRole('region', { name: 'Nurmijärvi reference line' });
+  await expect(model.getByText('0.36 A', { exact: true })).toBeVisible();
+  await expect(page.getByRole('row', { name: /Nurmijärvi/ })).toContainText('15.2');
 });

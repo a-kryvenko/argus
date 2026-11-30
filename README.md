@@ -1,7 +1,7 @@
 # Argus Sunwatch
 
 [Argus Sunwatch](https://argussun.com/) is a space-weather monitoring and
-forecasting platform. Bring together live observations, forecast, impact intelligence for LEO satelites.
+forecasting platform. Bring together live observations, forecast, impact intelligence for LEO satelites and Power Grids.
 
 ## Demo mode
 

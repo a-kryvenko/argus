@@ -22,10 +22,10 @@ def test_configured_threshold_controls_ingestion_and_reads(monkeypatch, metric, 
     config.observations[metric].freshness_minutes = freshness
     interval = timedelta(hours=1) if metric == 'dst' else timedelta()
     observed = NOW - timedelta(minutes=age) - interval
-    source = config.observations[metric].sources.live[0]
+    sources = config.observations[metric].sources.live
     frame = pd.DataFrame([dict(metric=metric, value=-2, observed_at=observed, received_at=NOW)])
     _, report = asyncio.run(fetch_live([metric], config.observations,
-                                      {source: AsyncMock(return_value=frame)}, NOW))
+                                      {source: AsyncMock(return_value=frame) for source in sources}, NOW))
     assert report['failed_metrics'] == ([metric] if expected == 'delayed' else [])
 
 

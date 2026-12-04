@@ -73,6 +73,9 @@ class ClioObservations(StrictModel):
                     if (product is None or metric not in product.metrics or mode not in product.modes
                             or product.kind != OBSERVATIONS[metric].kind):
                         raise ValueError(f'{metric}: incompatible or unknown {mode} product {name}')
+                    # Live numeric slots group samples by their original timestamps.
+                    if mode == 'live' and product.kind == 'numeric':
+                        continue
                     resolution = policy.live_resolution_minutes if mode == 'live' else policy.resolution_minutes
                     if product.slot_minutes and resolution % product.slot_minutes:
                         raise ValueError(f'{metric}: {mode} resolution must be a multiple of {product.slot_minutes} minutes for {name}')

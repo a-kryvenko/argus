@@ -62,6 +62,8 @@ PRODUCTS = {
     'ace.plasma_hourly': Product(frozenset({'v', 'n', 't'}), frozenset({'historical'}), slot_minutes=60),
     'swpc.rtsw_plasma': Product(frozenset({'v', 'n', 't'}), frozenset({'live'}), slot_minutes=1, lock=730101),
     'swpc.rtsw_mag': Product(frozenset({'bx', 'by', 'bz', 'bt'}), frozenset({'live'}), slot_minutes=1, lock=730100),
+    'swpc.kp_1m': Product(frozenset({'kp', 'ap'}), frozenset({'live'}), slot_minutes=1, lock=730112),
+    'usgs.dst3_1m': Product(frozenset({'dst'}), frozenset({'live'}), slot_minutes=1, lock=730113),
     'swpc.kp': Product(frozenset({'kp', 'ap'}), frozenset({'live'}), slot_minutes=180, lock=730110),
     'swpc.dst': Product(frozenset({'dst'}), frozenset({'live'}), slot_minutes=60, lock=730111),
     'swpc.f107': Product(frozenset({'f10_7'}), frozenset({'live'})),

@@ -184,6 +184,7 @@ def test_collection_writes_full_feed_once_and_reports_only_usable_selected_value
 def test_storage_failure_rolls_back_records_and_reports_failure(monkeypatch, caplog):
     from sqlalchemy.exc import SQLAlchemyError
     session = storage(monkeypatch)
+    monkeypatch.setitem(live.LIVE_LOADERS, 'usgs.dst3_1m', Mock(side_effect=OSError('offline')))
     session.execute.side_effect = [Mock(scalar_one=Mock(return_value=True)), SQLAlchemyError('write failed')]
     monkeypatch.setattr(loaders.geomagnetic, 'fetch_records', Mock(return_value=pd.DataFrame({'timestamp': [NOW], 'dst': [-20.]})))
     report = asyncio.run(live.collect_numeric(load_observation_config(), ['dst'], now=NOW))
@@ -196,6 +197,7 @@ def test_storage_failure_rolls_back_records_and_reports_failure(monkeypatch, cap
 
 
 def test_rejected_provider_records_are_not_written(monkeypatch):
+    monkeypatch.setitem(live.LIVE_LOADERS, 'swpc.kp_1m', Mock(side_effect=OSError('offline')))
     session = storage(monkeypatch)
     monkeypatch.setattr(loaders.geomagnetic, 'fetch_records', Mock(
         return_value=pd.DataFrame(columns=['timestamp', 'kp', 'ap'])))

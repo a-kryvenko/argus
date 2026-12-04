@@ -11,7 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 import pandas as pd
 from requests import RequestException
 
-from clio.providers import f107, geomagnetic, goes_flux, solar_wind
+from clio.providers import f107, geomagnetic, goes_flux, kp_minute, solar_wind, usgs_dst
 from clio.ingestion.utils.adapters import wide_to_measurements, clean_records
 from clio.ingestion.utils.products import OBSERVATIONS, PRODUCTS
 from clio.db.session import get_db_session
@@ -26,6 +26,14 @@ def load_wind(kind, start, now):
 
 def load_geomagnetic(metric, start, now):
     return measurements(geomagnetic.fetch_records(metric), start, now, f'swpc.{metric}')
+
+
+def load_kp_minute(start, now):
+    return measurements(kp_minute.fetch_records(), start, now, 'swpc.kp_1m')
+
+
+def load_usgs_dst(start, now):
+    return measurements(usgs_dst.fetch_records(start, now), start, now, 'usgs.dst3_1m')
 
 
 def load_goes_flux(product, start, now):
@@ -57,6 +65,8 @@ def load_solfsmy_means(start, now):
 LIVE_LOADERS = {
     'swpc.rtsw_mag': partial(load_wind, 'mag'),
     'swpc.rtsw_plasma': partial(load_wind, 'plasma'),
+    'swpc.kp_1m': load_kp_minute,
+    'usgs.dst3_1m': load_usgs_dst,
     'swpc.kp': partial(load_geomagnetic, 'kp'),
     'swpc.dst': partial(load_geomagnetic, 'dst'),
     'goes.xrs': partial(load_goes_flux, 'goes.xrs'),

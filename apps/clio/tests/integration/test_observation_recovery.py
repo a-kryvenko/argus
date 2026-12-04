@@ -70,6 +70,8 @@ async def verify():
                     clock.now.return_value = received_at
                     config = load_observation_config()
                     metrics = [metric for metric, policy in config.observations.items() if product in policy.sources.live]
+                    for metric in metrics:
+                        config.observations[metric].sources.live = [product]
                     await live.collect_numeric(config, metrics, now=receipt)
 
             # Existing prefix plus a newer point: recovery must fill internal holes too.

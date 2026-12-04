@@ -156,7 +156,7 @@ def test_refresh_reads_stored_values_without_fetching(monkeypatch, storage):
     result = asyncio.run(service.refresh_normalized_observations(config, now))
     load.assert_awaited_once_with(session, now - timedelta(days=62), until=now + timedelta(microseconds=1),
         source_products=['omni.hourly', 'soho.plasma_hourly', 'ace.plasma_hourly', 'swpc.rtsw_plasma',
-                         'swpc.rtsw_mag', 'swpc.kp', 'swpc.dst', 'swpc.f107', 'gfz.f107',
+                         'swpc.rtsw_mag', 'swpc.kp_1m', 'usgs.dst3_1m', 'swpc.kp', 'swpc.dst', 'swpc.f107', 'gfz.f107',
                          'celestrak.f107', 'celestrak.f107_archive'], metrics=REQUIRED_METRICS)
     assert len(result.points) == 1
     assert result.points[0].s10 is None

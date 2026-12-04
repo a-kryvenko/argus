@@ -221,30 +221,30 @@ clio:
       freshness_minutes: 10
     kp:
       sources:
-        live: [swpc.kp]
+        live: [swpc.kp_1m, swpc.kp]
         historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 180
-      live_resolution_minutes: 180
+      live_resolution_minutes: 1
       poll_minutes: 1
       freshness_minutes: 240
     ap:
       sources:
-        live: [swpc.kp]
+        live: [swpc.kp_1m, swpc.kp]
         historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 180
-      live_resolution_minutes: 180
+      live_resolution_minutes: 1
       poll_minutes: 1
       freshness_minutes: 240
     dst:
       sources:
-        live: [swpc.dst]
+        live: [usgs.dst3_1m, swpc.dst]
         historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 60
-      live_resolution_minutes: 60
-      poll_minutes: 5
+      live_resolution_minutes: 1
+      poll_minutes: 1
       freshness_minutes: 120
     f10_7:
       sources:

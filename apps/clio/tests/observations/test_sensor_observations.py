@@ -137,20 +137,15 @@ def test_solar_only_measurements_do_not_create_core_observations():
     assert normalize_measurements(frame).empty
 
 
-def test_refresh_reads_stored_values_without_fetching(monkeypatch, storage):
+def test_refresh_writes_hours_and_returns_count_without_rereading_history(monkeypatch, storage):
     now = datetime(2026, 9, 5, 2, 45, tzinfo=UTC)
-    stored = pd.DataFrame(_measurement_rows(now.replace(minute=0) - timedelta(hours=1)))
+    hour = now.replace(minute=0) - timedelta(hours=1)
+    stored = pd.DataFrame([*_measurement_rows(hour - timedelta(hours=1)), *_measurement_rows(hour)])
     load = AsyncMock(return_value=stored)
     monkeypatch.setattr(service, "load_measurements", load)
     session, context = storage
     config = ClioObservations(observations={})
 
-    async def save(session, frame):
-        records = [NormalizedObservation(**row) for row in frame.to_dict("records")]
-        session.execute.return_value = Mock()
-        session.execute.return_value.scalars.return_value.all.return_value = records
-
-    monkeypatch.setattr(service, "upsert_normalized_observations", save)
     fetch = Mock(side_effect=AssertionError("refresh must not fetch"))
     monkeypatch.setattr('requests.sessions.Session.request', fetch)
     result = asyncio.run(service.refresh_normalized_observations(config, now))
@@ -158,8 +153,9 @@ def test_refresh_reads_stored_values_without_fetching(monkeypatch, storage):
         source_products=['omni.hourly', 'soho.plasma_hourly', 'ace.plasma_hourly', 'swpc.rtsw_plasma',
                          'swpc.rtsw_mag', 'swpc.kp_1m', 'usgs.dst3_1m', 'swpc.kp', 'swpc.dst', 'swpc.f107', 'gfz.f107',
                          'celestrak.f107', 'celestrak.f107_archive'], metrics=REQUIRED_METRICS)
-    assert len(result.points) == 1
-    assert result.points[0].s10 is None
+    assert result == {'status': 'complete', 'processed_hours': 2}
+    session.execute.assert_awaited_once()
+    assert session.execute.await_args.args[0].is_insert
     fetch.assert_not_called()
     session.commit.assert_awaited_once()
     context.__aenter__.assert_awaited_once()
@@ -198,14 +194,3 @@ def test_model_preparation_uses_configured_retention(monkeypatch, storage):
         asyncio.run(service.refresh_normalized_observations(config, now))
     assert load.call_args.args[1] == now - timedelta(days=10)
     assert 'omni.hourly' in load.call_args.kwargs['source_products']
-
-
-def test_normalized_reader_converts_indices_to_contract_integers():
-    from clio.ingestion.normalize import load_normalized_observations
-    expected = dict(kp=1.33, dst=-10.75, ap=5.666666666666667, f10_7=98.39285714285714)
-    row = SimpleNamespace(observed_at=datetime(2026, 11, 3, tzinfo=UTC),
-        bx=1., by=2., bz=-3., v=420., n=5., t=100000., **expected)
-    session = AsyncMock()
-    session.execute.return_value = Mock(scalars=lambda: Mock(all=lambda: [row]))
-    result = asyncio.run(load_normalized_observations(session, since=row.observed_at, until=row.observed_at))
-    assert {metric: getattr(result.points[0], metric) for metric in expected} == {metric: int(value) for metric, value in expected.items()}

@@ -3,17 +3,16 @@ from datetime import UTC, datetime, timedelta
 
 import numpy as np
 import pandas as pd
-from sqlalchemy import delete, select
+from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from clio.config import ClioObservations
+from clio.db.models.measurement import OBSERVATION_METRICS, REQUIRED_METRICS
 from clio.db.models.normalized_observation import NormalizedObservation
-
+from clio.db.session import get_db_session
 from clio.ingestion.utils.products import PRODUCTS, WIND_METRICS
 from clio.ingestion.utils.measurements import load_measurements
-from clio.db.models.measurement import REQUIRED_METRICS, SOLAR_INDEX_METRICS, OBSERVATION_METRICS
-from common.schemas.observation import Observation, ObservationPoint
-from clio.db.session import get_db_session
 
 
 NATIVE_WIND_PRODUCTS = ('swpc.rtsw_plasma', 'swpc.rtsw_mag')
@@ -103,10 +102,10 @@ def normalize_measurements(measurements: pd.DataFrame, *, now=None, priorities=N
 
 
 async def refresh_normalized_observations(
-    config,
+    config: ClioObservations,
     now: datetime | None = None,
-) -> Observation:
-    """Write hourly rows from retained live measurements."""
+) -> dict[str, str | int]:
+    """Write normalized observations and report the number of hours processed."""
 
     now = now or datetime.now(UTC)
     if now.tzinfo is None:
@@ -144,38 +143,8 @@ async def refresh_normalized_observations(
 
         await upsert_normalized_observations(session, normalized)
         await session.commit()
-        result = await load_normalized_observations(session, since=since, until=now)
-    
-    return result
 
-
-async def load_normalized_observations(
-    session: AsyncSession, *, since: datetime, until: datetime,
-) -> Observation:
-    statement = select(NormalizedObservation).where(
-        NormalizedObservation.observed_at >= since,
-        NormalizedObservation.observed_at <= until,
-    ).order_by(NormalizedObservation.observed_at)
-    records = (await session.execute(statement)).scalars().all()
-    return Observation(points=[
-        ObservationPoint(
-            issue_time=record.observed_at,
-            bx=record.bx,
-            by=record.by,
-            bz=record.bz,
-            v=record.v,
-            n=record.n,
-            t=record.t,
-            kp=int(record.kp),
-            dst=int(record.dst),
-            ap=int(record.ap),
-            f10_7=int(record.f10_7),
-            s10=None,
-            m10=None,
-            y10=None,
-        )
-        for record in records
-    ])
+    return {'status': 'complete', 'processed_hours': len(normalized)}
 
 
 async def upsert_normalized_observations(

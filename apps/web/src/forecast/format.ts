@@ -1,9 +1,20 @@
 import type { Forecast } from "@/forecast/types";
 
+const forecastTimeFormat = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+const probabilityFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
+
 export function formatProbability(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return '—';
   if (value > 0 && value < .001) return '<0.1%';
-  return `${(value * 100).toLocaleString('en-US', { maximumFractionDigits: 1 })}%`;
+  return `${probabilityFormat.format(value * 100)}%`;
 }
 
 // Horizons are relative to the release's issue time, not the current clock.
@@ -15,17 +26,7 @@ export function forecastWindow(forecast: Forecast, hours: number | null): Foreca
 export function formatForecastTime(value: string): string {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return "Time unavailable";
-  return (
-    new Intl.DateTimeFormat("en-GB", {
-      timeZone: "UTC",
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    }).format(date) + " UTC"
-  );
+  return forecastTimeFormat.format(date) + " UTC";
 }
 
 export function quantileData(forecast: Forecast, key: string) {

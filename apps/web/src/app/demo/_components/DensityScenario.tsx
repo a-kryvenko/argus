@@ -2,19 +2,27 @@
 import { useState } from 'react';
 import { CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatForecastTime } from '../../../forecast/format';
-import { densityRelease, densityRows, visibleDensityJournal, type DensityScenario as Scenario, type DensityVariant } from '../_lib/density';
+import { densityRows, visibleDensityJournal, type DensityScenario as Scenario, type DensityVariant } from '../_lib/density';
+import type { DemoIssue } from '../_lib/replay';
 import styles from './density.module.css';
 
 const labels = { within_reference: 'Below review threshold', review: 'Review', high: 'High', not_assessed: 'Not assessed' };
 const percent = (value: number | null) => value == null ? '—' : `${(value * 100).toFixed(1)}%`;
 
-export default function DensityScenario({ scenario, now, eventTime, showFuture, interactive }: { scenario: Scenario | null; now: number; eventTime: number; showFuture: boolean; interactive: boolean }) {
+export default function DensityScenario({ scenario, releases, now, eventTime, showFuture, interactive }: {
+  scenario: Omit<Scenario, 'releases'> | null;
+  releases?: DemoIssue['densityReleases'];
+  now: number;
+  eventTime: number;
+  showFuture: boolean;
+  interactive: boolean;
+}) {
   const [model, setModel] = useState('jb2008');
   const [drivers, setDrivers] = useState('fixed');
   const [threshold, setThreshold] = useState('2');
   if (!scenario) return <p role="status">The LEO density scenario has not been prepared for this demo.</p>;
   const variant = `${model}_${drivers}` as DensityVariant;
-  const release = densityRelease(scenario, variant, now);
+  const release = releases?.[variant] ?? null;
   const rows = densityRows(scenario, release, now, showFuture);
   const journal = visibleDensityJournal(scenario, variant, now);
   const scores = scenario.scores.filter(score => score.variant === variant && score.threshold_ratio === Number(threshold));
@@ -30,15 +38,14 @@ export default function DensityScenario({ scenario, now, eventTime, showFuture, 
     <p>Reference: {scenario.reference.density_kg_m3.toExponential(3)} kg/m³, median of {scenario.reference.samples} observations during the 72 hours before replay. Review ≥2×; high ≥4×.</p>
     <section aria-label="Atmospheric density forecast and observations" className={styles.chart}>
       <h2>Density relative to the shared reference</h2>
-      <p>Blue: selected forecast · Green: observed history · Gold: actual future{!showFuture && ' (hidden)'}</p>
+      <p>Blue: selected forecast · Gold: actual future{!showFuture && ' (hidden)'}</p>
       <div className={styles.plot}><ResponsiveContainer width="100%" height="100%"><ComposedChart data={rows} margin={{ top: 20, right: 35, left: 0, bottom: 5 }}>
         <CartesianGrid vertical={false} stroke="#26333f" />
-        <XAxis dataKey="timestamp" type="number" domain={['dataMin', 'dataMax']} minTickGap={50} tickFormatter={value => new Date(value).toISOString().slice(5, 16).replace('T', ' ')} tick={{ fill: '#92a4b5', fontSize: 10 }} />
+        <XAxis dataKey="timestamp" type="number" domain={rows.length === 1 ? [now - 3600000, now + 3600000] : ['dataMin', 'dataMax']} minTickGap={50} tickFormatter={value => new Date(value).toISOString().slice(5, 16).replace('T', ' ')} tick={{ fill: '#92a4b5', fontSize: 10 }} />
         <YAxis domain={[0, 'auto']} tick={{ fill: '#92a4b5', fontSize: 11 }} tickFormatter={value => `${value}×`} />
         <Tooltip labelFormatter={value => formatForecastTime(new Date(Number(value)).toISOString())} formatter={value => value == null ? '—' : `${Number(value).toFixed(2)}×`} />
         <Line dataKey="forecast" name="Forecast" stroke="#79b9e6" dot={false} connectNulls={false} isAnimationActive={false} />
-        <Line dataKey="observed" name="Observed history" stroke="#73c9b0" dot={false} connectNulls={false} isAnimationActive={false} />
-        <Line dataKey="actual" name="Actual future" stroke="#f1c777" strokeDasharray="5 3" dot={false} connectNulls={false} isAnimationActive={false} />
+        {showFuture && <Line dataKey="actual" name="Actual future" stroke="#f1c777" strokeDasharray="5 3" dot={false} connectNulls={false} isAnimationActive={false} />}
         <ReferenceLine y={2} ifOverflow="extendDomain" stroke="#f1c777" strokeDasharray="3 3" label={{ value: 'Review 2×', fill: '#f1c777', fontSize: 10 }} />
         <ReferenceLine y={4} ifOverflow="extendDomain" stroke="#f17c77" strokeDasharray="3 3" label={{ value: 'High 4×', fill: '#f17c77', fontSize: 10 }} />
         <ReferenceLine x={now} stroke="#e6edf3" label={{ value: 'Now', fill: '#e6edf3', fontSize: 11 }} />

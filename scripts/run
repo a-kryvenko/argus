@@ -8,10 +8,24 @@ case "$mode" in dev|prod) ;; *) echo 'Invalid .argus-mode: expected dev or prod'
 if [[ "${1:-}" == demo ]]; then
     [[ "$mode" == dev ]] || { echo 'Demo rebuild is disabled in production; deploy a locally generated bundle.' >&2; exit 2; }
     shift
+    demo_exporter="$root/scripts/deployment/demo_archive.py"
+    demo_source="$root/data/demo/current.json"
+    demo_hourly="$root/data/demo/hourly"
+    if [[ "${1:-}" == --export-only ]]; then
+        [[ $# == 1 ]] || { echo 'Usage: ./argus demo --export-only' >&2; exit 2; }
+        exec python3 "$demo_exporter" "$demo_source" "$demo_hourly"
+    fi
     demo_python="$root/notebooks/.venv/bin/python"
     [[ -x "$demo_python" ]] || { echo 'Demo rebuild requires the private notebooks checkout and its Python environment.' >&2; exit 2; }
     cd "$root"
-    exec "$demo_python" -m notebooks.workflows.demo.rebuild "$@"
+    for argument in "$@"; do
+        if [[ "$argument" == --help || "$argument" == -h ]]; then
+            echo 'Use ./argus demo --export-only to publish hourly files from the existing demo.'
+            exec "$demo_python" -m notebooks.workflows.demo.rebuild "$@"
+        fi
+    done
+    "$demo_python" -m notebooks.workflows.demo.rebuild "$@"
+    exec "$demo_python" "$demo_exporter" "$demo_source" "$demo_hourly"
 fi
 compose=(docker compose --project-directory "$root")
 for file in "$root/.env" "$root/.env.local"; do

@@ -21,7 +21,6 @@
 .unavailable { color: #c8d3df; max-width: 720px; margin: 48px auto; padding: 24px; }
 .unavailable h1 { font-size: 26px; color: #e6edf3; }
 .unavailable p { margin-top: 16px; }
-.observations { display: grid; gap: 18px; }
 @media (max-width: 760px) {
   .panel { padding: 10px 12px; }
   .top { align-items: flex-start; gap: 8px; }

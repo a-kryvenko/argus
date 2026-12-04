@@ -6,6 +6,9 @@ from pathlib import Path
 from .checksum import get_checksum
 
 
+DEMO_DIR = Path('data/demo')
+
+
 class Release:
     def __init__(self, root: Path, bundle: Path, execute):
         self.root = root
@@ -31,7 +34,18 @@ class Release:
             raise RuntimeError('Release bundle must be separate from the application root')
         
         self.execute('rsync', '-a', '--no-owner', '--no-group', '--inplace',
-                     '--exclude=/.docker/nginx-proxy/', str(self.bundle) + '/', str(self.root) + '/')
+                     '--exclude=/.docker/nginx-proxy/', '--exclude=/data/demo/current.json',
+                     '--exclude=/data/demo/hourly/', str(self.bundle) + '/', str(self.root) + '/')
+        demo_source = self.bundle / DEMO_DIR
+        demo_destination = self.root / DEMO_DIR
+        if (demo_source / 'current.json').is_file():
+            demo_destination.mkdir(parents=True, exist_ok=True)
+            self.execute('rsync', '-a', '--no-owner', '--no-group', '--checksum',
+                         str(demo_source / 'current.json'), str(demo_destination / 'current.json'))
+        if (demo_source / 'hourly/current.json').is_file():
+            from demo_archive import install_hourly_archive
+
+            install_hourly_archive(demo_source / 'hourly', demo_destination / 'hourly')
         (self.root / '.argus-mode').write_text('prod\n')
         (self.root / 'data/next-static').mkdir(parents=True, exist_ok=True)
 

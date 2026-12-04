@@ -18,6 +18,7 @@ const publicRiskNavigation = [
   { href: '/risk/drag', label: 'Drag risk' },
   { href: '/risk/gic', label: 'GIC risk' },
 ];
+const demoNavigation = [{ href: '/forecast', label: 'Forecast' }, ...publicRiskNavigation];
 
 export type WorkspaceNavigationGroup = { title: string; items: { href: string; title: string }[] };
 type WorkspaceAccount = { username: string; role: string; signingOut: boolean; logout: () => void };
@@ -36,11 +37,7 @@ export default function WorkspaceShell({ children, section, contentId = 'forecas
   const hrefFor = (href: string) => demo ? demo.href(href) : href;
   const currentPath = demo ? pathname.replace(/^\/demo/, '') || '/' : pathname;
   const dashboard = pathname === '/dashboard' || pathname.startsWith('/dashboard/');
-  const items = demo ? [
-    ...navigation.filter(item => ['/', '/live', '/forecast'].includes(item.href)),
-    { href: '/leo', label: 'LEO density scenario' },
-    { href: '/forecast/solar-events', label: 'Solar events · CME' },
-  ] : dashboard ? navigation : [...navigation, ...publicRiskNavigation];
+  const items = demo ? demoNavigation : dashboard ? navigation : [...navigation, ...publicRiskNavigation];
   return <div className={styles.workspace} data-demo={!!demo} onMouseDownCapture={event => {
     if (event.button === 0 && event.target instanceof Element && event.target.closest('.recharts-wrapper, [data-chart]')) event.preventDefault();
   }}>
@@ -49,7 +46,8 @@ export default function WorkspaceShell({ children, section, contentId = 'forecas
       <Link className={styles.brand} href={hrefFor('/')} aria-label="Argus SunWatch home"><span>ARGUS<small>SUNWATCH</small></span></Link>
       <nav className={styles.navigation} aria-label="Main navigation">
         {items.map(({ href, label }) => {
-          const active = href === '/' ? currentPath === '/' : currentPath === href || currentPath.startsWith(`${href}/`);
+          const active = currentPath === href || (href !== '/' && currentPath.startsWith(`${href}/`)) ||
+            (!!demo && currentPath === '/' && href === '/forecast');
           return <Link href={hrefFor(href)} key={href} aria-label={label} title={label} aria-current={active ? 'page' : undefined}>
             <span>{label}</span>{active && <span className={styles.navMarker} />}
           </Link>;
@@ -88,7 +86,7 @@ export default function WorkspaceShell({ children, section, contentId = 'forecas
             {account && <Account account={account} />}
           </nav>
         </details>}
-        <Link className={styles.dashboardLink} href="/dashboard">Dashboard</Link>
+        {!demo && <Link className={styles.dashboardLink} href="/dashboard">Dashboard</Link>}
       </header>
       {children}
     </div>

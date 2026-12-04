@@ -1,10 +1,19 @@
 import { defineConfig } from "@playwright/test";
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { demoFixture } from './tests/fixtures/demo';
-const demoPath = path.join(mkdtempSync(path.join(tmpdir(), 'argus-demo-test-')), 'current.json');
-writeFileSync(demoPath, JSON.stringify(demoFixture()));
+
+const demoDirectory = mkdtempSync(path.join(tmpdir(), 'argus-demo-test-'));
+const demoBundle = path.join(demoDirectory, 'current.json');
+const demoHourly = path.join(demoDirectory, 'hourly');
+const demoExporter = fileURLToPath(new URL('../../scripts/deployment/demo_archive.py', import.meta.url));
+writeFileSync(demoBundle, JSON.stringify(demoFixture()));
+execFileSync('python3', [demoExporter, demoBundle, demoHourly]);
+unlinkSync(demoBundle);
+
 export default defineConfig({
   testDir: "./tests/dashboard",
   fullyParallel: true,
@@ -28,7 +37,7 @@ export default defineConfig({
     ].join(' && '),
     url: "http://localhost:3100",
     reuseExistingServer: false,
-    env: { NEXT_DIST_DIR: ".next/playwright", DEMO_BUNDLE_PATH: demoPath, PORT: '3100', HOSTNAME: '127.0.0.1' },
+    env: { NEXT_DIST_DIR: ".next/playwright", DEMO_HOURLY_PATH: demoHourly, PORT: '3100', HOSTNAME: '127.0.0.1' },
     timeout: 120000,
   },
 });

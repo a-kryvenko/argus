@@ -7,6 +7,8 @@ const nextConfig = {
         return [
             { source: "/products/:path*", destination: "/forecast/:path*", permanent: true },
             { source: "/demo/products/:path*", destination: "/demo/forecast/:path*", permanent: true },
+            { source: "/demo/live", destination: "/demo/forecast", permanent: true },
+            { source: "/demo/leo", destination: "/demo/risk/drag", permanent: true },
         ];
     },
 

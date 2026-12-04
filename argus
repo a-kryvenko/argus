@@ -19,6 +19,8 @@ Usage: ./argus <command> (environment: $mode)
   clio observations [--port PORT | --output HTML]
   prophet generation [all|solar-wind-events|solar-wind-speed|solar-wind-density|solar-wind-temperature|geomagnetic-activity|dst|hmf|solar-radiation|atmospheric-density]
   demo [SCENARIO] [--refresh-data] (dev only; default: january-2026)
+  demo [SCENARIO] --refresh-fast-l1 (replay Fast L1 on the existing demo)
+  demo --export-only (publish hourly files from the existing demo)
   prophet summary
   prophet verification [PRODUCT]
   prophet cleanup [--days 90] [--apply]

@@ -150,6 +150,7 @@ services:
       - '3000'
     environment:
       DEMO_BUNDLE_PATH: /var/www/demo/current.json
+      DEMO_HOURLY_PATH: /var/www/demo/hourly
     volumes:
       - ./log/frontend:/var/www/log
       - ./data/demo:/var/www/demo:ro

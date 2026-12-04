@@ -17,28 +17,27 @@ export type DensityScenario = {
   limitations: string[];
 };
 
-export function densityRelease(scenario: DensityScenario, variant: DensityVariant, now: number) {
-  const issue = Math.floor(now / 3600000) * 3600000;
-  return scenario.releases[variant]?.find(release => Date.parse(release.issue_time) === issue) ?? null;
-}
-
-export function densityRows(scenario: DensityScenario, release: DensityRelease | null, now: number, showFuture: boolean) {
+export function densityRows(scenario: Pick<DensityScenario, 'reference' | 'observations'>, release: DensityRelease | null, now: number, showFuture: boolean) {
   const end = release?.predictions.at(-1)?.time;
   const last = end ? Date.parse(end) : now;
-  const rows = new Map<number, { timestamp: number; forecast: number | null; observed: number | null; actual: number | null }>();
-  for (const point of scenario.observations) {
-    const time = Date.parse(point.time);
-    if (time < now - 24 * 3600000 || time > last) continue;
-    const value = point.density_kg_m3 == null ? null : point.density_kg_m3 / scenario.reference.density_kg_m3;
-    rows.set(time, { timestamp: time, forecast: null, observed: time <= now ? value : null, actual: time > now && showFuture ? value : null });
+  const rows = new Map<number, { timestamp: number; forecast: number | null; actual: number | null }>([
+    [now, { timestamp: now, forecast: null, actual: null }],
+  ]);
+  if (showFuture) {
+    for (const point of scenario.observations) {
+      const time = Date.parse(point.time);
+      if (time <= now || time > last) continue;
+      const actual = point.density_kg_m3 == null ? null : point.density_kg_m3 / scenario.reference.density_kg_m3;
+      rows.set(time, { timestamp: time, forecast: null, actual });
+    }
   }
   for (const point of release?.predictions ?? []) {
     const time = Date.parse(point.time);
-    rows.set(time, { timestamp: time, observed: null, actual: null, ...rows.get(time), forecast: point.ratio });
+    rows.set(time, { timestamp: time, actual: rows.get(time)?.actual ?? null, forecast: point.ratio });
   }
   return [...rows.values()].sort((a, b) => a.timestamp - b.timestamp);
 }
 
-export function visibleDensityJournal(scenario: DensityScenario, variant: DensityVariant, now: number) {
+export function visibleDensityJournal(scenario: Pick<DensityScenario, 'journal'>, variant: DensityVariant, now: number) {
   return scenario.journal.filter(entry => entry.variant === variant && Date.parse(entry.issue_time) <= now).slice(-12).reverse();
 }

@@ -36,7 +36,7 @@ export default function HeatMap({ title, yLabels, data, times, selectedTime, onS
         onEvents={{ click: (event: { data?: number[]; componentType?: string }) => {
           if (event.componentType === 'series' && event.data && times[event.data[0]]) onSelectTime?.(times[event.data[0]]);
         } }} />
-      <div className={styles.probabilityLegend} aria-label="Probability color scale: 0 to 100 percent"><span>Probability</span><span>0%</span><i aria-hidden="true" /><span>100%</span><span>· UTC</span></div>
+      <div className={styles.probabilityLegend} aria-label="Probability color scale: 0 to 100 percent"><span>Probability</span><span>0%</span><i aria-hidden="true" /><span>100%</span></div>
       <p className={styles.chartNote}>Per-time probability of meeting or exceeding each threshold. Click a cell to inspect. Empty cells are unavailable.</p>
     </> : <p className={styles.emptyChart} role="status">No probability forecast available in this horizon.</p>}
   </section>;

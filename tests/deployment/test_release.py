@@ -11,6 +11,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts/deployment'))
+from _rollout.release import Release
 
 
 def load(name):
@@ -90,10 +91,19 @@ def release_source(tmp_path, monkeypatch):
         shutil.copy2(ROOT / name, target)
     (source / 'configs').mkdir()
     (source / 'configs/project.yaml').write_text('configuration')
-    for name in ('models/model.bin', 'metrics/metrics.json', 'demo/current.json', 'prophet/worker-owned.json'):
+    for name in ('models/model.bin', 'metrics/metrics.json', 'prophet/worker-owned.json'):
         target = source / 'data' / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text('artifact')
+    demo = source / 'data/demo/current.json'
+    demo.parent.mkdir()
+    demo.write_text(json.dumps({
+        'schema_version': 1, 'version': 'demo-fixture', 'generated_at': '2026-01-19T20:00:00Z',
+        'event': {'name': 'Fixture storm', 'starts_at': '2026-01-19T19:38:00Z',
+                  'source_url': 'https://example.test/event', 'description': 'Synthetic replay'},
+        'observation_source': 'test observations', 'input_source': 'test inputs', 'models': {},
+        'observations': [], 'releases': {},
+    }))
     (source / '.env.local').write_text('operator secrets')
     monkeypatch.setattr(builder, 'ROOT', source)
     return source
@@ -114,7 +124,10 @@ def test_bundle_cli_includes_runtime_files_and_data_with_valid_checksum(tmp_path
     assert manifest == {'mode': 'maintenance' if maintenance else 'rolling',
                         'release_id': release_id, 'checksum': builder.get_checksum(destination)}
     for name in ('models/model.bin', 'metrics/metrics.json', 'demo/current.json'):
-        assert (destination / 'data' / name).read_text() == 'artifact'
+        assert (destination / 'data' / name).read_bytes() == (release_source / 'data' / name).read_bytes()
+    hourly = destination / 'data/demo/hourly'
+    assert json.loads((hourly / 'current.json').read_text()) == {'version': 'demo-fixture'}
+    assert (hourly / 'demo-fixture/manifest.json').is_file()
     assert not (destination / 'data/prophet').exists()
     assert not (destination / '.env.local').exists()
     assert not (destination / 'images.env').exists()
@@ -125,6 +138,62 @@ def test_bundle_cli_includes_runtime_files_and_data_with_valid_checksum(tmp_path
     assert (destination / 'scripts/deployment/rollout.py').is_file()
     (destination / 'data/models/model.bin').write_text('corrupt')
     assert builder.get_checksum(destination) != manifest['checksum']
+
+
+def test_install_publishes_demo_pointer_after_copying_artifacts(tmp_path, release_source):
+    installed = tmp_path / 'installed'
+    installed.mkdir()
+    previous_bundle = release_source / 'data/demo/previous.json'
+    previous = json.loads((release_source / 'data/demo/current.json').read_text())
+    previous_bundle.write_text(json.dumps({**previous, 'version': 'previous-fixture'}))
+    hourly = installed / 'data/demo/hourly'
+    builder.publish_hourly_archive(previous_bundle, hourly)
+    pointer = hourly / 'current.json'
+
+    bundle = tmp_path / 'bundle'
+    manifest = builder._assemble(bundle, 'rolling')
+
+    def execute(*args):
+        subprocess.run(args, check=True)
+        assert json.loads(pointer.read_text()) == {'version': 'previous-fixture'}
+
+    release = Release(installed, bundle, execute)
+    release.verify(manifest)
+    release.install()
+    assert json.loads(pointer.read_text()) == {'version': 'demo-fixture'}
+    assert (hourly / 'demo-fixture/manifest.json').is_file()
+    assert (hourly / 'previous-fixture/manifest.json').is_file()
+    assert (hourly.parent / 'current.json').read_bytes() == (release_source / 'data/demo/current.json').read_bytes()
+
+
+def test_demo_export_only_uses_existing_data_without_notebooks(release_source):
+    command = [str(release_source / 'argus'), 'demo', '--export-only']
+    subprocess.run(command, cwd=release_source.parent, check=True)
+    pointer = release_source / 'data/demo/hourly/current.json'
+    assert json.loads(pointer.read_text()) == {'version': 'demo-fixture'}
+
+
+@pytest.mark.parametrize('arguments,status,exports', [
+    (['--help'], 0, False),
+    ([], 0, True),
+    (['--refresh-data'], 7, False),
+])
+def test_demo_rebuild_exports_only_after_success(release_source, arguments, status, exports):
+    notebook_python = release_source / 'notebooks/.venv/bin/python'
+    notebook_python.parent.mkdir(parents=True)
+    notebook_python.write_text(
+        '#!/bin/sh\n'
+        'if [ "$1" = -m ]; then\n'
+        '    printf "%s\\n" "$*" >> notebook-calls\n'
+        f'    exit {status}\n'
+        'fi\n'
+        'exec python3 "$@"\n'
+    )
+    notebook_python.chmod(0o755)
+    result = subprocess.run([str(release_source / 'argus'), 'demo', *arguments], cwd=release_source.parent)
+    assert result.returncode == status
+    assert (release_source / 'notebook-calls').read_text() == ' '.join(['-m', 'notebooks.workflows.demo.rebuild', *arguments]) + '\n'
+    assert (release_source / 'data/demo/hourly/current.json').is_file() == exports
 
 
 @pytest.mark.parametrize('missing', ['models', 'metrics', 'demo/current.json'])

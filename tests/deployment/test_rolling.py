@@ -146,6 +146,7 @@ def test_checksum_and_installation_follow_current_bundle_layout(tmp_path):
     deployment.release.execute = lambda *args, **kwargs: subprocess.run(args, check=True, **kwargs)
     deployment.release.install()
     assert (tmp_path / 'data/models/model.bin').read_text() == 'release data'
+    assert (tmp_path / 'data/demo/current.json').read_text() == 'release data'
     assert (proxy_data / 'custom-proxy-config.conf').is_dir()
     assert (proxy_data / 'certificate.pem').read_text() == 'operator certificate'
     assert (tmp_path / '.docker/nginx/default.conf').read_text() == 'application config'

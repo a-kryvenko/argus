@@ -52,7 +52,7 @@
 .chartTag { border: 1px solid #34414e; padding: 1px 4px; color: #9eafbe; border-radius: 2px; font-size: 8px; letter-spacing: .04em; white-space: nowrap; }
 .chartLegend { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 0 16px 10px; color: #99aebf; font-size: 10px; }
 .chartLegend > span { display: inline-flex; align-items: center; gap: 6px; }
-.chartLegend > span:last-child { margin-left: auto; color: #91a2b3; font-family: var(--font-mono); font-size: 9px; }
+.chartLegendAside { margin-left: auto; color: #91a2b3; font-family: var(--font-mono); font-size: 9px; }
 .lineSwatch { width: 15px; height: 2px; background: #79b9e6; }
 .bandSwatch { width: 15px; height: 7px; border: 1px solid #54778e; background: #65b5eb22; }
 .quantilePlot { height: 290px; }

@@ -1,15 +1,19 @@
 import { notFound } from 'next/navigation';
-import { readDemoBundle } from '../_lib/bundle';
+import { isDemoSectionPath, readDemoBundle } from '../_lib/bundle';
+import { parseOffset } from '../_lib/replay';
 import DemoWorkspace from '../_components/DemoWorkspace';
-import { productsBySlug } from '../../../forecast/products';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Historical demo', robots: { index: false, follow: false } };
 
-export default async function DemoPage({ params }: { params: Promise<{ path?: string[] }> }) {
+export default async function DemoPage({ params, searchParams }: {
+  params: Promise<{ path?: string[] }>;
+  searchParams: Promise<{ offset?: string | string[] }>;
+}) {
   const { path = [] } = await params;
-  if (!(path.length === 0 || (path.length === 1 && ['forecast', 'live', 'leo'].includes(path[0])) ||
-    (path.length === 2 && path[0] === 'forecast' && (path[1] === 'solar-events' || !!productsBySlug[path[1]])))) notFound();
   const sectionPath = `/${path.join('/')}`;
-  return <DemoWorkspace bundle={await readDemoBundle(sectionPath)} sectionPath={sectionPath} />;
+  if (!isDemoSectionPath(sectionPath)) notFound();
+  const { offset } = await searchParams;
+  const initialOffset = parseOffset((Array.isArray(offset) ? offset[0] : offset) ?? null);
+  return <DemoWorkspace bundle={await readDemoBundle(sectionPath, initialOffset)} sectionPath={sectionPath} />;
 }

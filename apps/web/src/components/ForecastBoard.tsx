@@ -14,9 +14,20 @@ import ForecastTimeSlider from './ForecastTimeSlider';
 import styles from './forecast.module.css';
 
 export type ForecastResource = { data: Forecast | null; error: string | null; retry: () => void };
-export const forecastNumber = (value: number | null | undefined) => value == null ? '—' : value.toLocaleString('en-US', { maximumFractionDigits: 3 });
+const forecastNumberFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 });
+export const forecastNumber = (value: number | null | undefined) => value == null ? '—' : forecastNumberFormat.format(value);
 function probability(point: ForecastPoint | undefined, key: string, threshold: number) {
   return point?.variables[key]?.binary.find(item => item.threshold === threshold && (!item.operator || item.operator === 'gte'))?.probability;
+}
+
+function indexByTime<T>(items: readonly T[] | undefined, timeOf: (item: T) => string) {
+  const index = new Map<number, T>();
+  for (const item of items ?? []) {
+    // Archive and forecast timestamps can encode the same instant differently.
+    const time = Date.parse(timeOf(item));
+    if (Number.isFinite(time) && !index.has(time)) index.set(time, item);
+  }
+  return index;
 }
 
 export default function ForecastBoard({ product, resource, overview = false }: {
@@ -38,9 +49,13 @@ export default function ForecastBoard({ product, resource, overview = false }: {
   const selectTime = (time: string) => { setSelectedTime(time); setInspectorOpen(true); };
   const primaryThreshold = variable.thresholds[0];
   const lastPoint = view?.predictions.at(-1);
+  const speedScenario = variable.key === 'v' ? view?.cme_speed : null;
+  const observationsByTime = indexByTime(demo?.bundle.observations, item => item.time);
+  const speedPointsByTime = indexByTime(speedScenario?.points, item => item.valid_time);
   const actualValue = (time: string) => demo && (demo.showFuture || observationKnownAt(time, variable.key) <= demo.now)
-    ? demo.bundle.observations.find(item => Date.parse(item.time) === Date.parse(time))?.values[variable.key] : null;
-  const cmePoint = variable.key === 'v' && !!view?.cme_speed?.events.length && view.cme_speed.state !== 'unavailable' ? view?.cme_speed?.points.find(item => Date.parse(item.valid_time) === Date.parse(point?.valid_time ?? '')) : undefined;
+    ? observationsByTime.get(Date.parse(time))?.values[variable.key] : null;
+  const cmePoint = point && speedScenario?.events.length && speedScenario.state !== 'unavailable'
+    ? speedPointsByTime.get(Date.parse(point.valid_time)) : undefined;
   const actual = point ? actualValue(point.valid_time) : null;
   return <section aria-label={`${product.title} forecast workspace`}>
     <div className={styles.boardHeading}>
@@ -67,7 +82,7 @@ export default function ForecastBoard({ product, resource, overview = false }: {
         {!forecast && (demo ? <p className={styles.notice} role="status">{error ?? 'No demo release is available at this time.'}</p> : <ResourceState error={error} retry={retry} label={`${product.title.toLowerCase()} forecast`} />)}
         {forecast && !forecast.available_variables.includes(variable.key) && <p className={styles.notice} role="status">{variable.label} is not available in this release.</p>}
         {view && <>
-          {(variable.quantile || demo) && <WindChart title={variable.label} unit={variable.unit} data={demo ? comparisonRows(view, demo.bundle.observations, variable.key, demo.now, demo.showFuture) : variable.key === 'v' ? speedScenarioData(view) : quantileData(view, variable.key)} comparison={!!demo} integrated={variable.key === 'v' && !!view.cme_speed?.integrated_into_speed} now={demo?.now} eventTime={demo ? Date.parse(demo.bundle.event.starts_at) : undefined} selectedTime={point?.valid_time} onSelectTime={selectTime} />}
+          {(variable.quantile || demo?.showFuture) && <WindChart title={variable.label} unit={variable.unit} data={demo ? comparisonRows(view, demo.bundle.observations, variable.key, demo.now, demo.showFuture) : variable.key === 'v' ? speedScenarioData(view) : quantileData(view, variable.key)} comparison={!!demo} integrated={variable.key === 'v' && !!view.cme_speed?.integrated_into_speed} now={demo?.now} eventTime={demo ? Date.parse(demo.bundle.event.starts_at) : undefined} selectedTime={point?.valid_time} onSelectTime={selectTime} />}
           {variable.key === 'v' && <p className={styles.notice}>{!view.cme_speed || view.cme_speed.state === 'unavailable' ? 'CME speed outlook unavailable for this release.' : view.cme_speed.state === 'partial' ? 'Some CME arrivals have no supported speed estimate.' : `${view.cme_speed.events.length} CME impact scenarios in this release.`} <Link href={hrefFor('/forecast/solar-events')}>Solar events</Link></p>}
           {variable.thresholds.length > 0 && <HeatMap title={`${variable.label}${variable.key === 'v' && view.cme_speed && !view.cme_speed.integrated_into_speed ? ' background' : ''} threshold probability`} yLabels={variable.thresholds.map(item => item.label)}
             data={probabilityData(view, variable.key, variable.thresholds.map(item => item.value))} times={view.predictions.map(item => item.valid_time)} selectedTime={point?.valid_time} onSelectTime={selectTime} />}
@@ -78,7 +93,7 @@ export default function ForecastBoard({ product, resource, overview = false }: {
                 <thead><tr><th>Valid time · UTC</th><th>Lead</th>{variable.quantile && <><th>q10</th><th>q50</th><th>q90</th></>}{variable.key === 'v' && view.cme_speed && <th>CME impact</th>}{hasL1Speed && <th>L1 speed update</th>}{demo && <th>Observed</th>}{variable.thresholds.map(item => <th key={item.value}>{item.label}</th>)}</tr></thead>
                 <tbody>{view.predictions.map(item => <tr key={item.valid_time} data-selected={point?.valid_time === item.valid_time}>
                   <th scope="row"><button aria-label={`Inspect forecast at ${formatForecastTime(item.valid_time)}`} onClick={() => selectTime(item.valid_time)}>{item.valid_time.slice(0, 16).replace('T', ' ')}</button></th>
-                  <td>+{item.lead_hours}h</td>{variable.quantile && <>{(['q10', 'q50', 'q90'] as const).map(q => <td key={q}>{forecastNumber(item.variables[variable.key]?.continuous?.[q])}</td>)}</>}{variable.key === 'v' && view.cme_speed && <td>{forecastNumber(view.cme_speed.points.find(p => Date.parse(p.valid_time) === Date.parse(item.valid_time))?.speed_nominal)}</td>}{hasL1Speed && <td>{forecastNumber(item.variables.v?.l1_point)}</td>}{demo && <td>{forecastNumber(actualValue(item.valid_time))}</td>}
+                  <td>+{item.lead_hours}h</td>{variable.quantile && <>{(['q10', 'q50', 'q90'] as const).map(q => <td key={q}>{forecastNumber(item.variables[variable.key]?.continuous?.[q])}</td>)}</>}{speedScenario && <td>{forecastNumber(speedPointsByTime.get(Date.parse(item.valid_time))?.speed_nominal)}</td>}{hasL1Speed && <td>{forecastNumber(item.variables.v?.l1_point)}</td>}{demo && <td>{forecastNumber(actualValue(item.valid_time))}</td>}
                   {variable.thresholds.map(threshold => <td key={threshold.value}>{formatProbability(probability(item, variable.key, threshold.value))}</td>)}
                 </tr>)}</tbody>
               </table>

@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from _rollout.checksum import get_checksum
+from demo_archive import publish_hourly_archive
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIRECTORIES = ('models', 'metrics')
@@ -47,6 +48,7 @@ def _copy_data_artifacts(destination):
     demo = destination / DEMO_FILE
     demo.parent.mkdir()
     shutil.copy2(data / DEMO_FILE, demo)
+    publish_hourly_archive(demo, demo.parent / 'hourly')
 
 
 def _assemble(destination, mode):

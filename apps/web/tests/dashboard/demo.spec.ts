@@ -1,5 +1,120 @@
 import { test, expect } from '@playwright/test';
 
+test('demo renders one issue from hourly files and reads the requested hour and version', async ({ request }) => {
+  const response = await request.get('/demo?offset=-48');
+  expect(response.ok()).toBe(true);
+  expect((await response.body()).byteLength).toBeLessThan(200_000);
+
+  const endpoint = '/demo/data?section=%2Fforecast%2Fdst';
+  const issue = await request.get(`${endpoint}&offset=-47&version=browser-test-only`);
+  expect(issue.ok()).toBe(true);
+  expect((await issue.json()).forecast.issue_time).toBe('2026-01-17T20:00:00.000Z');
+  const gap = await request.get(`${endpoint}&offset=-96&version=browser-test-only`);
+  expect(gap.ok()).toBe(true);
+  expect((await gap.json()).forecast).toBeNull();
+  const last = await request.get(`${endpoint}&offset=72&version=browser-test-only`);
+  expect(last.ok()).toBe(true);
+  expect((await last.json()).forecast.issue_time).toBe('2026-01-22T19:00:00.000Z');
+  expect((await request.get(`${endpoint}&offset=-47&version=previous-version`)).status()).toBe(409);
+});
+
+test('scrubbing preserves the displayed forecast and observations until the latest hour is ready', async ({ page }) => {
+  let releaseOlder!: () => void;
+  let releaseLatest!: () => void;
+  let markOlderReady!: () => void;
+  let finishOlder!: () => void;
+  const older = new Promise<void>(resolve => { releaseOlder = resolve; });
+  const latest = new Promise<void>(resolve => { releaseLatest = resolve; });
+  const olderReady = new Promise<void>(resolve => { markOlderReady = resolve; });
+  const olderFinished = new Promise<void>(resolve => { finishOlder = resolve; });
+  await page.route('**/demo/data?*', async route => {
+    const offset = new URL(route.request().url()).searchParams.get('offset');
+    if (offset === '-47') {
+      try {
+        const response = await route.fetch();
+        markOlderReady();
+        await older;
+        await route.fulfill({ response });
+      } finally {
+        finishOlder();
+      }
+      return;
+    }
+    if (offset === '-46') await latest;
+    await route.continue();
+  });
+  const requestFor = (offset: string) => page.waitForRequest(request => {
+    const url = new URL(request.url());
+    return url.pathname === '/demo/data' && url.searchParams.get('offset') === offset;
+  });
+
+  try {
+    await page.goto('/demo/forecast/dst?offset=-48');
+    await page.getByRole('checkbox', { name: 'Show actual future values' }).uncheck();
+    const forecast = page.getByRole('region', { name: 'Dst Index forecast workspace' });
+    const issueTime = forecast.locator('time');
+    const observed = forecast.getByText('Hidden nT', { exact: true });
+    const chart = forecast.getByRole('region', { name: 'Dst Index forecast and observations' });
+    const clock = page.getByRole('region', { name: 'Demo time controls' }).locator('time');
+    const slider = page.getByRole('slider', { name: 'Hours relative to event' });
+    await expect(chart).toBeVisible();
+    const mountedChart = await chart.locator('svg').first().elementHandle();
+    await expect(observed).toBeVisible();
+
+    await slider.fill('-47');
+    await olderReady;
+    const latestRequested = requestFor('-46');
+    await slider.fill('-46');
+    await latestRequested;
+    await expect(slider).toHaveValue('-46');
+    await expect(page).toHaveURL('/demo/forecast/dst?offset=-46');
+    await expect(page.getByText('Loading the selected demo hour…', { exact: true })).toBeVisible();
+    await expect(clock).toHaveAttribute('datetime', '2026-01-17T19:38:00.000Z');
+    await expect(issueTime).toHaveAttribute('datetime', '2026-01-17T19:00:00.000Z');
+    expect(await mountedChart.evaluate(node => node.isConnected)).toBe(true);
+    await expect(observed).toBeVisible();
+
+    releaseLatest();
+    await expect(issueTime).toHaveAttribute('datetime', '2026-01-17T21:00:00.000Z');
+    expect(await clock.getAttribute('datetime')).toBe('2026-01-17T21:38:00.000Z');
+    await expect(chart).toBeVisible();
+    await expect(observed).toBeVisible();
+
+    releaseOlder();
+    await olderFinished;
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await expect(issueTime).toHaveAttribute('datetime', '2026-01-17T21:00:00.000Z');
+    await expect(clock).toHaveAttribute('datetime', '2026-01-17T21:38:00.000Z');
+  } finally {
+    releaseOlder();
+    releaseLatest();
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  }
+});
+
+test('a failed hour keeps the displayed forecast until retry succeeds', async ({ page }) => {
+  await page.route(url => url.pathname === '/demo/data' && url.searchParams.get('offset') === '-46',
+    route => route.fulfill({ status: 503 }), { times: 1 });
+  await page.goto('/demo/forecast/dst?offset=-48');
+  const slider = page.getByRole('slider', { name: 'Hours relative to event' });
+  const forecast = page.getByRole('region', { name: 'Dst Index forecast workspace' });
+  const chart = forecast.getByRole('region', { name: 'Dst Index forecast and observations' });
+  const clock = page.getByRole('region', { name: 'Demo time controls' }).locator('time');
+  const issueTime = forecast.locator('time');
+
+  await slider.fill('-46');
+  const alert = page.getByRole('alert').filter({ hasText: 'The selected demo hour could not be loaded.' });
+  await expect(alert).toBeVisible();
+  await expect(chart).toBeVisible();
+  await expect(clock).toHaveAttribute('datetime', '2026-01-17T19:38:00.000Z');
+  await expect(issueTime).toHaveAttribute('datetime', '2026-01-17T19:00:00.000Z');
+
+  await alert.getByRole('button', { name: 'Try again' }).click();
+  await expect(issueTime).toHaveAttribute('datetime', '2026-01-17T21:00:00.000Z');
+  await expect(clock).toHaveAttribute('datetime', '2026-01-17T21:38:00.000Z');
+  await expect(alert).toHaveCount(0);
+});
+
 test('demo replays forecasts and preserves time between products', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', request => { if (request.url().includes('/api/v1/')) requests.push(request.url()); });
@@ -22,14 +137,94 @@ test('demo replays forecasts and preserves time between products', async ({ page
   expect(requests).toEqual([]);
 });
 
-test('demo observations preserve the replay clock without operational requests', async ({ page }) => {
-  const requests: string[] = [];
-  page.on('request', request => { if (request.url().includes('/api/v1/')) requests.push(request.url()); });
-  await page.goto('/demo/forecast/solar-wind-density?offset=0');
-  await page.getByRole('link', { name: 'Observations', exact: true }).click();
-  await expect(page).toHaveURL('/demo/live?offset=0');
-  await expect(page.getByRole('heading', { name: 'Historical observations' })).toBeVisible();
-  expect(requests).toEqual([]);
+test('legacy demo links redirect to the corresponding sections and preserve the replay clock', async ({ page }) => {
+  await page.goto('/demo/live?offset=0');
+  await expect(page).toHaveURL('/demo/forecast?offset=0');
+  await expect(page.getByRole('slider', { name: 'Hours relative to event' })).toHaveValue('0');
+  await page.goto('/demo/leo?offset=-48');
+  await expect(page).toHaveURL('/demo/risk/drag?offset=-48');
+  await expect(page.getByRole('heading', { name: 'Drag risk', exact: true })).toBeVisible();
+  await expect(page.getByRole('slider', { name: 'Hours relative to event' })).toHaveValue('-48');
+});
+
+test('the replay applies the fast L1 update to Kp, ap and GIC only while its target is in the future', async ({ page }) => {
+  await page.goto('/demo/forecast/geomagnetic-activity?offset=-1');
+  const front = page.getByRole('complementary', { name: 'Fast L1 replay' });
+  const forecast = page.getByRole('region', { name: 'Geomagnetic Activity forecast workspace' });
+  const target = page.getByRole('button', { name: 'Inspect forecast at 19 Jan 2026, 21:00 UTC' });
+  const row = forecast.getByRole('row').filter({ has: target });
+
+  await expect(front).toHaveCount(0);
+  await forecast.getByText(/^Hourly forecast values/).click();
+  await expect(row.getByRole('cell', { name: '25%', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'T0', exact: true }).click();
+  await expect(front).toContainText('15-minute assumed data receipt delay');
+  await expect(front.locator('time')).toHaveText(['19 Jan 2026, 18:54 UTC', '19 Jan 2026, 19:14 UTC', '19 Jan 2026, 19:14 UTC']);
+  await expect(row.getByRole('cell', { name: '60%', exact: true })).toBeVisible();
+  await target.click();
+  await expect(forecast.getByText('L1 update · UTC', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'AP Ap Index' }).click();
+  await expect(row.getByRole('cell', { name: '51', exact: true })).toBeVisible();
+
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'GIC risk', exact: true }).click();
+  await expect(page).toHaveURL('/demo/risk/gic?offset=0');
+  await expect(front).toContainText('Kp/ap update issued');
+  const outlook = page.getByRole('region', { name: 'GIC risk outlook' });
+  const peak = outlook.getByText('Highest three-hour probability', { exact: true }).locator('..').getByRole('definition').first();
+  const updatedPeak = Number.parseFloat(await peak.innerText());
+
+  await page.getByRole('slider', { name: 'Hours relative to event' }).fill('2');
+  await expect(page.getByText('19 Jan 2026, 21:38 UTC · Simulated now')).toBeVisible();
+  await expect(front).not.toContainText('Kp/ap update issued');
+  expect(Number.parseFloat(await peak.innerText())).toBeLessThan(updatedPeak);
+});
+
+test('demo navigation exposes only Forecast, Drag risk and GIC risk, whose outlook follows the replay', async ({ page }) => {
+  const operationalRequests: string[] = [];
+  page.on('request', request => { if (request.url().includes('/api/v1/')) operationalRequests.push(request.url()); });
+  await page.goto('/demo?offset=-48');
+  const navigation = page.getByRole('navigation', { name: 'Main navigation' });
+  await expect(navigation.getByRole('link')).toHaveText(['Forecast', 'Drag risk', 'GIC risk']);
+  await expect(navigation.getByRole('link', { name: 'Forecast', exact: true })).toHaveAttribute('href', '/demo/forecast?offset=-48');
+  await expect(navigation.getByRole('link', { name: 'Drag risk', exact: true })).toHaveAttribute('href', '/demo/risk/drag?offset=-48');
+  await expect(navigation.getByRole('link', { name: 'GIC risk', exact: true })).toHaveAttribute('href', '/demo/risk/gic?offset=-48');
+  await expect(page.getByRole('link', { name: 'Dashboard', exact: true })).toHaveCount(0);
+
+  await navigation.getByRole('link', { name: 'GIC risk', exact: true }).click();
+  await expect(page).toHaveURL('/demo/risk/gic?offset=-48');
+  await expect(page.getByRole('heading', { name: 'GIC risk', exact: true })).toBeVisible();
+  const outlook = page.getByRole('region', { name: 'GIC risk outlook' });
+  const plot = outlook.getByRole('region', { name: 'GIC threshold exceedance probability' });
+  const clock = page.getByRole('region', { name: 'Demo time controls' }).locator('time');
+  const issueTime = outlook.locator('time');
+  await expect(outlook.getByRole('status')).toHaveText('Forecast available');
+  await expect(plot.locator('svg').first()).toBeVisible();
+  await expect(issueTime).toHaveAttribute('datetime', '2026-01-17T19:00:00.000Z');
+
+  let releaseHour!: () => void;
+  const hourReady = new Promise<void>(resolve => { releaseHour = resolve; });
+  const isSelectedHour = (url: URL) => url.pathname === '/demo/data' && url.searchParams.get('section') === '/risk/gic' &&
+    url.searchParams.get('offset') === '-46';
+  await page.route(isSelectedHour, async route => {
+    await hourReady;
+    await route.continue();
+  });
+  try {
+    const requested = page.waitForRequest(request => isSelectedHour(new URL(request.url())));
+    await page.getByRole('slider', { name: 'Hours relative to event' }).fill('-46');
+    expect((await requested).method()).toBe('GET');
+    await expect(page).toHaveURL('/demo/risk/gic?offset=-46');
+    await expect(clock).toHaveAttribute('datetime', '2026-01-17T19:38:00.000Z');
+    await expect(issueTime).toHaveAttribute('datetime', '2026-01-17T19:00:00.000Z');
+    releaseHour();
+    await expect(issueTime).toHaveAttribute('datetime', '2026-01-17T21:00:00.000Z');
+    await expect(clock).toHaveAttribute('datetime', '2026-01-17T21:38:00.000Z');
+    await expect(plot.locator('svg').first()).toBeVisible();
+    expect(operationalRequests).toEqual([]);
+  } finally {
+    releaseHour();
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  }
 });
 
 test('demo exits to the matching product', async ({ page }) => {
@@ -72,6 +267,26 @@ test('invalid offsets recover safely, unavailable products do not show a differe
   await expect(page.getByRole('region', { name: 'Demo time controls' })).toHaveCount(0);
 });
 
+test('playback advances each replay hour after 500 milliseconds', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-19T00:00:00Z') });
+  await page.goto('/demo/forecast?offset=-12');
+  const slider = page.getByRole('slider', { name: 'Hours relative to event' });
+  const play = page.getByRole('button', { name: 'Play replay' });
+  await expect(play).toBeEnabled();
+  await page.clock.pauseAt(new Date('2026-01-19T00:01:00Z'));
+  await play.dispatchEvent('click');
+  await expect(page.getByRole('button', { name: 'Pause replay' })).toBeVisible();
+
+  await page.clock.runFor(499);
+  expect(await slider.inputValue()).toBe('-12');
+  await page.clock.runFor(1);
+  await expect(slider).toHaveValue('-11');
+  await page.clock.runFor(499);
+  expect(await slider.inputValue()).toBe('-11');
+  await page.clock.runFor(1);
+  await expect(slider).toHaveValue('-10');
+});
+
 test('playback stops at T+72 and can restart from the beginning', async ({ page }) => {
   await page.goto('/demo?offset=71');
   await page.getByRole('button', { name: 'Play replay' }).click();
@@ -90,8 +305,13 @@ test('demo catalog links geomagnetic forecasts and replays probabilities', async
   await page.goto('/demo/forecast?offset=-48');
   await expect(page.getByRole('link', { name: /Geomagnetic Activity.*Explore demo forecast/ })).toBeVisible();
   await page.goto('/demo/forecast/geomagnetic-activity?offset=-48');
-  await expect(page.getByRole('region', { name: 'Kp Index forecast and observations' })).toBeVisible();
+  const outcomes = page.getByRole('region', { name: 'Kp Index forecast and observations' });
+  await expect(outcomes.getByText('┄ Actual outcome', { exact: true })).toBeVisible();
+  await expect(outcomes.getByText('━ Observed history', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Median · q50', { exact: true })).toHaveCount(0);
+  await page.getByRole('checkbox', { name: 'Show actual future values' }).uncheck();
+  await expect(outcomes).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Kp Index threshold probability' })).toBeVisible();
   await page.getByRole('button', { name: 'AP Ap Index' }).click();
   await expect(page.getByRole('region', { name: 'Ap Index forecast and observations' })).toBeVisible();
   expect(operationalRequests).toEqual([]);
@@ -143,9 +363,9 @@ test('LEO scenario switches chains, hides future outcomes and preserves the repl
   const requests: string[] = [];
   page.on('request', request => { if (request.url().includes('/api/v1/')) requests.push(request.url()); });
   await page.goto('/demo?offset=-48');
-  await page.getByRole('link', { name: 'Explore LEO density scenario →' }).click();
-  await expect(page).toHaveURL('/demo/leo?offset=-48');
-  await expect(page.getByRole('heading', { name: 'LEO density scenario' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Drag risk', exact: true }).click();
+  await expect(page).toHaveURL('/demo/risk/drag?offset=-48');
+  await expect(page.getByRole('heading', { name: 'Drag risk', exact: true })).toBeVisible();
   await expect(page.getByRole('status', { name: 'Density attention' })).toHaveText('Below review threshold');
   await page.getByLabel('Geomagnetic drivers').selectOption('forecast');
   await expect(page.getByRole('status', { name: 'Density attention' })).toHaveText('Review');
@@ -162,7 +382,7 @@ test('LEO scenario switches chains, hides future outcomes and preserves the repl
 
 test('LEO missing issue remains unavailable and mobile content does not overflow', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/demo/leo?offset=-95');
+  await page.goto('/demo/risk/drag?offset=-95');
   await page.getByLabel('Atmosphere model').selectOption('dtm2020');
   await page.getByLabel('Geomagnetic drivers').selectOption('forecast');
   await expect(page.getByRole('status', { name: 'Density attention' })).toHaveText('No release for this hour');
@@ -172,8 +392,8 @@ test('LEO missing issue remains unavailable and mobile content does not overflow
 test('historical ENLIL arrivals appear only after publication and revisions follow the clock', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', request => { if (request.url().includes('/api/v1/')) requests.push(request.url()); });
-  await page.goto('/demo/forecast/solar-wind-speed?offset=-22');
-  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Solar events · CME' }).click();
+  await page.goto('/demo/forecast?offset=-22');
+  await page.getByRole('link', { name: /Solar events · CME/ }).click();
   await expect(page).toHaveURL('/demo/forecast/solar-events?offset=-22');
   await expect(page.getByText('CME synthetic', { exact: true })).toHaveCount(0);
   await page.getByRole('slider', { name: 'Hours relative to event' }).fill('-21');
@@ -181,7 +401,8 @@ test('historical ENLIL arrivals appear only after publication and revisions foll
   await expect(page.getByText('20 Jan 2026, 02:18 UTC', { exact: true })).toBeVisible();
   await page.getByRole('slider', { name: 'Hours relative to event' }).fill('-11');
   await expect(page.getByText('20 Jan 2026, 01:07 UTC', { exact: true })).toBeVisible();
-  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'LEO density scenario' }).click();
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Drag risk', exact: true }).click();
+  await expect(page).toHaveURL('/demo/risk/drag?offset=-11');
   await expect(page.getByRole('region', { name: 'Historical CME arrival context' })).toBeVisible();
   expect(requests).toEqual([]);
 });

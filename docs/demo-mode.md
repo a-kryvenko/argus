@@ -3,11 +3,14 @@
 `/demo`: hourly replay T−96…T+72 around the
 [G4 onset, January 19, 2026, 19:38 UTC](https://swpc-drupal.woc.noaa.gov/news/g4-severe-geomagnetic-storm-levels-reached-19-jan-2026).
 `/demo/forecast/solar-events`: archived ENLIL arrivals and CME speed scenarios.
-`/demo/leo`: JB2008/DTM2020 with fixed or forecast geomagnetic drivers, +1…+48 h.
+`/demo/risk/drag`: JB2008/DTM2020 with fixed or forecast geomagnetic drivers, +1…+48 h.
+`/demo/risk/gic`: 24-hour Nurmijärvi reference-line outlook from the replay Kp forecast.
 
 ```bash
 ./argus demo
 ./argus demo --refresh-data   # Refresh OMNI only
+./argus demo --refresh-fast-l1 # Replay Fast L1 on the existing bundle
+./argus demo --export-only    # Regenerate hourly JSON from the existing bundle
 ```
 
 Requires the research checkout, `notebooks/.venv`, both private cores, installed
@@ -15,12 +18,15 @@ models, a licensed local DTM2020 build and pinned OMNI/SWPC L1/GOES/GRACE-C/PROS
 Supports `january-2026`; cache overrides: `./argus demo --help`.
 Update model hashes and cutoff evidence in `configs/demo/january-2026.json` after model changes.
 
-Publishes `data/demo/current.json` after all stages pass; failures preserve the
-previous dataset. Run artifacts: `data/demo/runs/`. Each release atomically updates
-production from the uploaded bundle; demo rebuilding is disabled in production.
+The research bundle is `data/demo/current.json`. The frontend reads versioned JSON
+files under `data/demo/hourly`, generated on rebuild and included in deployments.
+Publication switches the current version after all hourly files are ready.
+Run artifacts are under `data/demo/runs/`. Rebuilds run locally.
 
 Retrospective archives use assumed availability; this previously inspected event
 is not a blind holdout. Training/calibration must end before T−96.
+Fast L1 uses pinned minute data with a 15-minute receipt delay after minute close.
+Its Kp/ap updates apply to matching future intervals in Forecast and GIC risk.
 LEO thresholds: 2×/4× the observed median over 72 h before replay; research rules,
 not spacecraft safety limits.
 

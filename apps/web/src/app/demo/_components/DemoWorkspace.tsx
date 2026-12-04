@@ -44,6 +44,10 @@ export default function DemoWorkspace({ bundle, sectionPath }: { bundle: DemoPag
     params.set('offset', String(value));
     window.history.replaceState(null, '', `${pathname}?${params}`);
   }, [pathname]);
+  const seek = useCallback((value: number) => {
+    setPlaying(false);
+    setOffset(value);
+  }, [setOffset]);
   const togglePlayback = () => {
     if (!playing) {
       playbackDeadline.current = performance.now() + PLAYBACK_INTERVAL_MS;
@@ -57,6 +61,22 @@ export default function DemoWorkspace({ bundle, sectionPath }: { bundle: DemoPag
     observer.observe(panel.current);
     return () => observer.disconnect();
   }, []);
+  useEffect(() => {
+    if (!interactive || !bundle) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable ||
+        target.closest('input, select, textarea, [role="slider"], .recharts-wrapper'))) return;
+      event.preventDefault();
+      const current = parseOffset(new URLSearchParams(window.location.search).get('offset'));
+      const step = event.key === 'ArrowLeft' ? -1 : 1;
+      seek(parseOffset(String(current + step)));
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [bundle, interactive, seek]);
   useEffect(() => {
     if (!playing || offset >= 72 || !bundle || loading || error) return;
     // Time spent loading the current hour counts toward its playback interval.
@@ -81,14 +101,6 @@ export default function DemoWorkspace({ bundle, sectionPath }: { bundle: DemoPag
   const content = bundle && now != null ? <WorkspaceShell section={title}>
     <main id="forecast-content" className={forecastStyles.page}>
       <div className={forecastStyles.pageHeading}><div><h1>{title}</h1><p>{bundle.event.description}</p></div></div>
-      <details className={styles.details}>
-        <summary>About this event and the demo forecasts</summary>
-        <p>Event begins: {formatForecastTime(bundle.event.starts_at)}. <a href={bundle.event.source_url} target="_blank" rel="noreferrer">Event source</a></p>
-        <p>Retrospective forecasts generated specifically for this demo with current models. These are not operational releases.</p>
-        <p>{bundle.input_source}</p>
-        <p>Dataset {bundle.version} · Generated {formatForecastTime(bundle.generated_at)}. Observations: {bundle.observation_source}.</p>
-        {Object.entries(bundle.models).map(([name, model]) => <p key={name}>{model.model ?? name} · SHA256 {model.sha256}{model.training_end && <> · Training ends {formatForecastTime(model.training_end)}</>} · {model.training_evidence}</p>)}
-      </details>
       {error && <div className="state-message" role="alert">
         <p>{error.reload ? 'A new demo dataset was published. Reload to continue.' : 'The selected demo hour could not be loaded.'}</p>
         <button type="button" className="retry-button" onClick={error.reload ? () => window.location.reload() : retry}>{error.reload ? 'Reload demo' : 'Try again'}</button>
@@ -110,8 +122,16 @@ export default function DemoWorkspace({ bundle, sectionPath }: { bundle: DemoPag
       <div className={styles.top}><div className={styles.event}><strong className={styles.badge}>DEMO</strong><strong>{bundle?.event.name ?? 'Historical event replay'}</strong>{bundle && <span>Event begins: {formatForecastTime(bundle.event.starts_at)}</span>}</div><Link className={styles.exit} href={sectionPath}>Exit demo</Link></div>
       {bundle && now != null ? <>
         <div className={styles.time}><time dateTime={new Date(now).toISOString()}>{formatForecastTime(new Date(now).toISOString())} · Simulated now</time><output htmlFor="demo-time">{countdown(displayedOffset)}</output></div>
-        <div className={styles.range}><span>T−96 h</span><input id="demo-time" aria-label="Hours relative to event" aria-valuetext={`${countdown(offset)}, ${formatForecastTime(new Date(replayTime(bundle, offset)).toISOString())}`} type="range" disabled={!interactive} min={-96} max={72} step={1} value={offset} onChange={event => { setPlaying(false); setOffset(Number(event.target.value)); }} /><span>T+72 h</span></div>
-        <div className={styles.controls}><button disabled={!interactive} aria-label={playing ? 'Pause replay' : 'Play replay'} onClick={togglePlayback}>{playing ? 'Pause' : 'Play'}</button>{[-96, -72, -48, -24, -12, 0, 12, 24, 48, 72].map(value => <button key={value} disabled={!interactive} aria-pressed={offset === value} onClick={() => { setPlaying(false); setOffset(value); }}>{value === 0 ? 'T0' : `${value < 0 ? "−" : "+"}${Math.abs(value)}h`}</button>)}<span className={styles.method} role="status">{loading ? 'Loading the selected demo hour…' : 'Retrospective forecasts · Current models'}</span></div>
+        <div className={styles.range}><span>T−96 h</span><input id="demo-time" aria-label="Hours relative to event" aria-valuetext={`${countdown(offset)}, ${formatForecastTime(new Date(replayTime(bundle, offset)).toISOString())}`} type="range" disabled={!interactive} min={-96} max={72} step={1} value={offset} onChange={event => seek(Number(event.target.value))} /><span>T+72 h</span></div>
+        <div className={styles.controls}>
+          <button disabled={!interactive} aria-label={playing ? 'Pause replay' : 'Play replay'} onClick={togglePlayback}>{playing ? 'Pause' : 'Play'}</button>
+          {[-96, -72, -48, -24, -12, -6, -3, -1, 0, 12, 24, 48, 72].map(value =>
+            <button key={value} disabled={!interactive} aria-pressed={offset === value} onClick={() => seek(value)}>
+              {value === 0 ? 'T0' : `${value < 0 ? '−' : '+'}${Math.abs(value)}h`}
+            </button>
+          )}
+          <span className={styles.loadingStatus} role="status">{loading ? 'Loading the selected demo hour…' : null}</span>
+        </div>
       </> : <p>Demo data unavailable · Live forecasts are available on the normal site.</p>}
     </section>
     {context ? <DemoContext.Provider value={context}>{content}</DemoContext.Provider> : content}

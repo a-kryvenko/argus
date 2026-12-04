@@ -49,6 +49,13 @@ def seed_observations(dsn):
             INSERT INTO clio.measurement (metric, value, observed_at, received_at, source_product)
             VALUES (%s, %s, %s, %s, %s)
         """, rows)
+        # The trend uses the two most recent completed L1 hours.
+        hour = now.replace(minute=0)
+        cursor.executemany("""
+            INSERT INTO clio.normalized_observation
+                (observed_at, v, bx, by, bz, n, t, kp, dst, ap, f10_7, wind_time_basis)
+            VALUES (%s, %s, 1, 2, -3, 2, 100000, 2, -10, 7, 145, 'l1')
+        """, [(hour - timedelta(hours=2), 380), (hour - timedelta(hours=1), 400)])
 
 
 @contextmanager
@@ -66,12 +73,12 @@ def dashboard_stack():
                 env=environment, check=True, timeout=60,
             )
             migrate_clio(CLIO_ROOT / '.venv/bin/python', environment)
-            seed_observations(urls['clio'])
             with clio_server(path, environment) as clio_url:
                 environment['OBSERVATIONS_URL'] = clio_url
                 with go_http_server(path, environment, ROOT / 'apps/api/api-go', 'public-api',
                                     'PUBLIC_API_HTTP_ADDR', 'Public API listening on ') as public_url, \
                      patch.dict(os.environ, environment), patch('common.config._config', None):
+                    seed_observations(urls['clio'])
                     yield public_url
 
 
@@ -110,7 +117,7 @@ async def verify():
                     assert data['kp']['value'] == 2 and data['f10_7']['value'] == 145
                     assert 'southward_bz' not in data and 'meta' not in data
                     if params.get('trends') == 'true':
-                        assert data['changes_1h']['v'] == 0
+                        assert data['changes_1h']['v'] == 20, data['changes_1h']
                 for path in ['me', 'users', 'groups']:
                     assert (await client.get('/api/v1/dashboard/'+path)).status_code == 401
                 async def login(c, username='admin', password='administrator-password'):

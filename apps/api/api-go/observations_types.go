@@ -87,7 +87,7 @@ type ObservationHistory struct {
 	From              time.Time                `json:"from"`
 	To                time.Time                `json:"to"`
 	Series            map[string]HistorySeries `json:"series"`
-	TimeBasis         *string                  `json:"time_basis,omitempty" required:"false" enum:"l1,near_earth"`
+	TimeBasis         *string                  `json:"time_basis,omitempty" required:"false" enum:"normalized,l1,near_earth"`
 	ResolutionSeconds *int                     `json:"resolution_seconds,omitempty" required:"false" nullable:"true"`
 	EvaluatedFrom     *time.Time               `json:"evaluated_from,omitempty" required:"false" nullable:"true"`
 	EvaluatedTo       *time.Time               `json:"evaluated_to,omitempty" required:"false" nullable:"true"`
@@ -112,6 +112,7 @@ type SolarSample struct {
 	Provenance
 	ObservedAt           time.Time  `json:"observed_at"`
 	Value                *float64   `json:"value" nullable:"true"`
+	WindTimeBasis        string     `json:"wind_time_basis,omitempty" required:"false" enum:"l1,near_earth,legacy"`
 	Quality              *string    `json:"quality,omitempty" required:"false" nullable:"true" enum:"missing,flagged"`
 	IntervalEnd          *time.Time `json:"interval_end,omitempty" required:"false" nullable:"true"`
 	Min                  *float64   `json:"min,omitempty" required:"false" nullable:"true"`

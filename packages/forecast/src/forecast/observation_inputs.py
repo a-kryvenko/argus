@@ -39,5 +39,5 @@ class ObservationInputs(BaseModel):
 
     files: list[RawObservationFile] = Field(default_factory=list)
 
-    # Native, unfilled hourly Clio solar-wind history for IMF inference.
+    # Hourly Clio solar-wind history used by plasma and IMF models.
     solar_wind_hourly: dict | None = None

@@ -1,4 +1,4 @@
-"""Deployment smoke checks against the current Clio response contract."""
+"""Deployment smoke checks, including rollback to older Clio slots."""
 import importlib.util
 import io
 import json
@@ -14,9 +14,10 @@ spec.loader.exec_module(smoke)
 
 
 @pytest.mark.parametrize('payload,error', [
+    ({'success': True, 'data': {'samples': {}}}, None),
     ({'success': True, 'data': {'points': []}}, None),
     ({'success': True, 'data': {'solar_wind': {}, 'geomagnetic': {}}}, 'Invalid latest observations'),
-    ({'success': False, 'data': {'points': []}}, 'Invalid latest observations'),
+    ({'success': False, 'data': {'samples': {}}}, 'Invalid latest observations'),
     (None, 'returned 503'),
 ])
 def test_clio_smoke_uses_latest_contract(monkeypatch, payload, error):

@@ -1,4 +1,4 @@
-"""Receipt-gated F10.7 inference and fallback use the existing artifact contract."""
+"""Normalized F10.7 inference and fallback use the existing artifact contract."""
 
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -12,7 +12,8 @@ import yaml
 
 from common.schemas.forecast_release import ForecastArtifact
 from common.schemas.observation import Observation
-from forecast.inputs import F107Measurement, ForecastInputs
+from forecast.inputs import ForecastInputs
+from forecast.observation_inputs import SourceMeasurement
 from prophet.services.generation import calculation, models
 from prophet.services.generation.f107 import DailyF107Forecaster
 from prophet.services.generation.products import PRODUCTS
@@ -23,10 +24,8 @@ ARTIFACT = 'f10_7_quantile'
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def point(days, value, *, receipt=None, source='swpc.f107'):
-    observed = ISSUE - timedelta(days=days, hours=2)
-    return F107Measurement(observed_at=observed, received_at=receipt or observed+timedelta(hours=1),
-                           value=value, source_product=source)
+def point(days, value, *, hours=2):
+    return SourceMeasurement(metric='f10_7', observed_at=ISSUE - timedelta(days=days, hours=hours), value=value)
 
 
 @pytest.fixture
@@ -37,9 +36,9 @@ def runtime(monkeypatch):
     monkeypatch.setitem(PRODUCTS, 'solar-radiation', replace(product, models=product.models[:1]))
     original = models.load_model
 
-    def run(points, *, as_of=ISSUE):
-        inputs = ForecastInputs(as_of=as_of, read_at=as_of, observations=Observation(points=[]),
-                                f107_measurements=points)
+    def run(points):
+        inputs = ForecastInputs(as_of=ISSUE, read_at=ISSUE, observations=Observation(points=[]),
+                                measurements=points)
         result, = calculation.calculate_product(calculation.CalculationRequest('solar-radiation', inputs, ROOT, registry))
         assert ForecastArtifact(name=result.name, csv_text=result.content.decode(), sha256=sha256(result.content).hexdigest(),
                                 row_count=result.row_count, columns=result.columns, model_info=result.model_info).issue_time() == ISSUE
@@ -48,7 +47,7 @@ def runtime(monkeypatch):
     return run, registry, legacy_service, original
 
 
-def test_daily_forecast_uses_the_exact_latest_receipt(runtime, monkeypatch):
+def test_daily_forecast_uses_the_latest_normalized_hour_in_each_day(runtime, monkeypatch):
     run, registry, _, original = runtime
 
     def only_daily(service, **kwargs):
@@ -56,18 +55,15 @@ def test_daily_forecast_uses_the_exact_latest_receipt(runtime, monkeypatch):
         return original(service, **kwargs)
 
     monkeypatch.setattr(models, 'load_model', only_daily)
-    late = ISSUE+timedelta(minutes=2)
-    later = ISSUE+timedelta(minutes=11)
-    measurements = [point(1, 115), point(3, 100), point(0, 120, receipt=late),
-                    point(0, 999, receipt=later, source='celestrak.f107')]
+    measurements = [point(1, 115), point(3, 100)]
     before = run(measurements)
-    after = run(measurements, as_of=ISSUE+timedelta(minutes=10))
+    after = run([point(0, 120), *measurements, point(0, 110, hours=3)])
     early = pd.read_csv(BytesIO(before.content), parse_dates=['valid_time'])
     frame = pd.read_csv(BytesIO(after.content), parse_dates=['valid_time'])
     assert before.model_info['last_observation_at'] == point(1, 115).observed_at.isoformat()
     assert after.model_info['last_observation_at'] == point(0, 120).observed_at.isoformat()
-    assert after.model_info['last_observation_received_at'] == late.isoformat()
-    assert after.model_info['last_observation_source'] == 'swpc.f107'
+    assert 'last_observation_received_at' not in after.model_info
+    assert after.model_info['last_observation_source'] == 'clio.normalized_observation'
     assert after.model_info['model'] == 'argus-f10-7-daily-v1'
     assert frame.lead_hours.tolist() == list(range(1, 121))
     assert early.loc[0, 'f107_q50'] == pytest.approx(115)
@@ -88,7 +84,7 @@ def test_three_day_history_gap_covers_the_full_horizon(runtime):
     assert frame.f107_q50.eq(120).all()
 
 
-@pytest.mark.parametrize('measurements', [[], [point(4, 120)], [point(0, 120, receipt=ISSUE+timedelta(minutes=1))]])
+@pytest.mark.parametrize('measurements', [[], [point(4, 120)]])
 def test_missing_available_daily_history_keeps_the_legacy_forecast(runtime, monkeypatch, measurements):
     run, registry, legacy_service, original = runtime
 

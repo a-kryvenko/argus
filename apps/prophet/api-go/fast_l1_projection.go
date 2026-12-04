@@ -24,7 +24,7 @@ type fastForecastSpec struct {
 	point                     func([]float64) (fastForecastPoint, error)
 }
 
-var fastForecastSpecs = []fastForecastSpec{geomagneticFastSpec, hmfFastSpec}
+var fastForecastSpecs = []fastForecastSpec{geomagneticFastSpec, hmfFastSpec, speedFastSpec}
 
 func fastForecastSpecFor(product string) *fastForecastSpec {
 	for i := range fastForecastSpecs {
@@ -49,7 +49,11 @@ func (spec fastForecastSpec) prepare(source release) (fastForecastRelease, error
 		return result, errors.New("invalid fast release")
 	}
 	item := source.Artifacts[0]
-	if !slices.Equal(item.Columns, append([]string{"issue_time", "valid_time"}, spec.columns...)) {
+	columns := spec.columns
+	if spec.product == hmfFastProduct && len(item.Columns) == 8 {
+		columns = slices.Concat(columns, []string{"p_bs_ge_5", "p_bs_ge_10", "p_bs_ge_15"})
+	}
+	if !slices.Equal(item.Columns, append([]string{"issue_time", "valid_time"}, columns...)) {
 		return result, errors.New("invalid fast release columns")
 	}
 	rows, err := forecastRows(item, source.IssueTime)
@@ -63,8 +67,11 @@ func (spec fastForecastSpec) prepare(source release) (fastForecastRelease, error
 			target.Add(spec.interval).After(source.IssueTime.Add(fastForecastHorizon)) || points[target] != nil {
 			return result, errors.New("invalid fast release target")
 		}
-		values := make([]float64, len(spec.columns))
-		for i, column := range spec.columns {
+		if spec.product == speedFastSpec.product && (len(rows) > 3 || target.After(source.IssueTime.Add(3*time.Hour))) {
+			return result, errors.New("invalid fast speed horizon")
+		}
+		values := make([]float64, len(columns))
+		for i, column := range columns {
 			value, err := strconv.ParseFloat(row[column], 64)
 			if err != nil || math.IsNaN(value) || math.IsInf(value, 0) {
 				return result, fmt.Errorf("invalid fast release value for %s", column)
@@ -116,18 +123,29 @@ func projectFastForecast(base preparedForecast, update fastForecastRelease) (fas
 	for i := len(forecast.Predictions) - 1; i >= 0; i-- {
 		point := forecast.Predictions[i]
 		replacement := update.points[point.Valid.UTC()]
+		// HMF hours can expose just one of the two scheduled variables.
+		if replacement["bs"] != nil {
+			replacement = maps.Clone(replacement)
+			maps.DeleteFunc(replacement, func(key string, _ *publicforecast.VariableForecast) bool {
+				return point.Variables[key] == nil
+			})
+		}
 		if len(replacement) == 0 || !update.publishedAt.Before(point.Valid) ||
 			!hasFastVariables(point.Variables, replacement) {
 			continue
 		}
 		next := *point
 		next.Variables = maps.Clone(point.Variables)
-		if len(replacement) > 1 {
+		if replacement["kp"] != nil {
 			next.UpdateIssuedAt = &update.issueTime
 		}
 		for variable, value := range replacement {
 			copy := *value
-			if len(replacement) == 1 {
+			if copy.L1Point != nil {
+				copy = *point.Variables[variable]
+				copy.L1Point = value.L1Point
+			}
+			if replacement["kp"] == nil {
 				copy.UpdateIssuedAt = &update.issueTime
 			}
 			next.Variables[variable] = &copy

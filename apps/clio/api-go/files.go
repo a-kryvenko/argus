@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 const maxFiles = 10_000
@@ -26,37 +28,67 @@ type fileReference struct {
 }
 
 type observationFile struct {
-	Observation   string        `json:"observation"`
-	ObservedAt    apiTime       `json:"observed_at"`
-	SHA256        string        `json:"sha256"`
-	SourceProduct string        `json:"source_product"`
-	File          fileReference `json:"file"`
+	Observation     string        `json:"observation"`
+	ObservedAt      apiTime       `json:"observed_at"`
+	SHA256          string        `json:"sha256"`
+	SourceProduct   string        `json:"source_product"`
+	File            fileReference `json:"file"`
+	SourceUpdatedAt *apiTime      `json:"source_updated_at,omitempty"`
 }
 
 func (api api) files(w http.ResponseWriter, r *http.Request) {
-	validation := queryValidation{values: requestQuery(r)}
+	query := requestQuery(w, r)
+	if query == nil {
+		return
+	}
+
+	validation := queryValidation{values: query}
 	observation, _ := validation.required("observation")
-	start := validation.dateTime("start")
-	end := validation.dateTime("end")
+	rangeRequested := query.Has("start") || query.Has("end")
+	var start, end time.Time
+	if rangeRequested {
+		start = validation.dateTime("start")
+		end = validation.dateTime("end")
+	}
 	if !validation.valid(w) {
 		return
 	}
-	if !validRange(start, end) {
-		writeError(w, http.StatusUnprocessableEntity, "HTTP_ERROR", "Invalid observation file interval")
-		return
+
+	var files []observationFile
+	var err error
+	if rangeRequested {
+		if !validRange(start, end) {
+			writeError(w, http.StatusUnprocessableEntity, "HTTP_ERROR", "Invalid observation file interval")
+			return
+		}
+		files, err = api.db.files(r.Context(), observation, start, end)
+	} else {
+		observations := strings.Split(observation, ",")
+		if len(observations) > maxFiles {
+			writeError(w, http.StatusUnprocessableEntity, "HTTP_ERROR", "Too many file observations")
+			return
+		}
+		for i, id := range observations {
+			observations[i] = strings.TrimSpace(id)
+			if observations[i] == "" {
+				writeError(w, http.StatusUnprocessableEntity, "HTTP_ERROR", "Observation identifiers must not be empty")
+				return
+			}
+		}
+		files, err = api.db.latestFiles(r.Context(), observations)
 	}
-	files, err := api.db.files(r.Context(), observation, start, end)
 	if err != nil {
 		writeStorageError(w, "Observation metadata is unavailable", err, fileOverflow)
 		return
 	}
+
 	writeSuccess(w, files)
 }
 
 func (db postgres) files(ctx context.Context, observation string, start, end time.Time) ([]observationFile, error) {
 	rows, err := db.pool.Query(ctx, `
 		SELECT o.observation, o.observed_at, o.sha256, o.source_product,
-		       f.id::text, f.timestamp, f.bucket, f.key
+		       f.id::text AS file_id, f.timestamp AS file_timestamp, f.bucket, f.key
 		FROM clio.file_observation AS o
 		JOIN clio.files AS f ON f.id = o.file_id
 		WHERE o.observation = $1 AND (o.source_id IS NULL OR o.source_id = '')
@@ -68,31 +100,78 @@ func (db postgres) files(ctx context.Context, observation string, start, end tim
 	if err != nil {
 		return nil, err
 	}
+
+	return readObservationFiles(rows)
+}
+
+func (db postgres) latestFiles(ctx context.Context, observations []string) ([]observationFile, error) {
+	rows, err := db.pool.Query(ctx, `
+		SELECT DISTINCT ON (o.observation) o.observation, o.observed_at, o.sha256, o.source_product,
+		       f.id::text AS file_id, f.timestamp AS file_timestamp, f.bucket, f.key,
+		       o.details ->> 'source_updated_at' AS source_updated_at
+		FROM clio.file_observation AS o
+		JOIN clio.files AS f ON f.id = o.file_id
+		WHERE o.observation = ANY($1::varchar[]) AND (o.source_id IS NULL OR o.source_id = '')
+		  AND COALESCE(o.details ->> 'file_state', '') = ''
+		ORDER BY o.observation, o.observed_at DESC, f.timestamp DESC, o.source_product, f.key, o.id
+	`, observations)
+	if err != nil {
+		return nil, err
+	}
+
+	return readObservationFiles(rows)
+}
+
+func readObservationFiles(rows pgx.Rows) ([]observationFile, error) {
 	defer rows.Close()
+
 	files := make([]observationFile, 0)
 	for rows.Next() {
 		if len(files) == maxFiles {
 			return nil, fileOverflow
 		}
-		var item observationFile
-		err := rows.Scan(&item.Observation, &item.ObservedAt.Time, &item.SHA256, &item.SourceProduct,
-			&item.File.ID, &item.File.Timestamp.Time, &item.File.Bucket, &item.File.Key)
+
+		item, err := scanObservationFile(rows)
 		if err != nil {
 			return nil, err
 		}
-		item.ObservedAt.Time = item.ObservedAt.UTC()
-		item.File.Timestamp.Time = item.File.Timestamp.UTC()
 		files = append(files, item)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
+
+	return files, rows.Err()
+}
+
+func scanObservationFile(rows pgx.Rows) (observationFile, error) {
+	row, err := pgx.RowToMap(rows)
+	if err != nil {
+		return observationFile{}, err
 	}
-	for _, item := range files {
-		if item.Observation == "" || !sha256Pattern.MatchString(item.SHA256) {
-			return nil, errors.New("invalid observation or SHA-256 in file metadata")
+
+	observedAt, hasObservedAt := row["observed_at"].(time.Time)
+	fileTimestamp, hasFileTimestamp := row["file_timestamp"].(time.Time)
+	if !hasObservedAt || !hasFileTimestamp {
+		return observationFile{}, errors.New("invalid observation file timestamps")
+	}
+
+	item := observationFile{ObservedAt: apiTime{observedAt.UTC()}}
+	item.Observation, _ = row["observation"].(string)
+	item.SHA256, _ = row["sha256"].(string)
+	if item.Observation == "" || !sha256Pattern.MatchString(item.SHA256) {
+		return observationFile{}, errors.New("invalid observation or SHA-256 in file metadata")
+	}
+	item.SourceProduct, _ = row["source_product"].(string)
+	item.File.ID, _ = row["file_id"].(string)
+	item.File.Timestamp = apiTime{fileTimestamp.UTC()}
+	item.File.Bucket, _ = row["bucket"].(string)
+	item.File.Key, _ = row["key"].(string)
+
+	if updatedAt, ok := row["source_updated_at"].(string); ok && strings.HasSuffix(item.Observation, "_browse") {
+		if stamp, err := time.Parse(time.RFC3339Nano, updatedAt); err == nil {
+			item.SourceUpdatedAt = &apiTime{stamp.UTC()}
 		}
 	}
-	return files, nil
+
+	return item, nil
 }
 
 var sdoChannels = []string{"094", "131", "171", "193", "211", "304", "335", "1600", "1700"}
@@ -117,6 +196,7 @@ func (api api) sdo(w http.ResponseWriter, r *http.Request) {
 		writeStorageError(w, "SDO image storage is unavailable", err, nil)
 		return
 	}
+
 	writeSuccess(w, map[string]any{"images": images})
 }
 
@@ -126,15 +206,16 @@ func (db postgres) sdoImages(ctx context.Context, base string) ([]sdoImage, erro
 		origin.RawQuery != "" || origin.Fragment != "" || origin.User != nil {
 		return nil, errors.New("S3_PUBLIC_BASE_URL must be the public bucket origin")
 	}
+
 	observations := make([]string, 0, len(sdoChannels))
 	for _, channel := range sdoChannels {
 		observations = append(observations, "aia_"+channel+"_browse")
 	}
 	rows, err := db.pool.Query(ctx, `
-		SELECT wanted.observation, latest.details, latest.key
+		SELECT wanted.observation, latest.manifest, latest.key
 		FROM unnest($1::varchar[]) AS wanted(observation)
 		CROSS JOIN LATERAL (
-			SELECT o.details, f.key, o.observed_at, o.id
+			SELECT o.details::text AS manifest, f.key, o.observed_at, o.id
 			FROM clio.file_observation o
 			JOIN clio.files f ON f.id = o.file_id
 			WHERE o.observation = wanted.observation AND o.source_id IS NULL
@@ -148,12 +229,18 @@ func (db postgres) sdoImages(ctx context.Context, base string) ([]sdoImage, erro
 		return nil, err
 	}
 	defer rows.Close()
+
 	images := make(map[string]sdoImage)
 	for rows.Next() {
-		var observation, key string
-		var details []byte
-		if err := rows.Scan(&observation, &details, &key); err != nil {
+		row, err := pgx.RowToMap(rows)
+		if err != nil {
 			return nil, err
+		}
+
+		observation, hasObservation := row["observation"].(string)
+		key, hasKey := row["key"].(string)
+		if !hasObservation || !hasKey {
+			return nil, errors.New("invalid SDO file reference")
 		}
 		channel := strings.TrimSuffix(strings.TrimPrefix(observation, "aia_"), "_browse")
 		if _, seen := images[channel]; seen {
@@ -163,16 +250,16 @@ func (db postgres) sdoImages(ctx context.Context, base string) ([]sdoImage, erro
 			sdoMetadata
 			ExtraFiles []string `json:"extra_files"`
 		}
-		matches := []string(nil)
-		if err := json.Unmarshal(details, &metadata); err == nil {
-			matches = assetPattern.FindStringSubmatch(metadata.AssetID)
-		}
-		if metadata.Channel != channel || len(matches) != 2 || matches[1] != channel || path.Base(key) != "original.jpg" {
+		manifest, _ := row["manifest"].(string)
+		err = json.Unmarshal([]byte(manifest), &metadata)
+		matches := assetPattern.FindStringSubmatch(metadata.AssetID)
+		if err != nil || metadata.Channel != channel || len(matches) != 2 || matches[1] != channel || path.Base(key) != "original.jpg" {
 			log.Printf("Ignoring invalid SDO browse manifest for %s", observation)
 			continue
 		}
 		images[channel] = sdoImage{sdoMetadata: metadata.sdoMetadata, URLs: sdoImageURLs(base, key, metadata.ExtraFiles)}
 	}
+
 	ordered := make([]sdoImage, 0, len(images))
 	for _, channel := range sdoChannels {
 		if image, exists := images[channel]; exists {

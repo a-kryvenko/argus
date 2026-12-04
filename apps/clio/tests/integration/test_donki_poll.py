@@ -9,6 +9,11 @@ def read_event_inputs(client):
     return response.json()
 
 
+def assert_utc_timestamp(value, expected):
+    assert value.endswith('Z')
+    assert datetime.fromisoformat(value) == expected
+
+
 def test_latest_donki_response_replaces_old_events_even_when_empty(file_api):
     from clio.ingestion.extras.donki import record_poll
     now = datetime.now(UTC)
@@ -18,7 +23,7 @@ def test_latest_donki_response_replaces_old_events_even_when_empty(file_api):
 
     result = read_event_inputs(file_api)
     assert result['polls'][0]['record_count'] == 0 and result['events'] == []
-    assert result['latest_attempts']['CME']['received_at'] == (now+timedelta(minutes=1)).isoformat()
+    assert_utc_timestamp(result['latest_attempts']['CME']['received_at'], now+timedelta(minutes=1))
 
 
 def test_legacy_metadata_is_pruned_after_normalized_predictions_are_published(file_database, file_api, tmp_path):
@@ -65,8 +70,11 @@ def test_failed_poll_is_distinct_from_last_success(file_database, file_api):
         record_attempt(connection, 'HSS', later, 'ConnectionError')
         record_attempt(connection, 'CME', now, 'OutdatedFailure')
     attempts = read_event_inputs(file_api)['latest_attempts']
-    assert attempts['CME'] == {'received_at': later.isoformat(), 'last_success_at': now.isoformat(), 'error': 'Timeout'}
-    assert attempts['HSS'] == {'received_at': later.isoformat(), 'last_success_at': None, 'error': 'ConnectionError'}
+    assert_utc_timestamp(attempts['CME']['received_at'], later)
+    assert_utc_timestamp(attempts['CME']['last_success_at'], now)
+    assert attempts['CME']['error'] == 'Timeout'
+    assert_utc_timestamp(attempts['HSS']['received_at'], later)
+    assert attempts['HSS']['last_success_at'] is None and attempts['HSS']['error'] == 'ConnectionError'
 
 
 def test_repeated_polls_upsert_unique_ids_and_failed_writes_roll_back(file_database, monkeypatch):

@@ -32,8 +32,7 @@ export default function HourlyObservations() {
     <section>
       <h2>Hourly indices</h2>
       <p className={styles.description}>Latest available hourly observations. Checks for updates every minute. All times are UTC.</p>
-      <p className={styles.description}>These are normalized data; missing measurements may be interpolated or filled during processing.</p>
-      <p className={styles.description}>S10, M10 and Y10 are calibrated GOES estimates of daily solar indices, updated from the UTC day’s available observations at each hour boundary. Midnight closes the previous day. These estimates are provisional; no forecasts are shown. A dash means no calibrated estimate is available for that hour; these indices are not gap-filled.</p>
+      <p className={styles.description}>Each row shows the stored normalized values for that hour. A dash marks an unavailable value.</p>
       <nav className="api-links" aria-label="Observations API">
         <a href="/api/v1/observations">Latest observation API (JSON)</a>
         <a href="/api/v1/observations/history?observations=ap,f10_7,s10,m10,y10&limit=24">Observation history API (JSON)</a>

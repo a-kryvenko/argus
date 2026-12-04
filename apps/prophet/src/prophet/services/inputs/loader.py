@@ -11,8 +11,8 @@ from common.schemas.solar_wind_events import EventInputs
 from forecast.inputs import ForecastInputs
 from prophet.services.generation.products import PRODUCTS
 from prophet.services.inputs.observations import (
-    apply_solar_measurements, read_f107_history, read_geomagnetic_history, read_native_history,
-    read_observations, read_resource,
+    apply_solar_measurements, clio_timestamp, normalized_hourly, prepare_geomagnetic_history, read_normalized_history,
+    read_observations, read_published_means, read_resource, stored_observations,
 )
 
 logger = logging.getLogger(__name__)
@@ -31,17 +31,15 @@ def read_source(source, as_of, *, inputs=None):
     url, token = os.getenv('OBSERVATIONS_URL'), os.getenv('OBSERVATIONS_SERVICE_TOKEN')
     if not url or not token:
         raise RuntimeError('OBSERVATIONS_URL and OBSERVATIONS_SERVICE_TOKEN are required')
-    timeout = {'events': 60, 'f107_measurements': 15}.get(source, 180)
+    timeout = 60 if source == 'events' else 180
     with httpx.Client(timeout=httpx.Timeout(timeout, connect=10), follow_redirects=False,
                       trust_env=False) as client:
         if source == 'hourly':
             return read_observations(client, url, token, as_of)
-        if source == 'native_hourly':
-            return read_native_history(client, url, token, as_of)
-        if source == 'geomagnetic_history':
-            return read_geomagnetic_history(client, url, token, as_of)
-        if source == 'f107_measurements':
-            return read_f107_history(client, url, token, as_of)
+        if source == 'normalized_hourly':
+            return read_normalized_history(client, url, token, as_of)
+        if source == 'published_means':
+            return read_published_means(client, url, token)
         if source == 'events':
             response = client.get(url.rstrip('/') + '/internal/v1/observations/solar-wind-events/inputs',
                                   headers={'Authorization': f'Bearer {token}'})
@@ -50,8 +48,8 @@ def read_source(source, as_of, *, inputs=None):
         if source == 'goes':
             from prophet.services.inputs.solar_indices import enrich_inputs
             files = read_resource(client.get, url, token, '/internal/v1/files', observation='goes',
-                                  start=(as_of-timedelta(days=35)).isoformat(),
-                                  end=(as_of+timedelta(microseconds=1)).isoformat())
+                                  start=clio_timestamp(as_of-timedelta(days=35)),
+                                  end=clio_timestamp(as_of+timedelta(microseconds=1)))
             snapshot = ForecastInputs(as_of=as_of, read_at=datetime.now(UTC), observations=Observation(points=[]),
                                       files=files)
             enrich_inputs(snapshot)
@@ -87,12 +85,13 @@ async def load_product_inputs(product, as_of, cache, *, executor, timeout_second
             inputs.density_observations = result.density_observations
             if spec.requires_normalized and not inputs.observations.points:
                 raise RuntimeError('No stored observations available in the requested history range; check ingestion')
-        elif source == 'native_hourly':
-            inputs.solar_wind_hourly = result
-        elif source == 'geomagnetic_history':
-            inputs.geomagnetic_history = result
-        elif source == 'f107_measurements':
-            inputs.f107_measurements = result
+        elif source == 'normalized_hourly':
+            inputs.read_at, rows = result
+            inputs.observations = stored_observations(rows)
+            if product == 'geomagnetic-activity':
+                inputs.geomagnetic_history = prepare_geomagnetic_history(rows, as_of)
+            else:
+                inputs.solar_wind_hourly = normalized_hourly(rows)
         elif source == 'events':
             inputs.solar_wind_events = result
             if source in spec.required_inputs:
@@ -100,6 +99,8 @@ async def load_product_inputs(product, as_of, cache, *, executor, timeout_second
         elif source == 'goes':
             inputs.files, calibrated = result
             apply_solar_measurements(inputs, calibrated)
+        elif source == 'published_means':
+            inputs.measurements.extend(result)
         elif source == 'proswin_cache':
             inputs.proswin_predictions = result
         elif source == 'proswin_queue':

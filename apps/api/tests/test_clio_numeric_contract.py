@@ -33,8 +33,12 @@ def configure(monkeypatch, respond):
 
 def test_current_values_preserve_independent_times(monkeypatch):
     def respond(request):
-        return {'points': [dict(time=(NOW-timedelta(hours=4)).isoformat(), kp=3.),
-                           dict(time=(NOW-timedelta(minutes=2)).isoformat(), v=400., bz=-5.)]}
+        assert set(request.url.params) == {'metrics'}
+        return {'samples': {
+            'kp': dict(observed_at=(NOW-timedelta(hours=4)).isoformat(), value=3.),
+            'v': dict(observed_at=(NOW-timedelta(minutes=2)).isoformat(), value=400.),
+            'bz': dict(observed_at=(NOW-timedelta(minutes=2)).isoformat(), value=-5.),
+        }}
     client, calls = configure(monkeypatch, respond)
     response = client.get('/observations?observations=v,bz,kp')
     assert response.status_code == 200, response.text
@@ -78,7 +82,10 @@ def test_index_trends_read_observation_history_without_as_of(monkeypatch):
     def respond(request):
         assert 'as_of' not in request.url.params
         if request.url.path.endswith('/latest'):
-            return {'points': [dict(time=NOW.isoformat(), ap=10, f10_7=120)]}
+            return {'samples': {
+                'ap': dict(observed_at=NOW.isoformat(), value=10),
+                'f10_7': dict(observed_at=NOW.isoformat(), value=120),
+            }}
         assert request.url.params['interval'] == '1m'
         return {'interval': '1m', 'points': [
             dict(time=(NOW-timedelta(hours=3)).isoformat(), ap=None, f10_7=100),

@@ -58,13 +58,13 @@ func smoke(client *http.Client, base, expectedUpstream, token string) error {
 	var body struct {
 		Success bool
 		Data    struct {
-			Points []json.RawMessage
+			Samples map[string]json.RawMessage
 		}
 	}
 	if err := json.NewDecoder(response.Body).Decode(&body); err != nil {
 		return fmt.Errorf("decode latest observations: %w", err)
 	}
-	if !body.Success || body.Data.Points == nil {
+	if !body.Success || body.Data.Samples == nil {
 		return errors.New("invalid latest observations")
 	}
 	return nil

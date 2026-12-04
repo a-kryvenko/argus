@@ -49,7 +49,7 @@ Scheduler: `clio-worker` in dev and prod. Logs: `./argus logs clio`.
 | Command | Purpose |
 | --- | --- |
 | `./argus prophet serve [--host HOST] [--port 8000]` | Serve published forecasts |
-| `./argus prophet generation [product]` | Generate/publish; default all |
+| `./argus prophet generation [product]` | Generate and publish active products by default |
 | `./argus prophet summary` | Prepare local summary and upload SVGs to S3 |
 | `./argus prophet verification [product]` | Verify saved releases against observations |
 | `./argus prophet verification-summary` | Refresh the prepared rolling verification response |
@@ -74,10 +74,11 @@ Risk assessment uses [density-advisory HTTP routes](density-advisory.md#service-
 
 | Route | Purpose |
 | --- | --- |
-| Clio `/internal/v1/observations/status` | Stored observation availability and freshness |
+| Clio `/internal/v1/observations/latest`, `/internal/v1/files` | Latest numeric and file observations |
 | Prophet `/internal/v1/forecasts/status` | All products: release freshness and latest attempt |
 | API `/api/v1/health/live`, `/api/v1/health/ready` | HTTP process/readiness |
-| Clio, Prophet, Intelligence `/health/live`, `/health/ready` | HTTP process/readiness |
+| Clio `/health/ready` | HTTP readiness |
+| Prophet, Intelligence `/health/live`, `/health/ready` | HTTP process/readiness |
 
 Internal data routes require service tokens. Reads do not collect or generate.
 

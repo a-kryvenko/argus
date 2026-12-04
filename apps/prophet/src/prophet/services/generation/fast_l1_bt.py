@@ -19,12 +19,11 @@ FEATURES = tuple(sorted((
 )))
 
 
-def wind_features(wind, trigger, issue):
+def wind_features(wind, trigger, issue, cutoff):
     clock = _utc_index(wind.index, MINUTE)
-    cutoff = trigger.trigger_time
     history = wind.set_axis(clock).loc[cutoff - 59 * MINUTE:cutoff]
     values = {}
-    spacecraft = history.at[cutoff, 'spacecraft'] if 'spacecraft' in history and cutoff in history.index else None
+    spacecraft = wind.at[trigger.trigger_time, 'spacecraft'] if 'spacecraft' in wind else None
     for metric, (field, receipt) in STANDALONE_WIND.items():
         series = history[field]
         if receipt in history:
@@ -73,23 +72,37 @@ class FastL1BtForecaster:
         text = bundle.get('model_text')
         if not isinstance(text, str) or sha256(text.encode()).hexdigest() != bundle.get('model_sha256'):
             raise ValueError('Fast L1 Bt model hash mismatch')
+        self.southward = bundle.get('southward')
+        if self.southward is not None:
+            bs = self.southward
+            if (bs['kind'] != 'linear' or bs['features'] != ['x_bs_mean_5m', 'x_lead_hours']
+                    or len(bs['center']) != 2 or len(bs['scale']) != 2 or len(bs['coef']) != 3
+                    or len(bs['calibration']) != 2 or min(bs['scale']) <= 0 or bs['calibration'][0] <= 0
+                    or bs['coef'][-1] >= 0 or not np.isfinite([
+                        *bs['center'], *bs['scale'], *bs['coef'], *bs['calibration'], bs['intercept']]).all()):
+                raise ValueError('Invalid fast L1 Bs model')
         self.model = Booster(model_str=text)
         if self.model.num_feature() != len(FEATURES) + 1:
             raise ValueError('Fast L1 Bt model feature count mismatch')
 
-    def forecast_frame(self, wind, *, trigger, issue_time):
-        """Use measurements through the first detector crossing, on the native L1 clock."""
+    def forecast_frame(self, wind, *, trigger, issue_time, cutoff=None):
+        """Use only observations through the specified L1 minute."""
         from scipy.special import expit
 
         issue = _utc_issue(issue_time)
-        cutoff = _utc_issue(trigger.trigger_time)
+        anchored = cutoff is not None
+        cutoff = _utc_issue(trigger.trigger_time if cutoff is None else cutoff)
         if cutoff != cutoff.floor(MINUTE) or not MINUTE <= issue - cutoff <= MAX_TRIGGER_AGE:
             return None
-        drivers = wind_features(wind, trigger, issue)
+        drivers = wind_features(wind, trigger, issue, cutoff)
         if drivers is None:
             return None
         # Each full hour must finish within the six-hour horizon.
-        targets = pd.date_range(issue.ceil(HOUR), issue + 5 * HOUR, freq=HOUR)
+        end = issue + 5 * HOUR
+        if anchored:
+            first_issue = max(trigger.trigger_time + MINUTE, wind.at[trigger.trigger_time, 'received_at'])
+            end = min(end, first_issue + 5 * HOUR)
+        targets = pd.date_range(issue.ceil(HOUR), end, freq=HOUR)
         frame = pd.DataFrame({**drivers, 'x_lead_hours': (targets - issue) / HOUR}, index=targets)
         values = frame[list(FEATURES)].to_numpy(dtype=np.float32)
         matrix = np.column_stack([np.repeat(values, len(THRESHOLDS), axis=0),
@@ -99,6 +112,15 @@ class FastL1BtForecaster:
         probabilities = expit(scale * raw + bias)
         if not np.isfinite(probabilities).all() or (np.diff(probabilities, axis=1) > 1e-10).any():
             raise ValueError('Invalid fast L1 Bt probabilities')
-        return pd.DataFrame({'valid_time': targets, **{
+        result = pd.DataFrame({'valid_time': targets, **{
             f'p_bt_ge_{threshold}': probabilities[:, i] for i, threshold in enumerate(THRESHOLDS)
         }})
+        if self.southward is not None:
+            bs = self.southward
+            values = frame[bs['features']].to_numpy(dtype=float)
+            scaled = np.clip((values - bs['center']) / bs['scale'], -6, 6)
+            score = scaled @ bs['coef'][:2] + bs['intercept']
+            logits = score[:, None] + np.asarray(THRESHOLDS) / 5 * bs['coef'][2]
+            scale, bias = bs['calibration']
+            result[[f'p_bs_ge_{n}' for n in THRESHOLDS]] = expit(scale * logits + bias)
+        return result

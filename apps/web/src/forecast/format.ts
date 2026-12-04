@@ -44,9 +44,9 @@ export function speedScenarioData(forecast: Forecast) {
   const scenario = forecast.cme_speed;
   const points = new Map((scenario?.state === 'unavailable' || !scenario?.events.length ? [] : scenario.points)
     .map(point => [Date.parse(point.valid_time), point]));
-  return quantileData(forecast, 'v').map(row => {
+  return quantileData(forecast, 'v').map((row, i) => {
     const point = points.get(Date.parse(row.time));
-    return { ...row, cmeNominal: point?.speed_nominal ?? null,
+    return { ...row, l1Point: forecast.predictions[i].variables.v?.l1_point, cmeNominal: point?.speed_nominal ?? null,
       cmeEarly: point?.speed_early ?? null, cmeLate: point?.speed_late ?? null,
       cmeRange: point ? [point.scenario_lower, point.scenario_upper] as [number, number] : null };
   });

@@ -13,9 +13,17 @@ var hmfFastSpec = fastForecastSpec{
 }
 
 func decodeFastBt(values []float64) (fastForecastPoint, error) {
-	bt, err := fastThresholds([]float64{5, 10, 15}, values)
+	bt, err := fastThresholds([]float64{5, 10, 15}, values[:3])
 	if err != nil {
 		return nil, err
 	}
-	return fastForecastPoint{"bt": bt}, nil
+	point := fastForecastPoint{"bt": bt}
+	if len(values) == 6 {
+		bs, err := fastThresholds([]float64{5, 10, 15}, values[3:])
+		if err != nil {
+			return nil, err
+		}
+		point["bs"] = bs
+	}
+	return point, nil
 }

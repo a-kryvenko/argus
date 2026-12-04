@@ -16,6 +16,6 @@ Originals and derivatives live in S3; PostgreSQL stores file references and obse
 Files are downloaded to `tmp`, uploaded to S3, recorded in `file_observation`, then removed from `tmp`.
 
 `clio` serves authenticated HTTP; `clio-worker` runs collection, backfill, normalization and cleanup.
-Health: `/health/live`, `/health/ready`. Logs: `./argus logs clio`.
+Health: `/health/ready`. Logs: `./argus logs clio`.
 
 [Setup](../../../README_DEPLOY.md#local-development) · [Commands](../../../docs/commands.md#clio)

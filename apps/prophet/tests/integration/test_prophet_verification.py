@@ -1,6 +1,8 @@
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import SQLAlchemyError
 import asyncio
+from types import SimpleNamespace
 """Real PostgreSQL storage/retry test; provider reads are fixed deterministic inputs."""
 from tests.support.database import database
 from datetime import UTC, datetime, timedelta
@@ -25,8 +27,8 @@ async def test_real_releases_are_verified_and_revisions_replace_evidence(recorde
                                    *('0' for _ in PREDICTION_COLUMNS[artifact])]))
         (await run.store(artifact, ('\n'.join(lines) + '\n').encode(), {'sha256': 'test-model'}, 3, columns))
     (await run.finish())
-    truth = {'source': 'clio-measurement-hourly-mean-v1', 'status': 'provisional', 'points': [
-        {'valid_time': (issue + timedelta(hours=1)).isoformat(), 'metric': 'v', 'value': 400., 'sample_count': 1}]}
+    truth = {'source': 'clio-normalized-hourly-v1', 'status': 'provisional', 'points': [
+        {'valid_time': (issue + timedelta(hours=1)).isoformat(), 'metric': 'v', 'value': 400., 'sample_count': None}]}
     monkeypatch.setattr(verification, 'read_targets', lambda start, end: truth)
     first = (await verification.verify(now=now, writer=writer))
     assert first['products']['solar-wind-speed']['plasma_speed_quantile'] == {
@@ -48,14 +50,26 @@ async def test_real_releases_are_verified_and_revisions_replace_evidence(recorde
     assert quantiles['tables']['regression.csv'][0]['mae'] == 450.
 
     truth['points'] = []
-    later = await verification.verify(now=now + timedelta(days=7), writer=writer)
+    monkeypatch.setattr(verification, 'load_config', lambda: SimpleNamespace(verification_days=90))
+    later = await verification.verify(now=now + timedelta(days=61), writer=writer)
     assert later['products']['solar-wind-speed']['plasma_speed_quantile'] == {
         'total': 3, 'verified': 1, 'missing': 2, 'pending': 0}
     async with get_db_session() as session:
         expired = await session.scalar(text(
             "SELECT report FROM prophet.forecast_verification WHERE artifact='plasma_speed_quantile'"))
     assert expired['pairs'][0]['value'] == 450.
-    assert expired['pairs'][0]['sample_count'] == 1
+    assert expired['pairs'][0]['sample_count'] is None
+
+    async with get_db_session() as session, session.begin():
+        legacy = {**updated, 'source': 'clio-measurement-hourly-mean-v1'}
+        await session.execute(text('''UPDATE prophet.forecast_verification SET report=:report
+            WHERE artifact='plasma_speed_quantile' ''').bindparams(bindparam('report', type_=JSONB)),
+            {'report': legacy})
+    await verification.verify(now=now + timedelta(hours=1), writer=writer)
+    async with get_db_session() as session:
+        retained = await session.scalar(text(
+            "SELECT report FROM prophet.forecast_verification WHERE artifact='plasma_speed_quantile'"))
+    assert retained == legacy
 
 
 import pytest

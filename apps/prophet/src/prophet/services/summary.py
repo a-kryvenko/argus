@@ -19,7 +19,7 @@ from common.schemas.forecast_release import PREDICTION_COLUMNS
 from common.schemas.sdo_browse import SDOBrowseCatalog
 from common.schemas.solar_wind_events import SolarWindEventForecast
 from prophet.config import load_config
-from prophet.services.inputs.observations import read_series
+from prophet.services.inputs.observations import WIND, read_hourly_history, read_latest_samples
 from prophet.services.releases.publication import read_release, ReleaseNotFound
 from prophet.services.solar_indices import read_solar_indices
 
@@ -100,9 +100,9 @@ def timestamp(value):
     return stamp.astimezone(UTC)
 
 
-def sample(time, value, now):
+def sample(time, value, now, *, quality=None):
     time = timestamp(time)
-    if value is None or not math.isfinite(float(value)) or time > now:
+    if value is None or not math.isfinite(float(value)) or time > now or quality in ('missing', 'flagged'):
         return None
     return dict(time=time, value=float(value), quality=None)
 
@@ -200,21 +200,22 @@ def read_observations(now):
         raise RuntimeError('Observation service is not configured')
     metrics = tuple(metric for _, variables in GROUPS.values() for metric, _, _ in variables)
     with httpx.Client(timeout=httpx.Timeout(30, connect=5), follow_redirects=False, trust_env=False) as client:
-        latest = read_series(client.get, url, token, metrics)
-        bounds = {'from': (now-timedelta(hours=12)).isoformat(), 'to': now.isoformat()}
+        latest = read_latest_samples(client.get, url, token, metrics)
         try:
-            history = read_series(client.get, url, token, metrics, time_basis='l1', interval='1h', **bounds)
+            history = read_hourly_history(client.get, url, token, now-timedelta(hours=12), now, metrics)
         except (httpx.HTTPError, ValueError):
             logger.warning('Summary observation history is unavailable')
-            history = {}
+            history = []
     current, histories = {}, {}
-    for metric, series in latest.items():
-        points = series['points']
-        if points and (point := sample(points[-1]['observed_at'], points[-1]['value'], now)) is not None:
-            current[metric] = point
-    for metric, series in history.items():
-        points = [point for row in series['points']
-                  if (point := sample(row['observed_at'], row['value'], now)) is not None]
+    for metric in metrics:
+        observation = latest.get(metric)
+        if isinstance(observation, dict):
+            point = sample(observation['observed_at'], observation.get('value'), now,
+                           quality=observation.get('quality'))
+            if point is not None:
+                current[metric] = point
+        points = [point for row in history if (metric not in (*WIND, 'bt') or row.get('wind_time_basis') == 'l1')
+                  and (point := sample(row['time'], row.get(metric), now)) is not None]
         if points:
             histories[metric] = points
     return current, histories

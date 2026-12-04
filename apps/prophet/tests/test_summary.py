@@ -145,20 +145,16 @@ def test_modal_threshold_interval(probabilities, expected):
 def test_numeric_clio_contract_preserves_metric_times_and_gaps(monkeypatch, tmp_path):
     monkeypatch.setenv('OBSERVATIONS_URL', 'http://clio')
     monkeypatch.setenv('OBSERVATIONS_SERVICE_TOKEN', 'test-token')
-    def series(at, value):
-        return {'points': [{'observed_at': at.isoformat(), 'value': value}]}
-
-    latest = {
-        'v': series(NOW-timedelta(minutes=2), 455.),
-        'n': series(NOW-timedelta(hours=1), 5.),
-        't': series(NOW+timedelta(minutes=1), 999.),
-    }
-    history = {
-        'v': series(ISSUE-timedelta(hours=1), 450.),
-        'n': series(ISSUE-timedelta(hours=1), None),
-        'kp': series(ISSUE-timedelta(hours=3), 4.33),
-        'dst': series(ISSUE-timedelta(hours=3), -20.),
-    }
+    latest = {'samples': {
+        'n': dict(observed_at=(NOW-timedelta(hours=1)).isoformat(), value=5.),
+        'v': dict(observed_at=(NOW-timedelta(minutes=2)).isoformat(), value=455.),
+        't': dict(observed_at=(NOW+timedelta(minutes=1)).isoformat(), value=999.),
+        'bt': dict(observed_at=NOW.isoformat(), value=None, quality='flagged'),
+    }}
+    history = {'interval': '1h', 'points': [
+        dict(time=(ISSUE-timedelta(hours=3)).isoformat(), kp=4.33, dst=-20., v=300., wind_time_basis='near_earth'),
+        dict(time=(ISSUE-timedelta(hours=1)).isoformat(), v=450., n=None, wind_time_basis='l1'),
+    ]}
     requests = []
     def handle(request):
         requests.append(request)
@@ -169,12 +165,13 @@ def test_numeric_clio_contract_preserves_metric_times_and_gaps(monkeypatch, tmp_
     current, histories = charts.read_observations(NOW)
     assert current['v']['time'] == NOW-timedelta(minutes=2) and current['v']['value'] == 455.
     assert current['n']['time'] == NOW-timedelta(hours=1)
-    assert 't' not in current
+    assert 't' not in current and 'bt' not in current
     assert histories['v'][0]['value'] == 450. and 'n' not in histories
     assert histories['kp'][0]['value'] == 4.33
-    assert [r.url.path for r in requests] == ['/internal/v1/observations/series'] * 2
-    assert requests[1].url.params['interval'] == '1h'
-    assert requests[1].url.params['time_basis'] == 'l1'
+    assert [r.url.path for r in requests] == [
+        '/internal/v1/observations/latest', '/internal/v1/observations/history']
+    assert set(requests[0].url.params) == {'metrics'}
+    assert requests[1].url.params['from'] == '2026-10-30T00:30:00Z'
     assert all(r.headers['Authorization'] == 'Bearer test-token' for r in requests)
 
 

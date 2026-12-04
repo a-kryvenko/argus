@@ -57,11 +57,15 @@ def metadata(metric, seconds=60):
     return result
 
 
-async def numeric(resource, params=None):
+async def read_data(resource: str, params: dict | None = None) -> dict:
     payload = await read(resource, params)
     if isinstance(payload, JSONResponse) or not payload.get('success') or not isinstance(payload.get('data'), dict):
         raise HTTPException(503, 'Observation service is unavailable')
-    data = payload['data']
+    return payload['data']
+
+
+async def numeric(resource, params=None):
+    data = await read_data(resource, params)
     if not isinstance(data.get('points'), list):
         raise HTTPException(503, 'Observation service returned an invalid response')
     return data['points']
@@ -83,11 +87,18 @@ def samples(rows, metrics, *, intervals=False):
     return result
 
 
-def latest_series(rows, metrics, now):
-    grouped = samples(rows, metrics, intervals=True)
+def latest_series(current, metrics, now):
     series = {}
     for metric in metrics:
-        point = grouped[metric][-1] if grouped[metric] else None
+        point = current.get(metric)
+        if point is not None:
+            time = aware(point['observed_at'])
+            point = {**point, 'observed_at': time}
+            point.setdefault('quality', 'missing' if point['value'] is None else None)
+            if metric in DURATIONS:
+                end = time + timedelta(seconds=DURATIONS[metric])
+                point.update(interval_start=time, interval_end=end,
+                             interval_status='completed' if end <= now else 'in_progress')
         if metric in WIND or metric in INDICES:
             index = metric in INDICES
             age = max(0, int((now - point['interval_end' if index else 'observed_at']).total_seconds())) if point else None
@@ -100,8 +111,11 @@ def latest_series(rows, metrics, now):
 
 
 async def latest(metrics, now):
-    rows = await numeric('latest', {'metrics': ','.join(metrics)})
-    return {'generated_at': now, 'series': latest_series(rows, metrics, now)}
+    data = await read_data('latest', {'metrics': ','.join(metrics)})
+    current = data.get('samples')
+    if not isinstance(current, dict):
+        raise HTTPException(503, 'Observation service returned an invalid response')
+    return {'generated_at': now, 'series': latest_series(current, metrics, now)}
 
 
 async def history(metrics, start, end, interval, now, *, indices=False):

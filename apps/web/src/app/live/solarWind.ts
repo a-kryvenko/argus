@@ -1,4 +1,4 @@
-import type { Coverage, Processing } from './HistoryCoverage';
+import type { Coverage } from './HistoryCoverage';
 export type Metric = 'bx' | 'by' | 'bz' | 'bt' | 'v' | 'n' | 't';
 // Fixed public API units and frames; descriptions need not travel with every poll.
 export const windUnits: Record<Metric, string> = { bx: 'nT', by: 'nT', bz: 'nT', bt: 'nT', v: 'km/s', n: 'cm⁻³', t: 'K' };
@@ -9,8 +9,6 @@ export type Sample = {
   value: number | null;
   quality?: 'missing' | 'flagged';
   source_product?: string;
-  min?: number; max?: number; count?: number; expected_count?: number;
-  coverage_percent?: number;
 };
 export type Latest = {
   generated_at: string;
@@ -25,59 +23,29 @@ export type History = {
   resolution_seconds: number;
   from: string;
   to: string;
-  series: Partial<Record<Metric, { points: Sample[]; coverage: Coverage; processing?: Processing }>>;
+  series: Partial<Record<Metric, { points: Sample[]; coverage: Coverage }>>;
 };
 export type ChartPoint = { time: number } & Partial<Record<Metric, number | null>>;
 
-// Null rows break lines across omitted minutes.
-// Neither this presentation layer nor the API interpolates measurements.
-export function chartPoints(history: History, metrics?: Metric[]): ChartPoint[] {
-  if ((history.resolution_seconds ?? 60) > 60) {
-    // Connect adjacent means, preserving missing buckets and source transitions.
-    const rows = new Map<number, ChartPoint>();
-    for (const [key, series] of Object.entries(history.series)) {
-      if (!series || (metrics && !metrics.includes(key as Metric))) continue;
-      let previous: Sample | undefined;
-      for (const point of series.points) {
-        const time = Date.parse(point.observed_at);
-        if (previous) {
-          const before = Date.parse(previous.observed_at);
-          if (time - before > history.resolution_seconds! * 1000) {
-            rows.set(before + (time-before)/2, { time: before + (time-before)/2 });
-          }
-        }
-        const row = rows.get(time) ?? { time };
-        Object.assign(row, { [key]: point.value, [`${key}_min`]: point.min, [`${key}_max`]: point.max,
-          [`${key}_coverage`]: point.coverage_percent });
-        rows.set(time, row);
-        previous = point;
-      }
-    }
-    return [...rows.values()].sort((a,b) => a.time-b.time);
-  }
+// Break a line at the first missing hour without removing other metrics at that hour.
+export function chartPoints(history: History, metrics: Metric[]): ChartPoint[] {
+  const step = history.resolution_seconds * 1000;
   const rows = new Map<number, ChartPoint>();
-  const breaks = new Set<number>();
-  for (const [key, series] of Object.entries(history.series)) {
-    if (!series) continue;
-    const metric = key as Metric;
-    if (metrics && !metrics.includes(metric)) continue;
-    let previous: Sample | undefined;
-    for (const point of series.points) {
+  for (const metric of metrics) {
+    let previous: number | undefined;
+    for (const point of history.series[metric]?.points ?? []) {
       const time = Date.parse(point.observed_at);
-      if (previous) {
-        const before = Date.parse(previous.observed_at);
-        if (time - before > 90_000) {
-          breaks.add(before + Math.min(60_000, (time - before) / 2));
-        }
+      if (previous !== undefined && time - previous > step) {
+        const missing = previous + step;
+        const gap = rows.get(missing) ?? { time: missing };
+        gap[metric] = null;
+        rows.set(missing, gap);
       }
       const row = rows.get(time) ?? { time };
       row[metric] = point.quality === 'flagged' ? null : point.value;
       rows.set(time, row);
-      previous = point;
+      previous = time;
     }
-  }
-  for (const time of breaks) {
-    if (!rows.has(time)) rows.set(time, { time });
   }
   return [...rows.values()].sort((a, b) => a.time - b.time);
 }

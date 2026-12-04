@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/a-kryvenko/argus/apps/prophet/api-go/publicforecast"
-	"github.com/a-kryvenko/argus/observationcatalog"
 )
 
 type document map[string]any
@@ -35,71 +34,30 @@ func TestPublicRoutes(t *testing.T) {
 		switch r.URL.Path {
 		case "/internal/v1/summary":
 			writeJSON(w, 200, document{"observations": document{}, "generated_at": issue})
-		case "/internal/v1/observations/series":
+		case "/internal/v1/observations/latest":
+			if query := r.URL.Query(); len(query) != 1 || query.Get("metrics") == "" {
+				t.Errorf("unexpected Clio latest query: %v", query)
+			}
+			samples := map[string]sample{
+				"kp":            {ObservedAt: issue.Truncate(3 * time.Hour), Value: pointer(2.67), SourceProduct: "swpc.kp"},
+				"ap":            {ObservedAt: issue.Truncate(3 * time.Hour), Value: pointer(13.0), SourceProduct: "swpc.kp"},
+				"bz":            {ObservedAt: issue.Add(time.Minute), Quality: "flagged", SourceProduct: "swpc.rtsw_mag"},
+				"xrs_a":         {ObservedAt: issue.Add(time.Minute), Value: pointer(1.7e-8), SourceProduct: "goes.xrs"},
+				"xrs_b":         {ObservedAt: issue.Add(time.Minute), Value: pointer(8.5e-7), SourceProduct: "goes.xrs"},
+				"proton_10mev":  {ObservedAt: issue.Add(5 * time.Minute), Value: pointer(2.5), SourceProduct: "goes.protons"},
+				"proton_100mev": {ObservedAt: issue.Add(5 * time.Minute), Value: pointer(0.0125), SourceProduct: "goes.protons"},
+			}
+			success(w, document{"samples": samples})
+		case "/internal/v1/observations/history":
 			query := r.URL.Query()
-			data := make(map[string]observationcatalog.Series)
-			add := func(at time.Time, value *float64, product string) observationcatalog.Point {
-				return observationcatalog.Point{ObservedAt: at, Value: value, SourceProduct: product}
+			if !query.Has("from") || !query.Has("to") || query.Has("time_basis") || query.Has("interval") {
+				t.Errorf("unexpected Clio history query: %v", query)
 			}
-			for _, id := range strings.Split(query.Get("metrics"), ",") {
-				metric, found := observationcatalog.Find(id)
-				if !found {
-					t.Errorf("invalid metric in Clio request: %s", id)
-					continue
-				}
-				series := observationcatalog.Series{ResolutionSeconds: metric.NativeSeconds,
-					TimeBasis: "measurement", Aggregation: "source", Points: []observationcatalog.Point{}}
-				if metric.SourceInterval {
-					series.TimeBasis = "source_interval_start"
-				}
-				if metric.Group == "wind" {
-					series.TimeBasis = l1TimeBasis
-				}
-				switch id {
-				case "bz":
-					series.TimeBasis = l1TimeBasis
-					series.Points = []observationcatalog.Point{
-						add(issue.Add(-time.Hour), pointer(-3.0), "swpc.rtsw_mag"),
-						add(issue, nil, "swpc.rtsw_mag"),
-					}
-					series.Points[1].Quality = "flagged"
-					if query.Get("interval") == "1h" {
-						series.Aggregation, series.ResolutionSeconds = "mean", 3600
-						series.Points = series.Points[:1]
-						series.Points[0].Count, series.Points[0].ExpectedCount = pointer(12), pointer(60)
-					}
-					if query.Get("time_basis") == nearEarthTimeBasis {
-						if query.Get("interval") != "1h" {
-							t.Errorf("Near-Earth wind resolution: %v", query)
-						}
-						series.TimeBasis, series.Aggregation = nearEarthTimeBasis, "source"
-						series.Points = []observationcatalog.Point{add(issue, pointer(-8.25), "omni.hourly")}
-					}
-					if !query.Has("from") {
-						series.Points = series.Points[len(series.Points)-1:]
-					}
-				case "n":
-					series.TimeBasis = l1TimeBasis
-					if query.Get("metrics") == "n" {
-						series.TimeBasis = "invalid_basis"
-					}
-				case "kp":
-					series.TimeBasis = "source_interval_start"
-					series.Points = []observationcatalog.Point{add(issue.Truncate(3*time.Hour), pointer(2.67), "swpc.kp")}
-				case "ap":
-					series.Points = []observationcatalog.Point{add(issue.Truncate(3*time.Hour), pointer(13.0), "swpc.kp")}
-				case "xrs_a":
-					series.Points = []observationcatalog.Point{add(issue.Add(time.Minute), pointer(1.7e-8), "goes.xrs")}
-				case "xrs_b":
-					series.Points = []observationcatalog.Point{add(issue.Add(time.Minute), pointer(8.5e-7), "goes.xrs")}
-				case "proton_10mev":
-					series.Points = []observationcatalog.Point{add(issue.Add(5*time.Minute), pointer(2.5), "goes.protons")}
-				case "proton_100mev":
-					series.Points = []observationcatalog.Point{add(issue.Add(5*time.Minute), pointer(0.0125), "goes.protons")}
-				}
-				data[id] = series
+			points := []document{
+				{"time": issue.Add(-time.Hour), "wind_time_basis": "l1", "bz": -3.0, "kp": 2.67, "ap": 13.0, "n": "invalid"},
+				{"time": issue, "wind_time_basis": "near_earth", "bz": -8.25, "kp": 2.67, "ap": 13.0},
 			}
-			success(w, data)
+			success(w, document{"interval": "1h", "points": points})
 		case "/internal/v1/public-forecasts/solar-wind-speed":
 			data := document{"target": "solar-wind-speed", "issue_time": issue, "horizon_hours": 1,
 				"available_variables": []string{"v"}, "cme_speed": nil,
@@ -249,16 +207,18 @@ func TestPublicRoutes(t *testing.T) {
 		current := responseData[map[string]json.RawMessage](t, check("GET", "/observations?observations=bz,kp,ap&trends=true", "", 200))
 		if current["meta"] != nil || string(current["bz"]) == "null" ||
 			!strings.Contains(string(current["bz"]), `"value":null`) ||
+			!strings.Contains(string(current["bz"]), `"quality":"flagged"`) ||
+			!strings.Contains(string(current["bz"]), `"source_product":"swpc.rtsw_mag"`) ||
 			!strings.Contains(string(current["kp"]), `"value":2.67`) ||
 			strings.Contains(string(current["kp"]), "interval_status") {
 			t.Fatalf("invalid compact observations: %s", current)
 		}
-		query := "/observations/history?observations=bz,kp,ap&resolution=auto&from=" +
+		query := "/observations/history?observations=bz,kp,ap&from=" +
 			issue.Add(-2*time.Hour).Format(time.RFC3339) + "&to=" + issue.Add(time.Hour).Format(time.RFC3339)
 		history := responseData[map[string]json.RawMessage](t, check("GET", query, "", 200))
-		if string(history["time_basis"]) != `"l1"` || string(history["resolution_seconds"]) != "60" ||
-			!strings.Contains(string(history["series"]), `"invalid_slots":1`) ||
-			!strings.Contains(string(history["series"]), `"basis":"overlapping_intervals"`) ||
+		if string(history["time_basis"]) != `"normalized"` || string(history["resolution_seconds"]) != "3600" ||
+			!strings.Contains(string(history["series"]), `"wind_time_basis":"near_earth"`) ||
+			!strings.Contains(string(history["series"]), `"time_basis":"normalized_hour_start"`) ||
 			!strings.Contains(string(history["points"]), `"ap":13`) {
 			t.Fatalf("invalid observation history: %s", history)
 		}
@@ -266,21 +226,31 @@ func TestPublicRoutes(t *testing.T) {
 	t.Run("wind time basis", func(t *testing.T) {
 		bounds := "&from=" + issue.Add(-time.Hour).Format(time.RFC3339) + "&to=" + issue.Add(30*time.Minute).Format(time.RFC3339)
 		const path = "/observations/history?observations=bz"
-		near := responseData[ObservationHistory](t, check("GET", path+"&time_basis=near_earth&resolution=auto"+bounds, "", 200))
+		near := responseData[ObservationHistory](t, check("GET", path+"&time_basis=near_earth"+bounds, "", 200))
 		if near.TimeBasis == nil || *near.TimeBasis != nearEarthTimeBasis {
 			t.Fatalf("Near-Earth wind basis: %v", near.TimeBasis)
 		}
 		l1 := responseData[struct {
 			Series map[string]SolarHistorySeries `json:"series"`
-		}](t, check("GET", path+"&resolution=1h"+bounds, "", 200))
+		}](t, check("GET", path+"&time_basis=l1"+bounds, "", 200))
 		series := l1.Series["bz"]
-		if series.Coverage.ExpectedSlots != 1 || len(series.Points) != 1 || series.Points[0].Count == nil || *series.Points[0].Count != 12 ||
-			series.Points[0].SourceProduct != "swpc.rtsw_mag" {
+		if series.Coverage.ExpectedSlots != 2 || len(series.Points) != 1 || series.Points[0].WindTimeBasis != l1TimeBasis ||
+			series.Points[0].SourceProduct != "" {
 			t.Fatalf("L1 hourly coverage: %+v", l1)
 		}
-		check("GET", path+"&time_basis=near_earth&resolution=5m"+bounds, "", 422)
 		check("GET", path+"&time_basis="+bounds, "", 422)
 		check("GET", "/observations/history?observations=n", "", 503)
+	})
+	t.Run("removed history selectors and routes", func(t *testing.T) {
+		bounds := "&from=" + issue.Add(-time.Hour).Format(time.RFC3339) + "&to=" + issue.Add(time.Hour).Format(time.RFC3339)
+		for _, resolution := range []string{"1m", "5m", "auto"} {
+			path := "/observations/history?observations=bz&resolution=" + resolution + bounds
+			data := responseData[ObservationHistory](t, check("GET", path, "", 200))
+			if data.ResolutionSeconds == nil || *data.ResolutionSeconds != 3600 {
+				t.Fatalf("obsolete resolution selector changed hourly history: %+v", data)
+			}
+		}
+		check("GET", "/observations/series", "", 404)
 	})
 	t.Run("GOES XRS and proton flux", func(t *testing.T) {
 		current := responseData[CurrentObservations](t, check("GET", "/observations?observations=xrs_b,proton_10mev", "", 200))
@@ -288,24 +258,7 @@ func TestPublicRoutes(t *testing.T) {
 			current.Proton10MeV == nil || *current.Proton10MeV == nil || *(**current.Proton10MeV).Value != 2.5 {
 			t.Fatalf("invalid current GOES data: %+v", current)
 		}
-		const path = "/observations/history?observations=xrs_a,xrs_b,proton_10mev,proton_100mev&resolution=1h"
-		bounds := "&from=" + issue.Format(time.RFC3339) + "&to=" + issue.Add(10*time.Minute).Format(time.RFC3339)
-		history := responseData[struct {
-			Series map[string]SolarHistorySeries `json:"series"`
-		}](t, check("GET", path+bounds, "", 200))
-		for _, tc := range []struct {
-			metric string
-			value  float64
-			step   int
-		}{{"xrs_a", 1.7e-8, 60}, {"xrs_b", 8.5e-7, 60}, {"proton_10mev", 2.5, 300}, {"proton_100mev", 0.0125, 300}} {
-			series := history.Series[tc.metric]
-			if len(series.Points) != 1 || series.Points[0].Value == nil || *series.Points[0].Value != tc.value ||
-				!series.Points[0].ObservedAt.Equal(issue.Add(time.Duration(tc.step)*time.Second)) ||
-				series.Coverage.ResolutionSeconds != tc.step || series.Coverage.Basis != sampledCoverage {
-				t.Fatalf("%s history: %+v", tc.metric, series)
-			}
-		}
-		check("GET", path+"&from="+issue.Add(-8*24*time.Hour).Format(time.RFC3339), "", 422)
+		check("GET", "/observations/history?observations=xrs_a,xrs_b,proton_10mev,proton_100mev", "", 422)
 	})
 	t.Run("forecasts", func(t *testing.T) {
 		compact := responseData[document](t, check("GET", "/forecasts/solar-wind-speed", "", 200))

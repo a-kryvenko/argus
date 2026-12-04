@@ -13,12 +13,13 @@ from common.schemas.forecast_status import ForecastStatus
 from api.services.upstream import UpstreamUnavailable, read_response
 
 
-async def read_status(client: httpx.AsyncClient, path: str, url_env: str, token_env: str):
+async def read_status(client: httpx.AsyncClient, path: str, url_env: str, token_env: str,
+                      *, params: dict[str, str] | None = None):
     url, token = os.getenv(url_env), os.getenv(token_env)
     if not url or not token:
         raise UpstreamUnavailable
     response = await read_response(
-        client, 'GET', url, path, token, deadline=5, max_bytes=1024 * 1024, accepted=(200,),
+        client, 'GET', url, path, token, deadline=5, max_bytes=1024 * 1024, accepted=(200,), params=params,
     )
     if response.status_code != 200:
         raise UpstreamUnavailable
@@ -58,13 +59,65 @@ def status_from_observations(observations, *, now=None):
                 measurements=measurements)
 
 
-async def observation_status(client):
+async def _clio_data(client: httpx.AsyncClient, path: str, params: dict[str, str] | None = None) -> object:
+    payload = await read_status(client, path, 'OBSERVATIONS_URL', 'OBSERVATIONS_SERVICE_TOKEN', params=params)
+    if not isinstance(payload, dict) or payload.get('success') is not True:
+        raise ValueError('Invalid Clio response')
+    return payload.get('data')
+
+
+async def _numeric_observations(client: httpx.AsyncClient) -> dict[str, dict]:
+    data = await _clio_data(client, '/internal/v1/observations/latest')
+    if not isinstance(data, dict) or not isinstance(data.get('samples'), dict):
+        raise ValueError('Invalid observation samples')
+    observations = {}
+    for metric, item in data['samples'].items():
+        if not isinstance(item, dict):
+            continue
+        value = item.get('value')
+        numeric = type(value) is int or (type(value) is float and math.isfinite(value))
+        observations[metric] = dict(observed_at=item.get('observed_at'), received_at=item.get('received_at'),
+                                    usable=numeric and item.get('quality') in (None, ''))
+    return observations
+
+
+async def _file_observations(client: httpx.AsyncClient, metrics: list[str]) -> dict[str, dict]:
+    data = await _clio_data(client, '/internal/v1/files', {'observation': ','.join(metrics)})
+    if not isinstance(data, list):
+        raise ValueError('Invalid observation files')
+    observations = {}
+    for item in data:
+        if not isinstance(item, dict) or not isinstance(item.get('file'), dict):
+            continue
+        metric = item.get('observation')
+        if metric not in metrics:
+            continue
+        observed_at = item.get('source_updated_at' if metric.endswith('_browse') else 'observed_at')
+        observations[metric] = dict(observed_at=observed_at, received_at=item['file'].get('timestamp'), usable=True)
+    return observations
+
+
+async def observation_status(client: httpx.AsyncClient) -> dict:
     try:
-        payload = await read_status(client, '/internal/v1/observations/status',
-                                    'OBSERVATIONS_URL', 'OBSERVATIONS_SERVICE_TOKEN')
-        if not isinstance(payload, dict) or payload.get('success') is not True or not isinstance(payload.get('data'), dict):
-            raise ValueError('Invalid observation status')
-        return status_from_observations(payload['data'])
+        policies = get_config().project_config['clio']['observations']
+        files = [metric for metric in policies if metric not in METRICS]
+        reads = []
+        if len(files) < len(policies):
+            reads.append(_numeric_observations(client))
+        if files:
+            reads.append(_file_observations(client, files))
+        observations = {}
+        sources_read = 0
+        for result in await asyncio.gather(*reads, return_exceptions=True):
+            if isinstance(result, (UpstreamUnavailable, ValueError)):
+                continue
+            if isinstance(result, BaseException):
+                raise result
+            observations.update(result)
+            sources_read += 1
+        if reads and sources_read == 0:
+            raise UpstreamUnavailable
+        return status_from_observations(observations)
     except (UpstreamUnavailable, ValueError, KeyError, TypeError, AttributeError):
         return {'status': 'unknown', 'measurements': [], 'error': 'Observation diagnostics unavailable'}
 

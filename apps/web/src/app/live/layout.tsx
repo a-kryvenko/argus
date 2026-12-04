@@ -38,7 +38,7 @@ const dataset = {
   ].map(([name, propertyID, unitText]) => ({ '@type': 'PropertyValue', name, propertyID, ...(unitText ? { unitText } : {}) })),
   distribution: [
     { '@type': 'DataDownload', name: 'Current observations', encodingFormat: 'application/json', contentUrl: `${origin}/api/v1/observations` },
-    { '@type': 'DataDownload', name: 'Observation history', encodingFormat: 'application/json', contentUrl: `${origin}/api/v1/observations/history?observations=v,n,bz,bt,kp,dst&resolution=auto` },
+    { '@type': 'DataDownload', name: 'Hourly observation history', encodingFormat: 'application/json', contentUrl: `${origin}/api/v1/observations/history?observations=v,n,bz,bt,kp,dst` },
   ],
 };
 

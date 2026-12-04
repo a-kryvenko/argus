@@ -32,7 +32,7 @@ PRODUCTS = {
                                 ('events',), ('hourly', 'proswin_cache')),
     'geomagnetic-activity': Product((
         Model('geomagnetic_ordinal', 'inference.geomagnetic.ordinal:OrdinalGeomagneticForecaster',
-              outputs=('kp_threshold', 'ap_quantile')),), ('geomagnetic_history',)),
+              outputs=('kp_threshold', 'ap_quantile')),), ('normalized_hourly',)),
     'dst': Product((Model('dst_quantile', 'inference.geomagnetic.dst.lightgbm:LightgbmDstQuantileFS'),),
                    ('hourly',), requires_normalized=True),
     'solar-wind-speed': Product((
@@ -41,23 +41,23 @@ PRODUCTS = {
         ('hourly',), ('events', 'proswin_cache', 'proswin_queue')),
     'solar-wind-density': Product((Model('plasma_density_quantile',
         'inference.plasma.density.recent:RecentPlasmaDensityQuantileFS'),),
-        ('native_hourly',)),
+        ('normalized_hourly',)),
     'solar-wind-temperature': Product((Model('plasma_temperature_quantile',
         'inference.plasma.temperature.proswin:ProswinPlasmaTemperatureQuantileFS'),),
-        ('native_hourly',), ('hourly', 'proswin_cache', 'proswin_queue')),
+        ('normalized_hourly',)),
     'hmf': Product((
         Model('hmf_total_threshold', 'inference.imf.bt.lightgbm:LightgbmBtProbabilityFS'),
         Model('hmf_southward_threshold', 'inference.imf.bz.lightgbm:LightgbmBzProbabilityFS')),
-        ('native_hourly',)),
+        ('normalized_hourly',)),
     'solar-radiation': Product((
         Model('f10_7_quantile', 'inference.radiation.f107.lightgbm:LightgbmF107QuantileFS'),
         Model('s10_quantile', 'inference.radiation.daily:DailyS10QuantileFS'),
         Model('m10_quantile', 'inference.radiation.daily:DailyM10QuantileFS'),
         Model('y10_quantile', 'inference.radiation.daily:DailyY10QuantileFS')),
-        ('hourly', 'goes'), ('f107_measurements',), requires_normalized=True),
+        ('hourly', 'goes'), requires_normalized=True),
     'atmospheric-density': Product((Model('atmospheric_density',
         'models.AtmosphericDensityForecastService:AtmosphericDensityForecastService', bundled=False),),
-        ('hourly', 'goes')),
+        ('hourly', 'goes', 'published_means')),
 }
 GENERATION_CHOICES = ('all', *PRODUCTS)
 # Solar verification needs independent reference observations, not our GOES estimates.

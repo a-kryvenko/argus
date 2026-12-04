@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
-	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -16,19 +15,13 @@ import (
 	"github.com/a-kryvenko/argus/observationcatalog"
 )
 
-var legacyMetrics = []string{
-	"bx", "by", "bz", "v", "n", "t", "kp", "dst", "ap", "f10_7", "s10", "m10", "y10",
-	"f10_7_81mean", "s10_81mean", "m10_81mean", "y10_81mean", "bt",
-}
-var metrics = slices.Concat(legacyMetrics, xrsMetrics, protonMetrics)
-
 type observationReader interface {
 	ready(ctx context.Context) error
-	latest(ctx context.Context, metrics []string) ([]measurement, error)
-	history(ctx context.Context, metrics []string, start, end time.Time, interval, timeBasis string) (numericPoints, error)
-	series(ctx context.Context, query seriesQuery) (map[string]observationcatalog.Series, error)
-	status(ctx context.Context, now time.Time) (map[string]observationStatus, error)
+	latest(ctx context.Context, metrics []string) (map[string]observationcatalog.Point, error)
+	operational(ctx context.Context, metrics []string, start time.Time) (map[string][]observationcatalog.Point, error)
+	history(ctx context.Context, metrics []string, start, end time.Time) ([]map[string]any, error)
 	files(ctx context.Context, observation string, start, end time.Time) ([]observationFile, error)
+	latestFiles(ctx context.Context, observations []string) ([]observationFile, error)
 	sdoImages(ctx context.Context, publicBase string) ([]sdoImage, error)
 	eventInputs(ctx context.Context, now time.Time) (eventInputs, error)
 }
@@ -52,9 +45,6 @@ type apiResponse struct {
 func newHandler(db observationReader, token, publicBase string) http.Handler {
 	handler := api{db: db, publicBase: strings.TrimRight(publicBase, "/")}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health/live", func(w http.ResponseWriter, r *http.Request) {
-		writeHealth(w)
-	})
 	mux.HandleFunc("GET /health/ready", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
@@ -63,20 +53,14 @@ func newHandler(db observationReader, token, publicBase string) http.Handler {
 			writeError(w, http.StatusServiceUnavailable, "NOT_READY", "Clio storage is not ready")
 			return
 		}
-		writeHealth(w)
+		writeJSON(w, http.StatusOK, map[string]string{"service": "clio", "status": "ok"})
 	})
-	for path, handler := range map[string]http.HandlerFunc{
-		"/internal/v1/observations/latest":                   handler.latest,
-		"/internal/v1/observations/history":                  handler.history,
-		"/internal/v1/observations/series":                   handler.series,
-		"/internal/v1/observations/model-inputs":             handler.modelInputs,
-		"/internal/v1/observations/status":                   handler.observationStatus,
-		"/internal/v1/files":                                 handler.files,
-		"/internal/v1/observations/sdo":                      handler.sdo,
-		"/internal/v1/observations/solar-wind-events/inputs": handler.events,
-	} {
-		mux.HandleFunc("GET "+path, requireToken(token, handler))
-	}
+	mux.HandleFunc("GET /internal/v1/observations/latest", requireToken(token, handler.latest))
+	mux.HandleFunc("GET /internal/v1/observations/operational", requireToken(token, handler.operational))
+	mux.HandleFunc("GET /internal/v1/observations/history", requireToken(token, handler.history))
+	mux.HandleFunc("GET /internal/v1/files", requireToken(token, handler.files))
+	mux.HandleFunc("GET /internal/v1/observations/sdo", requireToken(token, handler.sdo))
+	mux.HandleFunc("GET /internal/v1/observations/solar-wind-events/inputs", requireToken(token, handler.events))
 	return mux
 }
 
@@ -95,21 +79,48 @@ func requireToken(token string, next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func requestQuery(r *http.Request) url.Values {
-	// Python's query parser treats a raw semicolon as part of the value.
-	query, _ := url.ParseQuery(strings.ReplaceAll(r.URL.RawQuery, ";", "%3B"))
+func requestQuery(w http.ResponseWriter, r *http.Request) url.Values {
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "HTTP_ERROR", "Malformed query parameters")
+		return nil
+	}
 	return query
 }
 
-func selectedMetrics(w http.ResponseWriter, query url.Values) []string {
+type queryValidation struct {
+	values  url.Values
+	message string
+}
+
+func (q *queryValidation) required(name string) (string, bool) {
+	values := q.values[name]
+	if len(values) != 0 {
+		return values[len(values)-1], true
+	}
+	if q.message == "" {
+		q.message = "Missing query parameter " + name
+	}
+	return "", false
+}
+
+func (q *queryValidation) valid(w http.ResponseWriter) bool {
+	if q.message == "" {
+		return true
+	}
+	writeError(w, http.StatusUnprocessableEntity, "HTTP_ERROR", q.message)
+	return false
+}
+
+func selectedMetrics(w http.ResponseWriter, query url.Values, supported []string) []string {
 	values := query["metrics"]
 	if len(values) == 0 {
-		return metrics
+		return supported
 	}
 	var selected []string
 	for _, value := range strings.Split(values[len(values)-1], ",") {
 		metric := strings.TrimSpace(value)
-		if !slices.Contains(metrics, metric) {
+		if !slices.Contains(supported, metric) {
 			writeError(w, http.StatusUnprocessableEntity, "HTTP_ERROR", "Unknown observation metric")
 			return nil
 		}
@@ -120,42 +131,9 @@ func selectedMetrics(w http.ResponseWriter, query url.Values) []string {
 	return selected
 }
 
-func (api api) latest(w http.ResponseWriter, r *http.Request) {
-	selected := selectedMetrics(w, requestQuery(r))
-	if selected == nil {
-		return
-	}
-	rows, err := api.db.latest(r.Context(), selected)
-	if err != nil {
-		log.Printf("Clio latest query: %v", err)
-		writeError(w, http.StatusServiceUnavailable, "NOT_READY", "Numeric observation storage is unavailable")
-		return
-	}
-	points := make(numericPoints)
-	for _, row := range rows {
-		points.set(row.observedAt, row.metric, validatedValue(row.metric, row.value))
-	}
-	writeSuccess(w, map[string]any{"points": points.jsonPoints(nil, false)})
-}
-
-func validatedValue(metric string, number *float64) *float64 {
-	if number == nil || math.IsNaN(*number) || math.IsInf(*number, 0) {
-		return nil
-	}
-	spec, found := observationcatalog.Find(metric)
-	if !found || len(spec.Products) == 0 || !spec.Signed && *number < 0 || spec.Max != nil && *number > *spec.Max {
-		return nil
-	}
-	return number
-}
-
 func writeSuccess(w http.ResponseWriter, data any) {
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, apiResponse{Success: true, Data: data})
-}
-
-func writeHealth(w http.ResponseWriter) {
-	writeJSON(w, http.StatusOK, map[string]string{"service": "clio", "status": "ok"})
 }
 
 func writeError(w http.ResponseWriter, status int, code, message string) {

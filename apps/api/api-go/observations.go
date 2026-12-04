@@ -31,17 +31,18 @@ var (
 )
 
 const (
-	l1TimeBasis        = "l1"
-	nearEarthTimeBasis = "near_earth"
+	l1TimeBasis         = "l1"
+	nearEarthTimeBasis  = "near_earth"
+	normalizedTimeBasis = "normalized"
 )
 
-func observationSelection(query url.Values, defaults []string) ([]string, error) {
+func observationSelection(query url.Values, supported []string) ([]string, error) {
 	if values := query[observationsParameter]; len(values) > 0 {
 		selected := []string{}
 		for _, value := range strings.Split(values[len(values)-1], ",") {
 			metric := strings.TrimSpace(value)
-			if !slices.Contains(allMetrics, metric) {
-				return nil, invalid("Unknown observation. Supported: " + strings.Join(allMetrics, ","))
+			if !slices.Contains(supported, metric) {
+				return nil, invalid("Unknown observation. Supported: " + strings.Join(supported, ","))
 			}
 			if !slices.Contains(selected, metric) {
 				selected = append(selected, metric)
@@ -49,7 +50,7 @@ func observationSelection(query url.Values, defaults []string) ([]string, error)
 		}
 		return selected, nil
 	}
-	return defaults, nil
+	return supported, nil
 }
 
 func selectedMetrics(selected, group []string) []string {
@@ -78,14 +79,24 @@ func provenance(point sample) Provenance {
 
 func pointer[T any](value T) *T { return &value }
 
-func (data *CurrentObservations) setSample(metric string, series observationcatalog.Series) {
-	points := series.Points
+func (data *CurrentObservations) setSample(metric string, point sample, found bool) {
+	spec, _ := observationcatalog.Find(metric)
+	timeBasis := "measurement"
+	if spec.SourceInterval {
+		timeBasis = "source_interval_start"
+	} else if spec.Group == "wind" {
+		switch point.SourceProduct {
+		case "swpc.rtsw_mag", "swpc.rtsw_plasma", "ace.plasma_hourly", "soho.plasma_hourly":
+			timeBasis = l1TimeBasis
+		case "omni.hourly":
+			timeBasis = nearEarthTimeBasis
+		}
+	}
 	if slices.Contains(indexMetrics, metric) {
 		var index *CurrentIndexSample
-		if len(points) > 0 {
-			point := points[len(points)-1]
+		if found {
 			index = &CurrentIndexSample{IntervalStart: point.ObservedAt, IntervalEnd: point.ObservedAt.Add(indexDuration[metric]),
-				Value: point.Value, Quality: quality(point), Provenance: provenance(point), TimeBasis: series.TimeBasis}
+				Value: point.Value, Quality: quality(point), Provenance: provenance(point), TimeBasis: timeBasis}
 		}
 		if metric == "kp" {
 			data.Kp = &index
@@ -95,9 +106,9 @@ func (data *CurrentObservations) setSample(metric string, series observationcata
 		return
 	}
 	var solar *CurrentSolarSample
-	if len(points) > 0 {
-		point := points[len(points)-1]
-		solar = &CurrentSolarSample{ObservedAt: point.ObservedAt, Value: point.Value, Quality: quality(point), Provenance: provenance(point), TimeBasis: series.TimeBasis}
+	if found {
+		solar = &CurrentSolarSample{ObservedAt: point.ObservedAt, Value: point.Value, Quality: quality(point),
+			Provenance: provenance(point), TimeBasis: timeBasis}
 		if metric == "ap" {
 			solar.IntervalEnd = pointer(point.ObservedAt.Add(indexDuration[metric]))
 		}
@@ -151,17 +162,19 @@ func (a *api) currentObservations(w http.ResponseWriter, r *http.Request, respon
 		writeError(w, err)
 		return
 	}
-	current, err := a.numeric(r.Context(), selected, time.Time{}, time.Time{}, "", l1TimeBasis)
+	now := time.Now().UTC()
+	current, err := a.latestObservations(r.Context(), selected, now)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	data := CurrentObservations{}
 	for _, metric := range selected {
-		data.setSample(metric, current[metric])
+		point, found := current[metric]
+		data.setSample(metric, point, found)
 	}
 	if trends {
-		changes, err := a.observationChanges(r.Context(), current, selected, time.Now().UTC())
+		changes, err := a.observationChanges(r.Context(), selected, now)
 		if err != nil {
 			writeError(w, err)
 			return
@@ -171,7 +184,7 @@ func (a *api) currentObservations(w http.ResponseWriter, r *http.Request, respon
 	respond(data)
 }
 
-func historyQuery(query url.Values, now time.Time, nearEarthWind bool) (from, to time.Time, resolution string, limit int, bounded bool, err error) {
+func historyQuery(query url.Values, now time.Time) (from, to time.Time, limit int, bounded bool, err error) {
 	fromInput, toInput := query[fromParameter], query[toParameter]
 	bounded = len(fromInput) > 0 || len(toInput) > 0
 	to = now
@@ -190,31 +203,8 @@ func historyQuery(query url.Values, now time.Time, nearEarthWind bool) (from, to
 		err = invalid("from and to must include a timezone and define a positive interval")
 		return
 	}
-	resolution = defaultResolution
-	if nearEarthWind {
-		resolution = "1h"
-	}
-	if values := query[resolutionParameter]; len(values) > 0 {
-		resolution = values[len(values)-1]
-	}
-	if !slices.Contains(observationResolutions, resolution) {
-		err = invalid("resolution must be 1m, 5m, 1h or auto")
-		return
-	}
-	if resolution == "auto" {
-		switch {
-		case nearEarthWind:
-			resolution = "1h"
-		case to.Sub(from) <= 6*time.Hour:
-			resolution = "1m"
-		case to.Sub(from) <= 24*time.Hour:
-			resolution = "5m"
-		default:
-			resolution = "1h"
-		}
-	}
-	if nearEarthWind && resolution != "1h" {
-		err = invalid("Near-Earth wind history requires resolution=1h or auto")
+	if to.Sub(from) > 366*24*time.Hour {
+		err = invalid("Use an interval of at most 366 days")
 		return
 	}
 	limit = defaultObservationLimit
@@ -235,154 +225,104 @@ func (a *api) observationHistory(w http.ResponseWriter, r *http.Request, respond
 		writeError(w, err)
 		return
 	}
-	timeBasis := l1TimeBasis
+	timeBasis := normalizedTimeBasis
 	if values := query[timeBasisParameter]; len(values) > 0 {
 		timeBasis = values[len(values)-1]
-		if timeBasis != l1TimeBasis && timeBasis != nearEarthTimeBasis {
-			writeError(w, invalid("time_basis must be l1 or near_earth"))
+		if !slices.Contains(historyTimeBases, timeBasis) {
+			writeError(w, invalid("time_basis must be normalized, l1 or near_earth"))
 			return
 		}
 	}
-	wind := selectedMetrics(selected, windMetrics)
 	now := time.Now().UTC()
-	from, to, resolution, limit, bounded, err := historyQuery(query, now, len(wind) > 0 && timeBasis == nearEarthTimeBasis)
+	from, to, limit, bounded, err := historyQuery(query, now)
 	if err != nil {
 		writeError(w, err)
 		return
-	}
-	hourly := selectedMetrics(selected, hourlyMetrics)
-	xrs := selectedMetrics(selected, xrsMetrics)
-	protons := selectedMetrics(selected, protonMetrics)
-	days := map[string]int{"1m": 7, "5m": 31, "1h": 366}[resolution]
-	if len(wind) > 0 && to.Sub(from) > time.Duration(days)*24*time.Hour {
-		writeError(w, invalid("History interval must be at most "+strconv.Itoa(days)+" days for "+resolution))
-		return
-	}
-	if len(selectedMetrics(selected, indexMetrics)) > 0 && to.Sub(from) > 31*24*time.Hour {
-		writeError(w, invalid("Geomagnetic history interval must be at most 31 days"))
-		return
-	}
-	if (len(xrs) > 0 || len(protons) > 0) && to.Sub(from) > 7*24*time.Hour {
-		writeError(w, invalid("GOES history interval must be at most 7 days"))
-		return
-	}
-	data := ObservationHistory{From: from, To: to, Series: make(map[string]HistorySeries)}
-	if len(wind) > 0 {
-		data.TimeBasis = &timeBasis
-		data.ResolutionSeconds = pointer(int(resolutionDuration(resolution).Seconds()))
 	}
 	hourlyFrom := from
 	if !bounded {
 		hourlyFrom = to.Add(-time.Duration(limit) * time.Hour)
 	}
-	if len(hourly) > 0 && to.Sub(hourlyFrom) > 366*24*time.Hour {
-		writeError(w, invalid("Use an interval of at most 366 days"))
-		return
-	}
-	readFrom := from
-	if len(hourly) > 0 && hourlyFrom.Before(readFrom) {
-		readFrom = hourlyFrom
-	}
-	series, err := a.numeric(r.Context(), selected, readFrom, to, resolution, timeBasis)
+	readTo := minTime(to, now.Truncate(time.Hour))
+	rows, err := a.hourlyObservations(r.Context(), selected, minTime(from, hourlyFrom), readTo)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if len(hourly) > 0 {
-		data.Points = pointer(hourlyPoints(series, hourly, hourlyFrom, to, limit))
+	data := ObservationHistory{From: from, To: to, ResolutionSeconds: pointer(3600), Series: make(map[string]HistorySeries, len(selected))}
+	if len(selectedMetrics(selected, windMetrics)) > 0 {
+		data.TimeBasis = &timeBasis
+	}
+	background := selectedMetrics(selected, hourlyMetrics)
+	if len(background) > 0 {
+		data.Points = pointer(hourlyPoints(rows, background, hourlyFrom, limit))
 	}
 	for _, metric := range selected {
-		result := series[metric]
-		step := time.Duration(result.ResolutionSeconds) * time.Second
-		properties := SeriesContext{TimeBasis: result.TimeBasis, Aggregation: result.Aggregation,
-			ResolutionSeconds: result.ResolutionSeconds}
 		seriesFrom := from
-		if slices.Contains(hourly, metric) {
+		if slices.Contains(background, metric) {
 			seriesFrom = hourlyFrom
 		}
-		if duration := indexDuration[metric]; duration > 0 {
-			points := overlapping(result.Points, seriesFrom, to, duration)
-			items := make([]IndexSample, 0, len(points))
-			for _, point := range points {
-				end := point.ObservedAt.Add(duration)
-				status := "completed"
-				if end.After(now) {
-					status = "in_progress"
-				}
-				items = append(items, IndexSample{IntervalStart: point.ObservedAt, IntervalEnd: end,
-					IntervalStatus: status, Value: point.Value, Quality: quality(point), Provenance: provenance(point)})
-			}
-			data.Series[metric] = HistorySeries{Index: &IndexHistorySeries{Points: items, SeriesContext: properties,
-				Coverage: observationCoverage(points, seriesFrom, to, now, duration, overlappingCoverage), DataStatus: indexDataStatus(metric)}}
-			continue
-		}
-		coverageBasis := sampledCoverage
-		if result.Aggregation == "mean" {
-			coverageBasis = aggregateCoverage
-		} else if step == 24*time.Hour {
-			coverageBasis = dailyCoverage
-		}
-		points := result.Points
-		items := make([]SolarSample, 0, len(points))
-		first := 0
-		for first < len(points) && points[first].ObservedAt.Before(seriesFrom) {
-			first++
-		}
-		points = points[first:]
-		for _, point := range points {
-			item := SolarSample{ObservedAt: point.ObservedAt, Value: point.Value, Quality: quality(point),
-				Provenance: provenance(point), Min: point.Min, Max: point.Max,
-				Count: point.Count, ExpectedCount: point.ExpectedCount}
-			if point.Count != nil && point.ExpectedCount != nil && *point.ExpectedCount > 0 {
-				item.CoveragePercent = pointer(100 * float64(*point.Count) / float64(*point.ExpectedCount))
-				item.IntervalEnd = pointer(point.ObservedAt.Add(step))
-			}
-			items = append(items, item)
-		}
-		data.Series[metric] = HistorySeries{Solar: &SolarHistorySeries{Points: items, SeriesContext: properties,
-			Coverage: observationCoverage(points, seriesFrom, to, now, step, coverageBasis)}}
+		data.Series[metric] = hourlySeries(metric, rows, seriesFrom, readTo, timeBasis)
 	}
 	respond(data)
 }
 
-func resolutionDuration(resolution string) time.Duration {
-	return map[string]time.Duration{"1m": time.Minute, "5m": 5 * time.Minute, "1h": time.Hour}[resolution]
+func minTime(first, second time.Time) time.Time {
+	if second.Before(first) {
+		return second
+	}
+	return first
 }
 
-func hourlyPoints(series map[string]observationcatalog.Series, metrics []string, from, to time.Time, limit int) []map[string]any {
-	rows := map[time.Time]map[string]any{}
-	var times []time.Time
-	for _, metric := range metrics {
-		for _, point := range series[metric].Points {
-			if point.ObservedAt.Before(from) || !point.ObservedAt.Before(to) {
-				continue
+func hourlySeries(metric string, rows []observationRow, from, to time.Time, windBasis string) HistorySeries {
+	isWind := slices.Contains(windMetrics, metric)
+	isIndex := slices.Contains(indexMetrics, metric)
+	properties := SeriesContext{TimeBasis: "normalized_hour_start", Aggregation: "normalized", ResolutionSeconds: 3600}
+	if isWind {
+		properties.TimeBasis = windBasis
+	}
+	samples := make([]sample, 0, len(rows))
+	index := make([]IndexSample, 0)
+	solar := make([]SolarSample, 0)
+	for _, row := range rows {
+		value, found := row.values[metric]
+		if !found || row.at.Before(from) || isWind && windBasis != normalizedTimeBasis && row.windTimeBasis != windBasis {
+			continue
+		}
+		point := sample{ObservedAt: row.at, Value: value}
+		samples = append(samples, point)
+		end := row.at.Add(time.Hour)
+		if isIndex {
+			// These windows describe the normalized rows, not original driver intervals.
+			index = append(index, IndexSample{IntervalStart: row.at, IntervalEnd: end,
+				IntervalStatus: "completed", Value: value, Quality: quality(point)})
+		} else {
+			item := SolarSample{ObservedAt: row.at, IntervalEnd: &end, Value: value, Quality: quality(point)}
+			if isWind {
+				item.WindTimeBasis = row.windTimeBasis
 			}
-			row := rows[point.ObservedAt]
-			if row == nil {
-				row = map[string]any{"issue_time": point.ObservedAt}
-				for _, selected := range metrics {
-					row[selected] = nil
-				}
-				rows[point.ObservedAt] = row
-				times = append(times, point.ObservedAt)
-			}
-			row[metric] = point.Value
+			solar = append(solar, item)
 		}
 	}
-	slices.SortFunc(times, time.Time.Compare)
-	points := make([]map[string]any, 0, min(len(times), limit))
-	for _, at := range times[max(0, len(times)-limit):] {
-		points = append(points, rows[at])
+	coverage := hourlyCoverage(samples, from, to)
+	if isIndex {
+		return HistorySeries{Index: &IndexHistorySeries{Points: index, SeriesContext: properties,
+			Coverage: coverage, DataStatus: indexDataStatus(metric)}}
 	}
-	return points
+	return HistorySeries{Solar: &SolarHistorySeries{Points: solar, SeriesContext: properties, Coverage: coverage}}
 }
 
-func overlapping(points []sample, from, to time.Time, duration time.Duration) []sample {
-	result := make([]sample, 0, len(points))
-	for _, point := range points {
-		if point.ObservedAt.Before(to) && point.ObservedAt.Add(duration).After(from) {
-			result = append(result, point)
+func hourlyPoints(rows []observationRow, metrics []string, from time.Time, limit int) []map[string]any {
+	points := make([]map[string]any, 0, min(len(rows), limit))
+	for _, row := range rows {
+		if row.at.Before(from) {
+			continue
 		}
+		point := map[string]any{"issue_time": row.at}
+		for _, metric := range metrics {
+			point[metric] = row.values[metric]
+		}
+		points = append(points, point)
 	}
-	return result
+	return points[max(0, len(points)-limit):]
 }

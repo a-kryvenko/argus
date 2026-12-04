@@ -25,11 +25,16 @@ FAST_L1_PRODUCT = 'geomagnetic-fast-l1'
 FAST_L1_ARTIFACT = 'kp_ap_fast_l1'
 FAST_BT_PRODUCT = 'hmf-fast-l1'
 FAST_BT_ARTIFACT = 'bt_fast_l1'
-FAST_L1_RELEASES = {FAST_L1_PRODUCT: (FAST_L1_ARTIFACT,), FAST_BT_PRODUCT: (FAST_BT_ARTIFACT,)}
-FAST_INTERVAL_HOURS = {FAST_L1_ARTIFACT: 3, FAST_BT_ARTIFACT: 1}
+FAST_SPEED_PRODUCT = 'speed-fast-l1'
+FAST_SPEED_ARTIFACT = 'speed_fast_l1'
+FAST_L1_RELEASES = {
+    FAST_L1_PRODUCT: (FAST_L1_ARTIFACT,), FAST_BT_PRODUCT: (FAST_BT_ARTIFACT,), FAST_SPEED_PRODUCT: (FAST_SPEED_ARTIFACT,),
+}
+FAST_INTERVAL_HOURS = {FAST_L1_ARTIFACT: 3, FAST_BT_ARTIFACT: 1, FAST_SPEED_ARTIFACT: 1}
 RELEASE_ARTIFACTS = PRODUCT_ARTIFACTS | FAST_L1_RELEASES
 FAST_L1_COLUMNS = ('p_kp_ge_4', 'p_kp_ge_5', 'p_kp_ge_6', 'ap_q10', 'ap_q50', 'ap_q90')
 FAST_BT_COLUMNS = ('p_bt_ge_5', 'p_bt_ge_10', 'p_bt_ge_15')
+FAST_BS_COLUMNS = ('p_bs_ge_5', 'p_bs_ge_10', 'p_bs_ge_15')
 PREDICTION_COLUMNS = {
     'solar_wind_events': ('event_count', 'detection_count'),
     **{name: tuple(f'{prefix}_q{q}' for q in (10, 50, 90)) for name, prefix in (
@@ -42,6 +47,7 @@ PREDICTION_COLUMNS = {
     'atmospheric_density': ('altitude_km', 'latitude_deg', 'rho_kg_m3', 'rho_lon_p10_kg_m3', 'rho_lon_p90_kg_m3'),
     FAST_L1_ARTIFACT: FAST_L1_COLUMNS,
     FAST_BT_ARTIFACT: FAST_BT_COLUMNS,
+    FAST_SPEED_ARTIFACT: ('v_point',),
 }
 MAX_ARTIFACT_BYTES = 32 * 1024 * 1024
 
@@ -65,6 +71,10 @@ class ForecastArtifact(BaseModel):
         predictions = PREDICTION_COLUMNS.get(self.name)
         if predictions is None or not set(predictions).issubset(self.columns):
             raise ValueError('Artifact prediction columns are missing')
+        if self.name == FAST_BT_ARTIFACT and set(FAST_BS_COLUMNS).intersection(self.columns):
+            if not set(FAST_BS_COLUMNS).issubset(self.columns):
+                raise ValueError('Incomplete fast L1 Bs distribution')
+            predictions += FAST_BS_COLUMNS
         issue = None
         count = 0
         cme_speed = None
@@ -88,13 +98,17 @@ class ForecastArtifact(BaseModel):
                         or valid.hour % interval or valid.minute or valid.second or valid.microsecond
                         or not current <= valid <= current + timedelta(hours=6 - interval) or valid in fast_targets):
                     raise ValueError('Invalid fast L1 target interval')
-                p1, p2, p3 = values[:3]
-                if not p1 >= p2 >= p3:
+                if self.name == FAST_SPEED_ARTIFACT:
+                    if not 100 <= values[0] <= 2500 or valid > current + timedelta(hours=3) or len(fast_targets) >= 3:
+                        raise ValueError('Invalid fast L1 speed forecast')
+                elif not values[0] >= values[1] >= values[2]:
                     raise ValueError('Invalid fast L1 probability order')
                 if self.name == FAST_L1_ARTIFACT:
                     q10, q50, q90 = values[3:]
                     if not 0 <= q10 <= q50 <= q90 <= 400:
                         raise ValueError('Invalid fast L1 ap quantiles')
+                if self.name == FAST_BT_ARTIFACT and len(values) == 6 and not values[3] >= values[4] >= values[5]:
+                    raise ValueError('Invalid fast L1 Bs probability order')
                 fast_targets.add(valid)
             if self.name == 'plasma_speed_quantile':
                 speed_background[valid] = float(row.get('v_background_q50', row['v_q50']))

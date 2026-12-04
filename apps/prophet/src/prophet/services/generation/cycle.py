@@ -7,7 +7,7 @@ from functools import partial
 from forecast.inputs import ForecastInputs
 
 from prophet.config import InputPolicy, ProphetConfig
-from prophet.services.generation.products import select_products, PRODUCTS
+from prophet.services.generation.products import PRODUCTS, select_products
 from prophet.services.generation.calculation import CalculationRequest, calculate_serialized as calculate_product
 from prophet.services.releases.recording import RunRecorder, provenance
 from prophet.execution import execute, before_dispatch

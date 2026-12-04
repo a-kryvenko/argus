@@ -47,9 +47,6 @@
 .chartHeading h4 small { color: var(--text-muted); font-size: 10px; font-weight: 400; margin-left: 6px; white-space: nowrap; }
 .chart svg g:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 .chartDetail { color: var(--text-muted); font-size: 10px; min-height: 28px; margin: 0; padding: 2px 12px 7px; line-height: 1.5; }
-.chartTooltip { background: #1b232c; border: 1px solid #3a4857; padding: 10px; color: #e4eaf0; border-radius: 4px; font-size: 11px; line-height: 1.6; max-width: calc(100vw - 32px); }
-.chartTooltip > div { display: inline-block; vertical-align: top; margin-top: 5px; }
-.chartTooltip > div + div { margin-left: 16px; }
 .chartCoverage { padding: 4px 11px; }
 .chartDataDetails { border-top: 1px solid var(--border-subtle); font-size: 10px; color: var(--text-muted); }
 .chartDataDetails > summary { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; padding: 8px 11px; cursor: pointer; list-style: none; }

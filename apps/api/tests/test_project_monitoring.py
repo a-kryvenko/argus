@@ -1,5 +1,5 @@
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import httpx
@@ -30,13 +30,29 @@ def test_each_dashboard_request_reads_current_service_status(monkeypatch, foreca
     monkeypatch.setenv('FORECASTS_URL', 'http://prophet')
     monkeypatch.setenv('FORECASTS_SERVICE_TOKEN', 'forecast-secret')
     requests = []
+    latest = '/internal/v1/observations/latest'
+    files = '/internal/v1/files'
+    file_metrics = [metric for metric in policies if metric not in monitoring.METRICS]
+
     def respond(request):
-        requests.append((str(request.url), request.headers['Authorization']))
-        if request.url.host == 'clio':
-            stamp = datetime.now(UTC).isoformat()
-            return httpx.Response(200, json={'success': True, 'data': {
-                metric: {'observed_at': stamp, 'received_at': stamp, 'usable': True}
-                for metric in policies}})
+        path = request.url.path
+        requests.append((request.url.host, path, request.headers['Authorization']))
+        now = datetime.now(UTC)
+        stamp = now.isoformat()
+        if path == latest:
+            assert not request.url.params
+            samples = {metric: {'observed_at': stamp, 'received_at': stamp, 'value': 1}
+                       for metric in policies if metric in monitoring.METRICS}
+            return httpx.Response(200, json={'success': True, 'data': {'samples': samples}})
+        if path == files:
+            assert request.url.params == httpx.QueryParams({'observation': ','.join(file_metrics)})
+            rows = []
+            for metric in file_metrics:
+                row = {'observation': metric, 'observed_at': stamp, 'file': {'timestamp': stamp}}
+                if metric.endswith('_browse'):
+                    row.update(observed_at=(now - timedelta(days=1)).isoformat(), source_updated_at=stamp)
+                rows.append(row)
+            return httpx.Response(200, json={'success': True, 'data': rows})
         return httpx.Response(503 if forecast_unavailable else 200,
             json={'products': [forecast_payload(p) for p in monitoring.PRODUCT_ARTIFACTS]})
     response = Response()
@@ -53,9 +69,10 @@ def test_each_dashboard_request_reads_current_service_status(monkeypatch, foreca
     assert set(result) == {'status', 'observations', 'forecasts', 'checked_at', 'stale'}
     assert {item['product'] for item in result['forecasts']} == set(monitoring.PRODUCT_ARTIFACTS)
     expected = [
-        ('http://clio/internal/v1/observations/status', 'Bearer observation-secret'),
-        ('http://prophet/internal/v1/forecasts/status', 'Bearer forecast-secret')]
-    assert sorted(requests[:2]) == sorted(requests[2:]) == expected
+        ('clio', files, 'Bearer observation-secret'),
+        ('clio', latest, 'Bearer observation-secret'),
+        ('prophet', '/internal/v1/forecasts/status', 'Bearer forecast-secret')]
+    assert sorted(requests[:3]) == sorted(requests[3:]) == expected
     assert second['checked_at'] >= result['checked_at']
     assert second['stale'] is False
 
@@ -82,16 +99,17 @@ def test_forecast_keeps_release_when_latest_generation_failed(monkeypatch):
 
 
 def test_malformed_observation_only_marks_affected_metric_unavailable(monkeypatch):
-    config = {'clio': {'observations': {metric: {'freshness_minutes': 10} for metric in ('v', 'n', 't')}}}
+    config = {'clio': {'observations': {metric: {'freshness_minutes': 10} for metric in ('v', 'n', 't', 'bz')}}}
     monkeypatch.setattr(monitoring, 'get_config', lambda: SimpleNamespace(project_config=config))
     monkeypatch.setenv('OBSERVATIONS_URL', 'http://clio')
     monkeypatch.setenv('OBSERVATIONS_SERVICE_TOKEN', 'test-token')
     stamp = datetime.now(UTC)
-    payload = {'success': True, 'data': {
-        'v': {'observed_at': stamp.isoformat(), 'received_at': 'unknown', 'usable': True},
-        'n': {'observed_at': stamp.replace(tzinfo=None).isoformat(), 'usable': True},
-        't': {'observed_at': {'bad': True}, 'usable': True},
-    }}
+    payload = {'success': True, 'data': {'samples': {
+        'v': {'observed_at': stamp.isoformat(), 'received_at': 'unknown', 'value': 450},
+        'n': {'observed_at': stamp.replace(tzinfo=None).isoformat(), 'value': 4.1},
+        't': {'observed_at': {'bad': True}, 'value': 100000},
+        'bz': {'observed_at': stamp.isoformat(), 'value': -3, 'quality': 'flagged'},
+    }}}
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(200, json=payload))) as client:
@@ -100,9 +118,35 @@ def test_malformed_observation_only_marks_affected_metric_unavailable(monkeypatc
     status = asyncio.run(run())
     assert status['status'] == 'degraded'
     assert {point['metric']: point['status'] for point in status['measurements']} == {
-        'v': 'fresh', 'n': 'unavailable', 't': 'unavailable',
+        'v': 'fresh', 'n': 'unavailable', 't': 'unavailable', 'bz': 'unavailable',
     }
     assert status['measurements'][0]['received_at'] is None
+
+
+def test_file_diagnostic_degrades_without_losing_numeric_samples(monkeypatch):
+    config = {'clio': {'observations': {'v': {'freshness_minutes': 10},
+                                       'aia_171_browse': {'freshness_minutes': 120}}}}
+    monkeypatch.setattr(monitoring, 'get_config', lambda: SimpleNamespace(project_config=config))
+    monkeypatch.setenv('OBSERVATIONS_URL', 'http://clio')
+    monkeypatch.setenv('OBSERVATIONS_SERVICE_TOKEN', 'test-token')
+    stamp = datetime.now(UTC).isoformat()
+
+    def respond(request):
+        if request.url.path.endswith('/files'):
+            return httpx.Response(503)
+        return httpx.Response(200, json={'success': True, 'data': {'samples': {
+            'v': {'observed_at': stamp, 'received_at': stamp, 'value': 450},
+        }}})
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            return await monitoring.observation_status(client)
+
+    status = asyncio.run(run())
+    assert status['status'] == 'degraded'
+    assert {point['metric']: point['status'] for point in status['measurements']} == {
+        'v': 'fresh', 'aia_171_browse': 'unavailable',
+    }
 
 
 def test_forecast_status_keeps_other_products_when_partial(monkeypatch):

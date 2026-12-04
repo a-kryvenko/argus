@@ -13,7 +13,8 @@ def test_cli_help_is_available_without_loading_models():
     assert '{generation,verification,summary,verification-summary,cleanup}' in result.stdout
 
 
-def test_generation_generates_selected_product(monkeypatch):
+@pytest.mark.parametrize('product', ['solar-wind-speed', 'hmf'])
+def test_generation_generates_selected_product(monkeypatch, product):
     from contextlib import nullcontext
     from unittest.mock import Mock
     from prophet import cli
@@ -25,8 +26,8 @@ def test_generation_generates_selected_product(monkeypatch):
     monkeypatch.setattr(cycle, 'generate', generate)
     monkeypatch.setattr(worker, 'generation_lock', nullcontext)
     monkeypatch.setattr(runtime, 'run_command', lambda run: run())
-    cli.main(['generation', 'solar-wind-speed'])
-    generate.assert_called_once_with('solar-wind-speed', writer=None)
+    cli.main(['generation', product])
+    generate.assert_called_once_with(product, writer=None)
 
 
 @pytest.mark.parametrize('failure', [None, RuntimeError('failed'), SystemExit(130)])

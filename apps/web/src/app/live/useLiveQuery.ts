@@ -39,8 +39,7 @@ export function useLiveQuery<T>(path: string | null, range?: HistoryWindow): Que
         if (controller.signal.aborted) return;
         setState(previous => ({ ...(previous.key === key ? previous : {}), key, failed: true, loading: false }));
       }
-      // The page advances history windows once a minute, also after failed reads.
-      if (!controller.signal.aborted && !from) timer = setTimeout(refresh, 60000);
+      if (!controller.signal.aborted) timer = setTimeout(refresh, 60000);
     }
     // Cancel the initial load if the effect is cleaned up before it starts.
     timer = setTimeout(() => { void refresh(); }, 0);

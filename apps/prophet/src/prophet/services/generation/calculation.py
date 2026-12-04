@@ -50,7 +50,8 @@ def proswin_metadata(product, inputs, metadata):
                        model=VERSION, speed_point_model=VERSION,
                        uncertainty='DLinear empirical offsets; blend calibration pending')
     elif product == 'solar-wind-temperature':
-        details.update(temperature_point_model='LightGBM with T/n/v history and PROSWIN speed',
+        speed_input = ' and PROSWIN speed' if inputs.proswin_predictions else ''
+        details.update(temperature_point_model='LightGBM with T/n/v history' + speed_input,
                        uncertainty='Per-head NRT 2025 residual q10/q90')
     return details
 

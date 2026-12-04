@@ -187,91 +187,51 @@ async def asyncio_smoke(binary, address):
     )
 
 
-def test_f107_history_ranks_only_measurements_received_at_cutoff(recorder_database):
+def test_verification_reads_clio_normalized_hourly_values(recorder_database, monkeypatch):
     import psycopg
-    from prophet.services.inputs.observations import read_f107_history
     from tests.support.clio import clio_server
     from tests.support.database import database_environment
 
     _, urls, config = recorder_database
-    observed_at = datetime.now(UTC).replace(hour=20, minute=0, second=0, microsecond=0) - timedelta(days=2)
-    first_receipt = observed_at + timedelta(minutes=15)
-    later_receipt = observed_at + timedelta(hours=3)
+    observed_at = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) - timedelta(hours=2)
     with psycopg.connect(urls['clio']) as db, db.cursor() as cursor:
-        cursor.executemany('''INSERT INTO clio.measurement
-            (metric, observed_at, value, source_product, received_at) VALUES ('f10_7', %s, %s, %s, %s)''', [
-            (observed_at - timedelta(hours=3), 129., 'swpc.f107', observed_at - timedelta(hours=2)),
-            (observed_at, 130., 'swpc.f107', first_receipt),
-            (observed_at + timedelta(hours=2), 132., 'swpc.f107', observed_at + timedelta(hours=2, minutes=5)),
-            (observed_at, 131., 'celestrak.f107', later_receipt),
-        ])
+        cursor.execute('''INSERT INTO clio.measurement (metric, observed_at, value, source_product)
+            VALUES ('v', %s, 900, 'swpc.rtsw_plasma')''', (observed_at,))
+        cursor.execute('''INSERT INTO clio.normalized_observation
+            (observed_at,bx,by,bz,v,n,t,kp,dst,ap,f10_7,wind_time_basis)
+            VALUES (%s,3,2,-8,530,5,120000,5.33,-22,56,130,'l1')''', (observed_at,))
     token = 'test-observations-token'
+    monkeypatch.setenv('OBSERVATIONS_SERVICE_TOKEN', token)
     environment = {**os.environ, **database_environment(urls), 'ARGUS_WORKDIR': str(config.workdir),
                    'OBSERVATIONS_SERVICE_TOKEN': token}
-    with clio_server(config.workdir, environment) as clio_url, httpx.Client(trust_env=False) as client:
-        before_noon = read_f107_history(client, clio_url, token, observed_at - timedelta(hours=1))
-        earlier = read_f107_history(client, clio_url, token, first_receipt)
-        afternoon = read_f107_history(client, clio_url, token, later_receipt - timedelta(minutes=30))
-        later = read_f107_history(client, clio_url, token, later_receipt)
-
-    assert before_noon == []
-    assert [(item.observed_at, item.received_at, item.source_product, item.value) for item in earlier] == [
-        (observed_at, first_receipt, 'swpc.f107', 130.),
-    ]
-    assert afternoon == earlier
-    assert [(item.observed_at, item.received_at, item.source_product, item.value) for item in later] == [
-        (observed_at, later_receipt, 'celestrak.f107', 131.),
-    ]
+    with clio_server(config.workdir, environment) as clio_url:
+        monkeypatch.setenv('OBSERVATIONS_URL', clio_url)
+        truth = verification.read_targets(observed_at, observed_at + timedelta(hours=1))
+    assert truth['source'] == 'clio-normalized-hourly-v1'
+    assert next(row for row in truth['points'] if row['metric'] == 'v') == {
+        'valid_time': observed_at.isoformat(), 'metric': 'v', 'value': 530., 'sample_count': None,
+    }
 
 
-async def test_ordinal_geomagnetic_release_from_clio_to_public_api(recorder_setup, monkeypatch):
-    import psycopg
+async def test_retained_ordinal_geomagnetic_release_is_readable(recorder_setup, monkeypatch):
     import yaml
+    from forecast.inputs import GeomagneticHistory
     from prophet.services.generation.calculation import CalculationRequest, calculate_product
-    from prophet.services.inputs.loader import load_product_inputs
-    from tests.support.clio import clio_server, go_http_server
-    from tests.support.database import database_environment
+    from tests.support.clio import go_http_server
 
-    _, urls, config, writer = recorder_setup
+    _, _, config, writer = recorder_setup
     issue = (datetime.now(UTC) - timedelta(hours=3)).replace(minute=0, second=0, microsecond=0)
     as_of = issue + timedelta(minutes=10)
     kp_start = issue - timedelta(hours=issue.hour % 3 + 3)
-    previous_day = issue.replace(hour=0) - timedelta(days=1)
-    with psycopg.connect(urls['clio']) as db, db.cursor() as cursor:
-        rows = [(metric, issue - timedelta(minutes=minute), value, source, issue)
-                for minute in range(1, 181)
-                for metric, value, source in (('n', 4., 'swpc.rtsw_plasma'), ('v', 504., 'swpc.rtsw_plasma'),
-                    ('by', 2., 'swpc.rtsw_mag'), ('bz', -6., 'swpc.rtsw_mag'))]
-        rows.extend([
-            ('kp', kp_start, 4.67, 'swpc.kp', issue),
-            ('dst', issue - timedelta(hours=1), -29., 'swpc.dst', issue),
-            ('f10_7', previous_day, 130., 'swpc.f107', previous_day + timedelta(hours=20)),
-        ])
-        cursor.executemany('''INSERT INTO clio.measurement
-            (metric, observed_at, value, source_product, received_at) VALUES (%s,%s,%s,%s,%s)''', rows)
-        cursor.execute('''INSERT INTO clio.normalized_observation
-            (observed_at,bx,by,bz,v,n,t,kp,dst,ap,f10_7,wind_time_basis)
-            VALUES (%s,3,2,-8,530,5,120000,5.33,-22,56,130,'l1')''',
-            (kp_start - timedelta(days=27),))
-
+    inputs = ForecastInputs(as_of=as_of, read_at=as_of, observations=Observation(points=[]),
+        geomagnetic_history=GeomagneticHistory(
+            raw=[dict(time=kp_start - timedelta(days=27), kp=5.33), dict(time=kp_start, kp=4.67)],
+            prior=[dict(time=issue-timedelta(hours=offset), kp=4.67, dst=-29., f10_7=130.,
+                        by=2., bz=-6., v=504., n=4.) for offset in (2, 1, 0)],
+        ))
     monkeypatch.setenv('ARGUS_WORKDIR', str(config.workdir))
-    monkeypatch.setenv('OBSERVATIONS_SERVICE_TOKEN', 'test-observations-token')
     monkeypatch.setenv('FORECASTS_SERVICE_TOKEN', 'test-forecasts-token')
     monkeypatch.setattr(common_config, '_config', None)
-    environment = {**os.environ, **database_environment(urls)}
-
-    def executor(target, *args, timeout_seconds, **kwargs):
-        return target(*args, **kwargs)
-
-    with clio_server(config.workdir, environment) as clio_url:
-        monkeypatch.setenv('OBSERVATIONS_URL', clio_url)
-        inputs = await load_product_inputs('geomagnetic-activity', as_of, {}, executor=executor, timeout_seconds=30)
-
-    prior = {point.time: point for point in inputs.geomagnetic_history.prior}
-    assert prior[issue].kp == 4.67
-    assert prior[issue].dst == -29
-    assert prior[issue].bz == -6
-    assert any(point.kp == 5.33 for point in inputs.geomagnetic_history.raw)
     registry = yaml.safe_load((ROOT / 'configs/models_registry.yaml').read_text())['models']
     product = 'geomagnetic-activity'
     artifacts = calculate_product(CalculationRequest(product, inputs, ROOT, registry))
@@ -400,10 +360,11 @@ async def test_fast_l1_updates_one_prepared_interval_and_preserves_archived_rele
             assert ForecastRelease.model_validate((await go.get(archive_path)).raise_for_status().json()) == archived
 
 
-async def test_fast_bt_updates_hmf_without_replacing_bs(recorder_setup, monkeypatch):
+@pytest.mark.parametrize('joint', [False, True])
+async def test_fast_hmf_updates_published_variables(recorder_setup, monkeypatch, joint):
     import asyncio
 
-    from common.schemas.forecast_release import FAST_BT_ARTIFACT, FAST_BT_COLUMNS, FAST_BT_PRODUCT, PREDICTION_COLUMNS
+    from common.schemas.forecast_release import FAST_BS_COLUMNS, FAST_BT_ARTIFACT, FAST_BT_COLUMNS, FAST_BT_PRODUCT, PREDICTION_COLUMNS
 
     _, _, config, writer = recorder_setup
     monkeypatch.setenv('FORECASTS_SERVICE_TOKEN', 'test-token')
@@ -440,7 +401,10 @@ async def test_fast_bt_updates_hmf_without_replacing_bs(recorder_setup, monkeypa
             hour = issue.replace(minute=0, second=0, microsecond=0)
             targets = {hour + timedelta(hours=2), hour + timedelta(hours=3)}
             columns = ['issue_time', 'valid_time', *FAST_BT_COLUMNS]
-            rows = [f'{issue.isoformat()},{target.isoformat()},.8,.5,.3' for target in sorted(targets)]
+            if joint:
+                columns.extend(FAST_BS_COLUMNS)
+            extra = ',.6,.4,.2' if joint else ''
+            rows = [f'{issue.isoformat()},{target.isoformat()},.8,.5,.3{extra}' for target in sorted(targets)]
             content = '\n'.join([','.join(columns), *rows, ''])
             fast = await RunRecorder.begin(FAST_BT_PRODUCT, 'scheduled', config, writer=writer)
             await fast.store(FAST_BT_ARTIFACT, content.encode(), {}, len(rows), columns)
@@ -461,7 +425,12 @@ async def test_fast_bt_updates_hmf_without_replacing_bs(recorder_setup, monkeypa
                     assert current == expected
                     continue
                 assert current['lead_hours'] == expected['lead_hours']
-                assert current['variables']['bs'] == expected['variables']['bs']
+                bs = current['variables']['bs']
+                if joint:
+                    assert [item['probability'] for item in bs['binary']] == [.6, .4, .2]
+                    assert datetime.fromisoformat(bs['update_issued_at']) == issue
+                else:
+                    assert bs == expected['variables']['bs']
                 assert 'update_issued_at' not in current
                 bt = current['variables']['bt']
                 assert datetime.fromisoformat(bt['update_issued_at']) == issue
@@ -589,3 +558,30 @@ print(json.dumps({
                             input=json.dumps(releases), capture_output=True, text=True, timeout=20)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
+
+
+async def test_fast_speed_revision_survives_worker_restart(recorder_database):
+    import pandas as pd
+    from common.schemas.forecast_release import FAST_SPEED_PRODUCT
+    from prophet.services.generation.fast_l1 import FastL1Update, PendingUpdate
+
+    _, _, config = recorder_database
+    now = datetime.now(UTC)
+    crossing = now.replace(second=0, microsecond=0) - timedelta(minutes=32)
+    target = now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    updates = []
+    for stage, speed in [(0, 620.), (15, 690.)]:
+        cutoff = crossing + timedelta(minutes=stage)
+        issue = cutoff + timedelta(minutes=16)
+        clock = {'trigger_time': crossing.isoformat(), 'wind_known_through': cutoff.isoformat()}
+        update = PendingUpdate(FAST_SPEED_PRODUCT, issue, crossing, pd.DataFrame({
+            'valid_time': [target], 'v_point': [speed],
+        }), {'as_of': issue.isoformat()}, clock)
+        await FastL1Update().publish(config, update)
+        latest = await read_release(FAST_SPEED_PRODUCT)
+        assert latest.issue_time == issue and latest.artifacts[0].model_info == clock
+        assert float(latest.artifacts[0].csv_text.splitlines()[1].split(',')[-1]) == speed
+        updates.append(update)
+    for update in reversed(updates):
+        await FastL1Update().publish(config, update)
+        assert (await read_release(FAST_SPEED_PRODUCT)).release_id == latest.release_id

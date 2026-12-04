@@ -45,8 +45,10 @@ def check(options):
     if service == 'clio':
         data, _ = request('/internal/v1/observations/latest', headers={
             'Authorization': 'Bearer ' + os.environ['OBSERVATIONS_SERVICE_TOKEN']})
-        if (not data.get('success') or not isinstance(data.get('data'), dict)
-                or not isinstance(data['data'].get('points'), list)):
+        observations = data.get('data')
+        # A rollback can still check a Clio slot that predates the Go binary.
+        if (not data.get('success') or not isinstance(observations, dict)
+                or not (isinstance(observations.get('samples'), dict) or isinstance(observations.get('points'), list))):
             raise RuntimeError('Invalid latest observations')
     elif service == 'prophet-api':
         from common.schemas.forecast_release import ForecastRelease

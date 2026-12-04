@@ -33,6 +33,8 @@ export default function ForecastBoard({ product, resource, overview = false }: {
   const view = forecast ? forecastWindow(forecast, horizon) : null;
   const point = view?.predictions.find(item => item.valid_time === selectedTime) ?? view?.predictions[0];
   const values = point?.variables[variable.key];
+  const updateTime = values?.update_issued_at ?? point?.update_issued_at;
+  const hasL1Speed = variable.key === 'v' && view?.predictions.some(item => item.variables.v?.l1_point != null);
   const selectTime = (time: string) => { setSelectedTime(time); setInspectorOpen(true); };
   const primaryThreshold = variable.thresholds[0];
   const lastPoint = view?.predictions.at(-1);
@@ -73,10 +75,10 @@ export default function ForecastBoard({ product, resource, overview = false }: {
             <summary>Hourly forecast values <span>{view.predictions.length} forecast times · UTC</span></summary>
             <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="Hourly forecast values, scroll horizontally">
               <table><caption>{variable.label} · {variable.unit}. Probabilities refer to meeting or exceeding a threshold.</caption>
-                <thead><tr><th>Valid time · UTC</th><th>Lead</th>{variable.quantile && <><th>q10</th><th>q50</th><th>q90</th></>}{variable.key === 'v' && view.cme_speed && <th>CME impact</th>}{demo && <th>Observed</th>}{variable.thresholds.map(item => <th key={item.value}>{item.label}</th>)}</tr></thead>
+                <thead><tr><th>Valid time · UTC</th><th>Lead</th>{variable.quantile && <><th>q10</th><th>q50</th><th>q90</th></>}{variable.key === 'v' && view.cme_speed && <th>CME impact</th>}{hasL1Speed && <th>L1 speed update</th>}{demo && <th>Observed</th>}{variable.thresholds.map(item => <th key={item.value}>{item.label}</th>)}</tr></thead>
                 <tbody>{view.predictions.map(item => <tr key={item.valid_time} data-selected={point?.valid_time === item.valid_time}>
                   <th scope="row"><button aria-label={`Inspect forecast at ${formatForecastTime(item.valid_time)}`} onClick={() => selectTime(item.valid_time)}>{item.valid_time.slice(0, 16).replace('T', ' ')}</button></th>
-                  <td>+{item.lead_hours}h</td>{variable.quantile && <>{(['q10', 'q50', 'q90'] as const).map(q => <td key={q}>{forecastNumber(item.variables[variable.key]?.continuous?.[q])}</td>)}</>}{variable.key === 'v' && view.cme_speed && <td>{forecastNumber(view.cme_speed.points.find(p => Date.parse(p.valid_time) === Date.parse(item.valid_time))?.speed_nominal)}</td>}{demo && <td>{forecastNumber(actualValue(item.valid_time))}</td>}
+                  <td>+{item.lead_hours}h</td>{variable.quantile && <>{(['q10', 'q50', 'q90'] as const).map(q => <td key={q}>{forecastNumber(item.variables[variable.key]?.continuous?.[q])}</td>)}</>}{variable.key === 'v' && view.cme_speed && <td>{forecastNumber(view.cme_speed.points.find(p => Date.parse(p.valid_time) === Date.parse(item.valid_time))?.speed_nominal)}</td>}{hasL1Speed && <td>{forecastNumber(item.variables.v?.l1_point)}</td>}{demo && <td>{forecastNumber(actualValue(item.valid_time))}</td>}
                   {variable.thresholds.map(threshold => <td key={threshold.value}>{formatProbability(probability(item, variable.key, threshold.value))}</td>)}
                 </tr>)}</tbody>
               </table>
@@ -92,8 +94,8 @@ export default function ForecastBoard({ product, resource, overview = false }: {
         <div className={styles.inspectorBody} id={`forecast-inspector-${product.slug}`}>
           <ForecastTimeSlider id={`forecast-time-${product.slug}`} predictions={view?.predictions ?? []} time={point?.valid_time} onChange={selectTime} />
           <div className={styles.inspectorReading}>
-            <span>{variable.quantile ? (variable.key === 'v' && view?.cme_speed && !view.cme_speed.integrated_into_speed ? 'BACKGROUND · q50' : 'MEDIAN · q50') : primaryThreshold?.label ?? variable.label}</span>
-            <p>{variable.quantile ? forecastNumber(values?.continuous?.q50) : formatProbability(primaryThreshold ? probability(point, variable.key, primaryThreshold.value) : null)} <small>{variable.quantile ? variable.unit : ''}</small></p>
+            <span>{values?.l1_point != null ? 'L1 SPEED UPDATE' : variable.quantile ? (variable.key === 'v' && view?.cme_speed && !view.cme_speed.integrated_into_speed ? 'BACKGROUND · q50' : 'MEDIAN · q50') : primaryThreshold?.label ?? variable.label}</span>
+            <p>{variable.quantile ? forecastNumber(values?.l1_point ?? values?.continuous?.q50) : formatProbability(primaryThreshold ? probability(point, variable.key, primaryThreshold.value) : null)} <small>{variable.quantile ? variable.unit : ''}</small></p>
             <span>{point ? `Lead +${point.lead_hours} hours` : 'Awaiting forecast'}</span>
           </div>
           {point && !values && <p className={styles.notice}>No values for {variable.label} at this forecast time.</p>}
@@ -107,6 +109,7 @@ export default function ForecastBoard({ product, resource, overview = false }: {
           <dl className={styles.facts}>
             <div><dt>Product</dt><dd>{product.title}</dd></div>
             <div><dt>Issued · UTC</dt><dd>{forecast ? formatForecastTime(forecast.issue_time) : '—'}</dd></div>
+            {updateTime && <div><dt>L1 update · UTC</dt><dd>{formatForecastTime(updateTime)}</dd></div>}
             <div><dt>Valid · UTC</dt><dd>{point ? formatForecastTime(point.valid_time) : '—'}</dd></div>
             <div><dt>Release horizon</dt><dd>{forecast ? `${forecast.horizon_hours} hours` : '—'}</dd></div>
           </dl>

@@ -275,7 +275,7 @@ func prepareForecast(source release) (preparedForecast, error) {
 	if err != nil {
 		return result, err
 	}
-	if source.Product == geomagneticProduct || source.Product == hmfProduct {
+	if source.Product == geomagneticProduct || source.Product == hmfProduct || source.Product == speedFastSpec.target {
 		result.forecast = data
 	}
 	result.body, err = json.Marshal(data)

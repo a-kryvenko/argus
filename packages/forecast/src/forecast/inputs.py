@@ -1,8 +1,7 @@
 """Explicit observation snapshots enriched for forecast calculation."""
-from datetime import UTC, time
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, Field, FiniteFloat, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, FiniteFloat
 from forecast.observation_inputs import ObservationInputs
 from common.schemas.solar_wind_events import CoronalHoleFrame, EventInputs
 
@@ -17,17 +16,17 @@ class ProswinPrediction(BaseModel):
 
 
 class GeomagneticKpObservation(BaseModel):
-    """Kp at the start of its native three-hour observation interval."""
+    """Stored Kp on the three-hour recurrence grid."""
 
     time: AwareDatetime
-    kp: FiniteFloat = Field(ge=0, le=9)
+    kp: FiniteFloat
 
 
 class GeomagneticObservationPoint(BaseModel):
     """Available values on the model's hourly feature clock."""
 
     time: AwareDatetime
-    kp: FiniteFloat | None = Field(default=None, ge=0, le=9)
+    kp: FiniteFloat | None = None
     dst: FiniteFloat | None = None
     v: FiniteFloat | None = None
     f10_7: FiniteFloat | None = None
@@ -41,21 +40,6 @@ class GeomagneticHistory(BaseModel):
     prior: list[GeomagneticObservationPoint]
 
 
-class F107Measurement(BaseModel):
-    """Daily F10.7 flux at its original measurement and receipt times."""
-
-    observed_at: AwareDatetime
-    received_at: AwareDatetime
-    value: FiniteFloat = Field(gt=0)
-    source_product: Literal['celestrak.f107', 'swpc.f107', 'celestrak.f107_archive']
-
-    @model_validator(mode='after')
-    def validate_penticton_noon(self):
-        if self.source_product == 'swpc.f107' and self.observed_at.astimezone(UTC).time() != time(20):
-            raise ValueError('Expected the Penticton noon F10.7 sample')
-        return self
-
-
 class ForecastInputs(ObservationInputs):
     """Model context enriched after reading observation resources."""
     proswin_predictions: list[ProswinPrediction] = Field(default_factory=list)
@@ -66,4 +50,3 @@ class ForecastInputs(ObservationInputs):
     coronal_holes: CoronalHoleFrame | None = None
     hss_input_status: dict = Field(default_factory=dict)
     geomagnetic_history: GeomagneticHistory | None = None
-    f107_measurements: list[F107Measurement] = Field(default_factory=list)

@@ -33,7 +33,7 @@ function IntervalChart({ metric, history }: {
     <div className={styles.chartHeading}><h4>{label}{unit && ` (${unit})`}</h4></div>
     {values.length === 0 && <p className={styles.description}>No usable observations in this interval.</p>}
     <div ref={container}>
-      <svg width="100%" height={175} viewBox={`0 0 ${width} 175`} role="group" aria-label={`${label}: ${metric === 'kp' ? 'three-hour blocks' : 'hourly segments'}, UTC`}>
+      <svg width="100%" height={175} viewBox={`0 0 ${width} 175`} role="group" aria-label={`${label}: hourly segments, UTC`}>
         {[0, 1, 2, 3].map(tick => {
           const value = low + (high-low)*tick/3;
           return <g key={tick}><line x1={46} x2={width-18} y1={y(value)} y2={y(value)} stroke="var(--border-subtle)" /><text x={36} y={y(value)+4} textAnchor="end" fill="var(--text-muted)" fontSize={11} fontFamily="var(--font-mono)">{number(value)}</text></g>;
@@ -56,7 +56,7 @@ function IntervalChart({ metric, history }: {
         })}
       </svg>
     </div>
-    <p className={styles.chartDetail}>{hovered ? `${number(hovered.value)} ${unit} · ${stamp(hovered.interval_start)} – ${stamp(hovered.interval_end)} UTC${hovered.interval_status === 'in_progress' ? ' · in progress' : ''}` : `${metric === 'kp' ? 'Three-hour intervals · preliminary estimate' : 'Hourly intervals · provisional'} · hover or focus to inspect`}</p>
+    <p className={styles.chartDetail}>{hovered ? `${number(hovered.value)} ${unit} · ${stamp(hovered.interval_start)} – ${stamp(hovered.interval_end)} UTC` : 'Hourly values · hover or focus to inspect'}</p>
     <div className={styles.chartCoverage}><HistoryCoverage label={label} coverage={series.coverage} /></div>
   </section>;
 }
@@ -66,9 +66,9 @@ export default function GeomagneticLive({ history }: {
 }) {
   const { data: visible, failed } = history;
   return <section aria-label="Geomagnetic observations" className={styles.chartSection}>
-    <div className={styles.sectionHeading}><h3>Geomagnetic activity <span>EARTH</span></h3><span>Native intervals</span></div>
+    <div className={styles.sectionHeading}><h3>Geomagnetic activity <span>EARTH</span></h3><span>Hourly values</span></div>
     {failed && <p role="alert" className={styles.notice}>Index history could not be refreshed. {visible ? 'Showing the last response for this period.' : 'No history available for this period.'} Retrying automatically.</p>}
     <div className={styles.chartGrid}>{visible ? metrics.map(metric => <IntervalChart key={`${metric}-${visible.from}-${visible.to}`} metric={metric} history={visible} />) : !failed && <div className={styles.chartPlaceholder} role="status">Loading index history…</div>}</div>
-    <p className={styles.sectionNote}>Original interval boundaries · blank intervals are missing or flagged · operational values may be revised.</p>
+    <p className={styles.sectionNote}>Each hour shows the index value used for that hour. Operational values may be revised.</p>
   </section>;
 }

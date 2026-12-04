@@ -162,3 +162,24 @@ func TestFastBtIsOnlyAvailableThroughRegularPublicForecast(t *testing.T) {
 		}
 	}
 }
+
+func TestJointMagneticReleaseUpdatesBothVariables(t *testing.T) {
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	issue, target := base.Add(20*time.Minute), base.Add(time.Hour)
+	joint := fastBtTestRelease(issue, issue.Add(time.Second), target)
+	joint.Artifacts[0] = fastTestArtifact(hmfFastArtifact,
+		"issue_time,valid_time,p_bt_ge_5,p_bt_ge_10,p_bt_ge_15,p_bs_ge_5,p_bs_ge_10,p_bs_ge_15",
+		issue.Format(time.RFC3339)+","+target.Format(time.RFC3339)+",0.9,0.8,0.6,0.5,0.4,0.3")
+	source := &fastProjectionSource{reads: map[string]int{}, releases: map[string]release{
+		hmfProduct: regularHMFRelease("base", base, target), hmfFastProduct: joint,
+	}}
+	cache := newPreparedForecasts(source)
+	cache.refresh(context.Background())
+	point := hmfProjection(t, cache, joint.PublishedAt).Predictions[0]
+	for key, want := range map[string]float64{"bt": 0.8, "bs": 0.4} {
+		v := point.Variables[key]
+		if v.UpdateIssuedAt == nil || !v.UpdateIssuedAt.Equal(issue) || v.Binary[1].Probability != want {
+			t.Fatalf("missing %s forecast: %+v", key, v)
+		}
+	}
+}

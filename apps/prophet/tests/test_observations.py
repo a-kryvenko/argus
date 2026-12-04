@@ -38,27 +38,11 @@ def load_inputs(product='dst', cache=None):
 
 def resource_response(request, payload):
     resource = request.url.path.removeprefix('/internal/v1/observations/') if request.url.path != '/internal/v1/files' else 'files'
-    if resource == 'model-inputs':
+    if resource == 'history':
         assert 'interval' not in request.url.params
         data = {'interval': payload.get('interval', '1h'), 'points': [
             dict(time=point['issue_time'], **{k: v for k, v in point.items() if k != 'issue_time'})
             for point in payload['observations']['points']]}
-    elif resource == 'series':
-        data = {}
-        start = NOW - timedelta(hours=1)
-        for metric in request.url.params['metrics'].split(','):
-            point = {'observed_at': start.isoformat(), 'value': payload['observations']['points'][0][metric],
-                     'expected_count': 60, 'count': 59}
-            if metric != 'bx':
-                point['received_at'] = (NOW - timedelta(minutes=2)).isoformat()
-            data[metric] = {'points': [point], 'time_basis': 'l1', 'aggregation': 'mean', 'resolution_seconds': 3600}
-            if metric == 'f10_7':
-                point['source_product'] = 'swpc.f107'
-                noon = NOW.replace(hour=20) - timedelta(days=1)
-                point['observed_at'] = noon.isoformat()
-                data[metric].update(time_basis='measurement', aggregation='source', resolution_seconds=86400)
-                data[metric]['points'].append({**point, 'observed_at': (noon+timedelta(hours=2)).isoformat(),
-                                               'value': 999.})
     elif resource == 'files':
         data = []
     else:
@@ -71,65 +55,58 @@ def test_reads_generic_resources_and_owns_history_windows(monkeypatch):
     def handler(request):
         calls.append(request)
         assert request.headers['Authorization'] == 'Bearer test-token'
-        return resource_response(request, stored_inputs().model_dump(mode='json'))
+        payload = stored_inputs().model_dump(mode='json')
+        if request.url.params.get('from') == f'{NOW-timedelta(days=29):%Y-%m-%dT%H:%M:%SZ}':
+            payload['observations']['points'][0].update(
+                issue_time=(NOW-timedelta(hours=1)).isoformat(), kp=3.67)
+        return resource_response(request, payload)
     configure(monkeypatch, handler)
     shared = {}
     assert load_inputs(cache=shared).observations.points[0].v == 420
     assert len(calls) == 1
     assert all('as_of' not in request.url.params for request in calls)
-    assert calls[0].url.params['from'] == (NOW-timedelta(days=60)).isoformat()
-    assert calls[0].url.path.endswith('/model-inputs')
-    assert set(calls[0].url.params['metrics'].split(',')) >= {'f10_7', 'dst', 'ap', 's10_81mean'}
-    native = load_inputs('hmf', shared).solar_wind_hourly
-    assert calls[1].url.path.endswith('/series')
-    assert calls[1].url.params['interval'] == '1h'
-    assert calls[1].url.params['time_basis'] == 'l1'
-    assert calls[1].url.params['from'] == (NOW-timedelta(hours=168)).isoformat()
-    assert native['series']['bx']['points'] == []
-    point = native['series']['bz']['points'][0]
-    assert point['received_at'] == (NOW - timedelta(minutes=2)).isoformat()
-    assert point['interval_end'] == NOW and point['count'] == 59
+    assert calls[0].url.params['from'] == f'{NOW-timedelta(days=60):%Y-%m-%dT%H:%M:%SZ}'
+    assert calls[0].url.params['to'] == '2026-09-12T12:00:00.000001Z'
+    assert calls[0].url.path.endswith('/history')
+    assert set(calls[0].url.params['metrics'].split(',')) == {'bx', 'by', 'bz', 'v', 'n', 't', 'kp', 'dst', 'ap', 'f10_7'}
+    geomagnetic = load_inputs('geomagnetic-activity', shared)
+    assert geomagnetic.geomagnetic_history.prior[0].kp == 3.67
+    for product in ('solar-wind-density', 'solar-wind-temperature', 'hmf'):
+        loaded = load_inputs(product, shared)
+        assert loaded.solar_wind_hourly['series']['n']['points'] == [
+            {'observed_at': (NOW-timedelta(hours=1)).isoformat(), 'value': 5.}]
+        assert not loaded.proswin_predictions
+    assert calls[1].url.path.endswith('/history')
+    assert calls[1].url.params['from'] == f'{NOW-timedelta(days=29):%Y-%m-%dT%H:%M:%SZ}'
+    assert calls[1].url.params['to'] == '2026-09-12T12:00:00Z'
+    assert set(calls[1].url.params) == {'from', 'to', 'metrics'}
     radiation = load_inputs('solar-radiation', shared)
     assert radiation.as_of == NOW
     assert calls[2].url.params['observation'] == 'goes'
-    assert calls[2].url.params['start'] == (NOW-timedelta(days=35)).isoformat()
-    assert calls[3].url.params['received_by'] == NOW.isoformat()
-    assert calls[3].url.params['metrics'] == 'f10_7'
-    assert len(radiation.f107_measurements) == 1
-    assert radiation.f107_measurements[0].received_at == NOW - timedelta(minutes=2)
-    assert len(calls) == 4
+    assert calls[2].url.params['start'] == f'{NOW-timedelta(days=35):%Y-%m-%dT%H:%M:%SZ}'
+    assert calls[2].url.params['end'] == '2026-09-12T12:00:00.000001Z'
+    assert next(row.value for row in radiation.measurements if row.metric == 'f10_7') == 120
+    assert len(calls) == 3
 
 
-def test_density_forecast_uses_only_available_closed_l1_history(monkeypatch):
+def test_density_forecast_uses_stored_hours_without_minute_metadata(monkeypatch):
     import io
     from pathlib import Path
     import yaml
     from prophet.services.generation.calculation import CalculationRequest, calculate_product
 
-    calls = []
-
-    def handler(request):
-        calls.append(request.url.path)
-        response = resource_response(request, stored_inputs().model_dump(mode='json'))
-        payload = response.json()
-        period = payload['data']['n']['points'][0]
-        period['value'] = 2.0
-        payload['data']['n']['points'].extend([
-            {**period, 'observed_at': (NOW-timedelta(hours=2)).isoformat(),
-             'received_at': (NOW+timedelta(seconds=1)).isoformat(), 'value': 45.0},
-            {**period, 'observed_at': NOW.isoformat(), 'value': 60.0},
-        ])
-        return httpx.Response(200, json=payload)
-
-    configure(monkeypatch, handler)
+    configure(monkeypatch, lambda _: httpx.Response(200, json={'success': True, 'data': {
+        'interval': '1h', 'points': [
+            {'time': (NOW-timedelta(hours=2)).isoformat(), 'n': 45.0},
+            {'time': (NOW-timedelta(hours=1)).isoformat(), 'n': 2.0, 'wind_time_basis': 'near_earth'},
+        ]}}))
     inputs = load_inputs('solar-wind-density')
-    assert calls == ['/internal/v1/observations/series']
     workdir = Path(__file__).resolve().parents[3]
     registry = yaml.safe_load((workdir / 'configs/models_registry.yaml').read_text())['models']
     artifact, = calculate_product(CalculationRequest('solar-wind-density', inputs, workdir, registry))
     frame = pd.read_csv(io.BytesIO(artifact.content))
-    assert artifact.model_info['input_time_basis'] == 'l1'
-    assert artifact.model_info['usable_hours'] == 1
+    assert artifact.model_info['input_time_basis'] == 'normalized'
+    assert artifact.model_info['usable_hours'] == 2
     assert frame.lead_hours.tolist() == list(range(1, 121))
     assert frame.n_q50.tolist() == pytest.approx([2.0] * 120)
     assert frame.n_q10.between(0, frame.n_q50).all()
@@ -151,8 +128,7 @@ def test_goes_failure_does_not_prevent_numeric_forecast(monkeypatch):
         with pytest.raises(RuntimeError, match='goes input unavailable'):
             load_inputs(product, cache)
     assert load_inputs('dst', cache).observations.points[0].v == 420
-    assert [request.url.path for request in calls] == ['/internal/v1/observations/model-inputs', '/internal/v1/files']
-
+    assert [request.url.path for request in calls] == ['/internal/v1/observations/history', '/internal/v1/files']
 
 
 @pytest.mark.parametrize('status', [401, 503])
@@ -189,24 +165,39 @@ def test_fractional_inputs_are_converted_only_for_legacy_model_schema(monkeypatc
     assert next(row.value for row in result.measurements if row.metric == 'f10_7') == 112.75
 
 
-def test_verification_reads_compact_live_metrics_and_excludes_end(monkeypatch):
+def test_verification_reads_normalized_hours_and_excludes_end(monkeypatch):
     from prophet.services.verification import read_targets
-    times = pd.date_range('2026-01-01', periods=201, freq='min', tz='UTC')
+    times = pd.date_range('2026-01-01', periods=4, freq='h', tz='UTC')
     calls = []
     def handler(request):
         calls.append(request)
         assert request.url.path == '/internal/v1/observations/history'
         assert request.headers['Authorization'] == 'Bearer test-token'
-        assert request.url.params['interval'] == '1m'
-        assert request.url.params['from'] == times[0].isoformat()
-        assert request.url.params['to'] == times[-1].isoformat()
-        return httpx.Response(200, json={'success': True, 'data': {'interval': '1m', 'points': [
-            dict(time=time.isoformat(), v=400.) for time in times]}})
+        assert 'interval' not in request.url.params
+        assert request.url.params['from'] == '2026-01-01T00:00:00Z'
+        assert request.url.params['to'] == '2026-01-01T03:00:00Z'
+        return httpx.Response(200, json={'success': True, 'data': {'interval': '1h', 'points': [
+            dict(time=time.isoformat(), v=400., wind_time_basis='l1') for time in times]}})
     configure(monkeypatch, handler)
     result = read_targets(times[0], times[-1])
     assert len(calls) == 1
-    assert sum(row['sample_count'] for row in result['points']) == 200
-    assert all(row['value'] == 400. for row in result['points'])
+    assert result['source'] == 'clio-normalized-hourly-v1'
+    assert result['points'] == [dict(valid_time=time.isoformat(), metric='v', value=400., sample_count=None)
+                                for time in times[:-1]]
+
+
+def test_hourly_query_converts_offsets_to_utc_and_preserves_fractional_precision():
+    from prophet.services.inputs.observations import read_hourly_history
+
+    def handler(request):
+        assert request.url.params['from'] == '2026-09-12T12:00:00Z'
+        assert request.url.params['to'] == '2026-09-12T12:00:01.000000001Z'
+        return httpx.Response(200, json={'success': True, 'data': {'interval': '1h', 'points': []}})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        start = pd.Timestamp('2026-09-12T14:00:00+02:00')
+        end = pd.Timestamp('2026-09-12T14:00:01.000000001+02:00')
+        assert read_hourly_history(client.get, 'http://clio', 'token', start, end, ('v',)) == []
 
 
 @pytest.mark.parametrize('failure', ['http', 'interval'])
@@ -214,7 +205,7 @@ def test_verification_rejects_failed_or_incompatible_reads(monkeypatch, failure)
     from prophet.services.verification import read_targets
     def handler(request):
         return httpx.Response(503) if failure == 'http' else httpx.Response(200, json={
-            'success': True, 'data': {'interval': '1h', 'points': []}})
+            'success': True, 'data': {'interval': '5m', 'points': []}})
     configure(monkeypatch, handler)
     with pytest.raises((httpx.HTTPStatusError, ValueError)):
         read_targets(NOW-timedelta(days=1), NOW)
@@ -223,29 +214,24 @@ def test_verification_rejects_failed_or_incompatible_reads(monkeypatch, failure)
 def test_verification_empty_observations(monkeypatch):
     from prophet.services.verification import read_targets
     configure(monkeypatch, lambda _: httpx.Response(200, json={
-        'success': True, 'data': {'interval': '1m', 'points': []}}))
+        'success': True, 'data': {'interval': '1h', 'points': []}}))
     assert read_targets(NOW-timedelta(days=1), NOW)['points'] == []
 
 
-def test_verification_targets_preserve_gaps_and_derive_before_averaging():
+def test_verification_targets_preserve_hourly_values_and_gaps():
     from prophet.services.verification import targets
-    frame = pd.DataFrame([
-        {'observed_at': f'2026-01-01T{hour:02d}:{minute:02d}:00Z', 'metric': metric, 'value': value}
-        for hour, minute, values in [(0, 0, {'bx': 3, 'by': 4, 'bz': -12, 'v': 400}),
-                                     (0, 30, {'bx': -3, 'by': -4, 'bz': 12, 'v': 500}),
-                                     (2, 0, {'v': 600}), (3, 0, {'v': 1000})]
-        for metric, value in values.items()])
-    result = targets(frame, datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 1, 1, 3, tzinfo=UTC))
-    assert [row['value'] for row in result if row['metric'] == 'v'] == [450., 600.]
+    points = [
+        dict(time='2026-01-01T00:00:00Z', bz=-12., bt=13., v=400., wind_time_basis='l1'),
+        dict(time='2026-01-01T00:30:00Z', v=500., wind_time_basis='l1'),
+        dict(time='2026-01-01T01:00:00Z', v=200., kp=5., wind_time_basis='near_earth'),
+        dict(time='2026-01-01T02:00:00Z', v=600., wind_time_basis='l1'),
+        dict(time='2026-01-01T03:00:00Z', v=1000., wind_time_basis='l1'),
+    ]
+    result = targets(points, datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 1, 1, 3, tzinfo=UTC))
+    assert [row['value'] for row in result if row['metric'] == 'v'] == [400., 600.]
     assert next(row for row in result if row['metric'] == 'bt')['value'] == 13
-    assert next(row for row in result if row['metric'] == 'bs')['value'] == 6
-
-
-def test_verification_incomplete_vectors_have_no_magnitude():
-    from prophet.services.verification import targets
-    frame = pd.DataFrame({'observed_at': ['2026-01-01T00:00:00Z'] * 2,
-                          'metric': ['bx', 'by'], 'value': [3., 4.]})
-    assert targets(frame, datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 1, 2, tzinfo=UTC)) == []
+    assert next(row for row in result if row['metric'] == 'bs')['value'] == 12
+    assert next(row for row in result if row['metric'] == 'kp')['value'] == 5
 
 
 def mock_models(monkeypatch):
@@ -293,10 +279,10 @@ def test_catalog_matches_public_contract():
 
 def test_temperature_verification_uses_hourly_observations():
     from prophet.services.verification import targets
-    frame = pd.DataFrame({'metric': ['t', 't'], 'observed_at': [NOW, NOW+timedelta(minutes=30)],
-                          'value': [100000., 200000.]})
-    assert targets(frame, NOW, NOW+timedelta(hours=1)) == [
-        {'valid_time': NOW.isoformat(), 'metric': 't', 'value': 150000., 'sample_count': 2}]
+    points = [dict(time=NOW.isoformat(), t=100000., wind_time_basis='l1'),
+              dict(time=(NOW+timedelta(minutes=30)).isoformat(), t=200000., wind_time_basis='l1')]
+    assert targets(points, NOW, NOW+timedelta(hours=1)) == [
+        {'valid_time': NOW.isoformat(), 'metric': 't', 'value': 100000., 'sample_count': None}]
 
 
 def test_runtime_catalog_selects_explicit_services():
@@ -316,9 +302,13 @@ def test_runtime_catalog_selects_explicit_services():
             assert service.__module__.startswith('forecast_core.inference.')
 
 
-def test_assembles_hourly_measurements_and_goes_references(monkeypatch):
+def test_assembles_hourly_measurements_published_means_and_goes_references(monkeypatch):
+    means = {'f10_7_81mean': 125., 's10_81mean': 110., 'm10_81mean': 105., 'y10_81mean': 112.}
+    calls = []
+
     def handler(request):
-        if request.url.path.endswith('/model-inputs'):
+        calls.append(request.url.path)
+        if request.url.path.endswith('/history'):
             payload = stored_inputs().model_dump(mode='json')
             payload['observations']['points'][0].update(v=430., n=4.5, dst=-20.)
             return resource_response(request, payload)
@@ -327,6 +317,12 @@ def test_assembles_hourly_measurements_and_goes_references(monkeypatch):
                 'observation': 'goes', 'observed_at': NOW.isoformat(),
                 'sha256': 'a'*64, 'source_product': 'goes.live',
                 'file': {'id':'00000000-0000-0000-0000-000000000001','timestamp':NOW.isoformat(),'bucket':'argus-private','key':'observations/goes/original.json'}}]})
+        if request.url.path.endswith('/latest'):
+            assert request.headers['Authorization'] == 'Bearer test-token'
+            assert request.url.params == httpx.QueryParams({'metrics': ','.join(means)})
+            return httpx.Response(200, json={'success': True, 'data': {'samples': {
+                metric: {'value': value, 'observed_at': NOW.isoformat()} for metric, value in means.items()
+            }}})
         return resource_response(request, stored_inputs().model_dump(mode='json'))
     from prophet.services.inputs import solar_indices
     monkeypatch.setattr(solar_indices, 'original', lambda _: b'[{}]')
@@ -338,3 +334,27 @@ def test_assembles_hourly_measurements_and_goes_references(monkeypatch):
     assert result.speed_observations[0].v == 430.
     assert result.density_observations[0].n == 4.5
     assert result.files[0].observation == 'goes'
+    assert {row.metric: row.value for row in result.measurements if row.metric.endswith('_81mean')} == means
+    assert calls == ['/internal/v1/observations/history', '/internal/v1/files', '/internal/v1/observations/latest']
+
+
+def test_published_means_are_read_without_a_time_window():
+    from prophet.services.inputs.observations import read_published_means
+
+    newer = NOW + timedelta(minutes=5)
+    older = NOW - timedelta(days=36)
+
+    def handler(request):
+        assert set(request.url.params) == {'metrics'}
+        return httpx.Response(200, json={'success': True, 'data': {'samples': {
+            'f10_7_81mean': {'value': 125., 'observed_at': NOW.isoformat()},
+            's10_81mean': {'value': 112., 'observed_at': newer.isoformat()},
+            'm10_81mean': {'value': 105., 'observed_at': older.isoformat()},
+            'y10_81mean': {'value': None, 'observed_at': NOW.isoformat()},
+        }}})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        means = read_published_means(client, 'http://observations', 'token')
+    assert [(row.metric, row.value, row.observed_at) for row in means] == [
+        ('f10_7_81mean', 125., NOW), ('s10_81mean', 112., newer), ('m10_81mean', 105., older),
+    ]

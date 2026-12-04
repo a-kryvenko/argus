@@ -11,20 +11,20 @@ def test_prophet_scheduler_preserves_products_and_cadences(monkeypatch):
     async def check():
         worker = WorkerScheduler()
         run = AsyncMock()
-        fast = AsyncMock()
+        fast_l1 = AsyncMock()
         monkeypatch.setattr(scheduler, 'run_command', run)
-        monkeypatch.setattr(scheduler, 'update_fast_l1', fast)
+        monkeypatch.setattr(scheduler, 'update_fast_l1', fast_l1)
         scheduler.register_jobs(worker)
         jobs = {job.id: job for job in worker.scheduler.get_jobs()}
         assert set(jobs) == {*(f'generation:{product}' for product in PRODUCTS),
                              'summary', 'verification', 'verification-summary', 'cleanup', 'fast-l1'}
         now = datetime(2026, 11, 24, 1, 1, tzinfo=UTC)
+        fast_job = jobs.pop('fast-l1')
+        assert fast_job.trigger.get_next_fire_time(None, now) == now.replace(second=20)
+        await fast_job.func()
+        fast_l1.assert_awaited_once_with()
+        run.assert_not_called()
         for job_id, job in jobs.items():
-            if job_id == 'fast-l1':
-                assert job.trigger.get_next_fire_time(None, now) == now.replace(second=20)
-                await job.func()
-                fast.assert_awaited_once()
-                continue
             if job_id.startswith('generation:'):
                 product = job_id.split(':', 1)[1]
                 command = ('generation', product)

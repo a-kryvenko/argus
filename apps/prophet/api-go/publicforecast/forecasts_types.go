@@ -86,6 +86,7 @@ type ReliabilityPoint struct {
 }
 
 type VariableForecast struct {
+	L1Point        *float64          `json:"l1_point,omitempty" required:"false" doc:"Updated point forecast for mean hourly L1 speed in km/s. Continuous and binary retain the scheduled distribution."`
 	Continuous     *QuantileForecast `json:"continuous" required:"false" allowNull:"true" doc:"Quantile forecast, or null when unavailable or unsupported for this variable."`
 	Binary         []BinaryForecast  `json:"binary" required:"false" doc:"Available threshold probabilities; empty when unavailable or unsupported. Thresholds with missing probabilities are omitted."`
 	UpdateIssuedAt *time.Time        `json:"update_issued_at,omitempty" required:"false" doc:"Issue time of a fast L1 update applied to this variable (ISO 8601)."`

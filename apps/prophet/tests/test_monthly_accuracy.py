@@ -8,7 +8,7 @@ from prophet.services import verification
 
 
 def row(artifact, pairs, digest='model-a', model='test-model-v1', issue='2026-09-09T21:00:00+00:00'):
-    return {'artifact': artifact, 'evaluated_at': datetime(2026, 10, 3, tzinfo=UTC),
+    return {'product': 'dst', 'artifact': artifact, 'evaluated_at': datetime(2026, 10, 3, tzinfo=UTC),
             'issue_time': datetime.fromisoformat(issue),
             'report': {'model_info': {'model': model, 'sha256': digest}, 'pairs': pairs}}
 
@@ -95,6 +95,24 @@ async def test_monthly_separates_names_and_missing_version_metadata(monkeypatch)
     assert [(g.model, g.model_sha256) for g in result.groups] == [
         ('model-v1', 'same-hash'), ('model-v2', 'same-hash'), ('model-v2', None), (None, None)]
     assert [g.by_lead_hour[0].continuous['mae'] for g in result.groups] == [1, 2, 3, 30]
+
+
+async def test_verification_summaries_prefer_hourly_evidence_per_model(monkeypatch):
+    legacy = row('dst_quantile', [pair(0, 100)])
+    hourly = row('dst_quantile', [pair(0, 2)])
+    other_model = row('dst_quantile', [pair(0, 7)], 'model-b')
+    legacy['report']['source'] = verification.LEGACY_OBSERVATION_SOURCE
+    hourly['report']['source'] = verification.OBSERVATION_SOURCE
+    other_model['report']['source'] = verification.LEGACY_OBSERVATION_SOURCE
+    install_rows(monkeypatch, [legacy, hourly, other_model])
+
+    report = await verification.verification_report('dst')
+    assert [group['tables']['regression.csv'][0]['mae'] for group in report['groups']] == [2, 7]
+    assert [group['releases'] for group in report['groups']] == [1, 1]
+
+    monthly = await verification.monthly_accuracy('dst', now=datetime(2026, 10, 3, tzinfo=UTC))
+    assert [group.by_lead_hour[0].continuous['mae'] for group in monthly.groups] == [2, 7]
+    assert [group.releases for group in monthly.groups] == [1, 1]
 
 
 pytestmark = pytest.mark.anyio

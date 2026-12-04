@@ -87,3 +87,44 @@ def test_fast_bt_rejects_modified_or_incompatible_artifact(bt_artifact):
         FastL1BtForecaster({**bundle, 'model_text': 'changed'})
     with pytest.raises(ValueError, match='Invalid fast L1 Bt'):
         FastL1BtForecaster({**bundle, 'features': list(reversed(FEATURES))})
+
+
+def test_registered_speed_and_hmf_revisions_use_fresh_minutes_and_keep_original_targets(wind):
+    from pathlib import Path
+
+    import yaml
+    from prophet.services.generation import fast_l1
+
+    root = Path(__file__).resolve().parents[3]
+    registry = yaml.safe_load((root / 'configs/models_registry.yaml').read_text())
+    registry['models'].pop('geomagnetic_fast_l1')
+    runtime = SimpleNamespace(workdir=root, models_registry=registry)
+    crossing = find_trigger(wind, issue_time=ISSUE).trigger_time
+    # Archive receipts follow the end of each observed minute by fifteen minutes.
+    for name in ['received_at', *(receipt for _, receipt in STANDALONE_WIND.values())]:
+        wind[name] = wind.index + 16 * MINUTE
+    wind.loc[crossing + MINUTE:, 'plasma_speed'] = 810.
+    wind.loc[crossing + MINUTE:, 'mag_bz'] = -25.
+    worker = fast_l1.FastL1Update()
+
+    def updates(minutes):
+        return worker.calculate(runtime, crossing + minutes * MINUTE, wind, lambda: (pd.Series(), pd.Series()))
+
+    first = {u.product: u for u in updates(16)}
+    assert set(first) == {fast_l1.FAST_BT_PRODUCT, fast_l1.FAST_SPEED_PRODUCT}
+    initial = first[fast_l1.FAST_SPEED_PRODUCT]
+    assert initial.frame.v_point.tolist() == [720.] * 3
+    for product in first:
+        worker.last_wind_cutoff[product] = crossing
+    assert not updates(17)
+    revised = {u.product: u for u in updates(31)}
+    for product, update in revised.items():
+        assert update.model_info['wind_known_through'] == (crossing + 15 * MINUTE).isoformat()
+        assert set(update.frame.valid_time) <= set(first[product].frame.valid_time)
+    assert revised[fast_l1.FAST_SPEED_PRODUCT].frame.v_point.eq(810.).all()
+    bs = 'p_bs_ge_10'
+    before = first[fast_l1.FAST_BT_PRODUCT].frame.set_index('valid_time')[bs]
+    after = revised[fast_l1.FAST_BT_PRODUCT].frame.set_index('valid_time')[bs]
+    assert (after > before.loc[after.index]).all()
+    wind.loc[crossing + 11 * MINUTE:crossing + 15 * MINUTE, 'plasma_speed_spacecraft'] = 'ace'
+    assert fast_l1.FAST_SPEED_PRODUCT not in {u.product for u in updates(31)}

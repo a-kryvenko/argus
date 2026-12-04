@@ -6,11 +6,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/a-kryvenko/argus/observationcatalog"
 )
 
 type testTransport func(*http.Request) *http.Response
@@ -67,87 +66,143 @@ func TestRequestRejectsOverlongUpstreamBody(t *testing.T) {
 	}
 }
 
-func TestObservationHistoryClipsProducerResultsAndPreservesDailyCoverage(t *testing.T) {
-	owner := upstream{"http://clio", "token"}
-	from := time.Now().UTC().Truncate(24 * time.Hour).Add(-38 * time.Hour)
-	to := from.Add(24 * time.Hour)
-	payload, err := json.Marshal(document{"success": true, "data": map[string]observationcatalog.Series{
-		"f10_7": {TimeBasis: "measurement", Aggregation: "source", ResolutionSeconds: 86400, Points: []observationcatalog.Point{
-			{ObservedAt: from.Add(-time.Hour), SourceProduct: "celestrak.f107", Value: pointer(100.0)},
-			{ObservedAt: from.Add(10 * time.Hour), SourceProduct: "celestrak.f107", Value: pointer(103.0)},
-			{ObservedAt: to, SourceProduct: "celestrak.f107", Value: pointer(110.0)},
-		}},
-	}})
+func TestCurrentObservationsUseClioSamplesRegardlessOfSource(t *testing.T) {
+	observedAt := time.Now().UTC().Truncate(3 * time.Hour).Add(-time.Hour)
+	payload, err := json.Marshal(document{"success": true, "data": document{"samples": map[string]sample{
+		"bx": {ObservedAt: observedAt, Value: pointer(1.0), SourceProduct: "omni.hourly"},
+		"bz": {ObservedAt: observedAt, Value: pointer(-4.0), SourceProduct: "other.magnetometer"},
+		"kp": {ObservedAt: observedAt, Value: pointer(2.67), SourceProduct: "omni.hourly"},
+		"n":  {ObservedAt: observedAt, Value: pointer(5.0), SourceProduct: "ace.plasma_hourly"},
+		"t":  {ObservedAt: observedAt, Value: pointer(100000.0), SourceProduct: "soho.plasma_hourly"},
+		"v":  {ObservedAt: observedAt, Value: pointer(400.0)},
+	}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var propagated bool
-	app := &api{clio: owner, client: &http.Client{Transport: testTransport(func(r *http.Request) *http.Response {
-		propagated = r.URL.Query().Has("time_basis")
+	app := &api{clio: upstream{"http://clio", "token"}, client: &http.Client{Transport: testTransport(func(_ *http.Request) *http.Response {
 		return upstreamReply(string(payload))
 	})}}
 	w := httptest.NewRecorder()
+	app.routes().ServeHTTP(w, httptest.NewRequest("GET", prefix+"/observations?observations=bx,bz,kp,n,t,v", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("current observations failed: %d %s", w.Code, w.Body)
+	}
+	data := responseData[struct {
+		Bx *CurrentSolarSample `json:"bx"`
+		Bz *CurrentSolarSample `json:"bz"`
+		Kp *CurrentIndexSample `json:"kp"`
+		N  *CurrentSolarSample `json:"n"`
+		T  *CurrentSolarSample `json:"t"`
+		V  *CurrentSolarSample `json:"v"`
+	}](t, w)
+	if data.Bx == nil || data.Bx.TimeBasis != nearEarthTimeBasis ||
+		data.Bz == nil || data.Bz.SourceProduct != "other.magnetometer" || data.Bz.TimeBasis != "measurement" ||
+		data.Kp == nil || data.Kp.SourceProduct != "omni.hourly" || !data.Kp.IntervalStart.Equal(observedAt) ||
+		data.N == nil || data.N.TimeBasis != l1TimeBasis || data.T == nil || data.T.TimeBasis != l1TimeBasis ||
+		data.V == nil || data.V.SourceProduct != "" || data.V.TimeBasis != "measurement" ||
+		data.V.Value == nil || *data.V.Value != 400.0 {
+		t.Fatalf("current observations lost samples or provenance: %s", w.Body)
+	}
+}
+
+func TestObservationHistoryPreservesNormalizedValuesWithinBounds(t *testing.T) {
+	owner := upstream{"http://clio", "token"}
+	from := time.Now().UTC().Truncate(24 * time.Hour).Add(-38 * time.Hour)
+	to := from.Add(3 * time.Hour)
+	payload := observationReply(t, "1h", []document{
+		{"time": from.Add(-time.Hour), "f10_7": 100.0},
+		{"time": from.Add(time.Hour), "f10_7": -103.0},
+		{"time": to, "f10_7": 110.0},
+	})
+	app := &api{clio: owner, client: &http.Client{Transport: testTransport(func(r *http.Request) *http.Response {
+		query := r.URL.Query()
+		if r.URL.Path != "/internal/v1/observations/history" || query.Has("time_basis") || query.Has("interval") ||
+			query.Get("from") != from.Format(time.RFC3339Nano) || query.Get("to") != to.Format(time.RFC3339Nano) {
+			t.Errorf("unexpected Clio request: %s", r.URL)
+		}
+		return upstreamReply(payload)
+	})}}
+	w := httptest.NewRecorder()
 	app.routes().ServeHTTP(w, httptest.NewRequest("GET", prefix+"/observations/history"+
-		"?observations=f10_7&time_basis=near_earth&resolution=1m&from="+from.Format(time.RFC3339)+"&to="+to.Format(time.RFC3339), nil))
-	if w.Code != 200 || propagated {
-		t.Fatalf("non-wind history forwarded a wind basis: %d %s", w.Code, w.Body)
+		"?observations=f10_7&time_basis=near_earth&from="+from.Format(time.RFC3339)+"&to="+to.Format(time.RFC3339), nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("hourly history failed: %d %s", w.Code, w.Body)
 	}
 	data := responseData[struct {
 		Series map[string]SolarHistorySeries `json:"series"`
 	}](t, w)
-	daily := data.Series["f10_7"]
-	if len(daily.Points) != 1 || daily.Points[0].Value == nil || *daily.Points[0].Value != 103 ||
-		daily.Coverage.Basis != dailyCoverage || daily.Coverage.ExpectedSlots != 1 ||
-		daily.Coverage.UsableSlots != 1 || daily.Coverage.Percent == nil || *daily.Coverage.Percent != 100 {
-		t.Fatalf("daily output outside the half-open history window or inconsistent coverage: %+v", daily)
+	hourly := data.Series["f10_7"]
+	if len(hourly.Points) != 1 || hourly.Points[0].Value == nil || *hourly.Points[0].Value != -103 ||
+		hourly.Coverage.Basis != sampledCoverage || hourly.Coverage.ExpectedSlots != 3 || hourly.Coverage.UsableSlots != 1 ||
+		hourly.Coverage.MissingSlots != 2 || hourly.Coverage.ResolutionSeconds != 3600 {
+		t.Fatalf("hourly output outside the half-open history window or inconsistent coverage: %+v", hourly)
 	}
 }
 
-func TestObservationBoundaryRejectsWrongCadenceAndAggregateCount(t *testing.T) {
+func TestObservationHistoryRejectsInvalidHourlyPayload(t *testing.T) {
 	owner := upstream{"http://clio", "token"}
 	from := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
-		name, basis, source string
-		resolution, count   int
+		name, cadence string
+		points        []document
 	}{
-		{"wrong cadence", l1TimeBasis, "swpc.rtsw_mag", 5, 20},
-		{"invalid count", l1TimeBasis, "swpc.rtsw_mag", 3600, 61},
-		{"mixed time basis", l1TimeBasis, "omni.hourly", 3600, 20},
-		{"wrong declared basis", nearEarthTimeBasis, "omni.hourly", 3600, 20},
+		{"wrong cadence", "5m", []document{{"time": from, "bz": -5.0}}},
+		{"invalid basis", "1h", []document{{"time": from, "bz": -5.0, "wind_time_basis": "unknown"}}},
+		{"invalid value", "1h", []document{{"time": from, "bz": "-5.0"}}},
+		{"descending timestamps", "1h", []document{
+			{"time": from.Add(time.Hour), "bz": -5.0}, {"time": from, "bz": -6.0}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			payload, err := json.Marshal(document{"success": true, "data": map[string]observationcatalog.Series{
-				"bz": {TimeBasis: tc.basis, Aggregation: "mean", ResolutionSeconds: tc.resolution,
-					Points: []observationcatalog.Point{{ObservedAt: from, SourceProduct: tc.source, Value: pointer(-5.0),
-						Count: pointer(tc.count), ExpectedCount: pointer(60)}}},
-			}})
-			if err != nil {
-				t.Fatal(err)
-			}
+			payload := observationReply(t, tc.cadence, tc.points)
 			app := &api{clio: owner, client: &http.Client{Transport: testTransport(func(_ *http.Request) *http.Response {
-				return upstreamReply(string(payload))
+				return upstreamReply(payload)
 			})}}
-			if _, err := app.numeric(context.Background(), []string{"bz"}, from, from.Add(time.Hour), "1h", l1TimeBasis); err == nil {
-				t.Fatal("invalid aggregate accepted")
+			if _, err := app.hourlyObservations(context.Background(), []string{"bz"}, from, from.Add(2*time.Hour)); err == nil {
+				t.Fatal("invalid history accepted")
 			}
 		})
 	}
 }
 
-func TestObservationChangesUseTheReturnedSampleAndExactIndexInterval(t *testing.T) {
+func TestObservationChangesUseAdjacentClosedHours(t *testing.T) {
 	now := time.Date(2026, 11, 20, 10, 15, 0, 0, time.UTC)
-	wind := sample{ObservedAt: now.Add(-time.Minute), Value: pointer(7.0)}
-	past := []sample{
-		{ObservedAt: wind.ObservedAt.Add(-time.Hour), Value: pointer(4.0)},
-		{ObservedAt: wind.ObservedAt, Value: pointer(40.0)},
-		{ObservedAt: now, Value: pointer(70.0)},
+	last := now.Truncate(time.Hour).Add(-time.Hour)
+	for _, tc := range []struct {
+		name         string
+		previous     time.Time
+		currentBasis string
+		windChange   *float64
+		indexChange  *float64
+	}{
+		{"adjacent hours", last.Add(-time.Hour), l1TimeBasis, pointer(3.0), pointer(-6.0)},
+		{"missing intermediate hour", last.Add(-2 * time.Hour), l1TimeBasis, nil, nil},
+		{"different wind basis", last.Add(-time.Hour), nearEarthTimeBasis, nil, pointer(-6.0)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			payload := observationReply(t, "1h", []document{
+				{"time": tc.previous, "wind_time_basis": l1TimeBasis, "v": 4.0, "dst": -6.0},
+				{"time": last, "wind_time_basis": tc.currentBasis, "v": 7.0, "dst": -12.0},
+				{"time": now.Truncate(time.Hour), "wind_time_basis": l1TimeBasis, "v": 70.0, "dst": 70.0},
+			})
+			app := &api{clio: upstream{"http://clio", "token"}, client: &http.Client{Transport: testTransport(func(_ *http.Request) *http.Response {
+				return upstreamReply(payload)
+			})}}
+			got, err := app.observationChanges(context.Background(), []string{"v", "dst"}, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, map[string]*float64{"v": tc.windChange, "dst": tc.indexChange}) {
+				t.Fatalf("unexpected hourly changes: %v", got)
+			}
+		})
 	}
-	if got := windChange(wind, past, now, 10*time.Minute); got == nil || *got != 3 {
-		t.Fatalf("trend used a revision or point outside the latest snapshot: %v", got)
+}
+
+func observationReply(t *testing.T, cadence string, points []document) string {
+	t.Helper()
+	payload, err := json.Marshal(document{"success": true, "data": document{"interval": cadence, "points": points}})
+	if err != nil {
+		t.Fatal(err)
 	}
-	index := sample{ObservedAt: now.Truncate(time.Hour), Value: pointer(-12.0)}
-	past = []sample{{ObservedAt: index.ObservedAt.Add(-2 * time.Hour), Value: pointer(-6.0)}}
-	if got := intervalChange(index, past, now, time.Hour, 2*time.Hour); got != nil {
-		t.Fatalf("trend used an interval which had already ended an hour ago: %v", got)
-	}
+	return string(payload)
 }

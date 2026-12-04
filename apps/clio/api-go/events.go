@@ -41,9 +41,9 @@ type pollDetails struct {
 }
 
 type pollAttempt struct {
-	ReceivedAt    string  `json:"received_at"`
-	Error         *string `json:"error"`
-	LastSuccessAt *string `json:"last_success_at"`
+	ReceivedAt    apiTime  `json:"received_at"`
+	Error         *string  `json:"error"`
+	LastSuccessAt *apiTime `json:"last_success_at"`
 }
 
 type arrivalReceipt struct {
@@ -114,7 +114,7 @@ func (db postgres) eventInputs(ctx context.Context, now time.Time) (eventInputs,
 		return eventInputs{}, err
 	}
 
-	inputs := eventInputs{SchemaVersion: 2, ReadAt: apiTime{now}, LatestAttempts: make(map[string]pollAttempt)}
+	inputs := eventInputs{SchemaVersion: 2, ReadAt: apiTime{now}}
 	inputs.Polls, err = readPolls(ctx, tx)
 	if err != nil {
 		return eventInputs{}, err
@@ -126,14 +126,14 @@ func (db postgres) eventInputs(ctx context.Context, now time.Time) (eventInputs,
 	const eventsQuery = `SELECT details -> 'data' FROM clio.file_observation
 		WHERE observation = ANY($1::varchar[]) AND details ->> 'kind' = 'event'
 		ORDER BY observed_at, source_id`
-	inputs.Events, err = readEventRows(ctx, tx, eventsQuery, donkiObservations, parseSolarWindEvent)
+	inputs.Events, err = readEventRows(ctx, tx, eventsQuery, parseSolarWindEvent, donkiObservations)
 	if err != nil {
 		return eventInputs{}, err
 	}
 	const arrivalsQuery = `SELECT details -> 'data' FROM clio.file_observation
 		WHERE observation = 'donki.WSAEnlilSimulations' AND details ->> 'kind' = 'arrival'
 		ORDER BY source_id`
-	inputs.EnlilArrivals, err = readEventRows(ctx, tx, arrivalsQuery, nil, parseEnlilArrival)
+	inputs.EnlilArrivals, err = readEventRows(ctx, tx, arrivalsQuery, parseEnlilArrival)
 	return inputs, err
 }
 
@@ -142,7 +142,7 @@ func readPollAttempts(ctx context.Context, tx pgx.Tx, polls []sourcePoll) (map[s
 	successes := make(map[string]time.Time, len(polls))
 	for _, poll := range polls {
 		successes[poll.Endpoint] = poll.ReceivedAt.Time
-		stamp := formatTime(poll.ReceivedAt.Time, false)
+		stamp := poll.ReceivedAt
 		attempts[poll.Endpoint] = pollAttempt{ReceivedAt: stamp, LastSuccessAt: &stamp}
 	}
 	rows, err := tx.Query(ctx, `
@@ -164,7 +164,7 @@ func readPollAttempts(ctx context.Context, tx pgx.Tx, polls []sourcePoll) (map[s
 			continue
 		}
 		attempt := attempts[endpoint]
-		attempt.ReceivedAt = formatTime(timestamp.UTC(), false)
+		attempt.ReceivedAt = apiTime{timestamp.UTC()}
 		attempt.Error = failure
 		attempts[endpoint] = attempt
 	}
@@ -181,7 +181,7 @@ func readPolls(ctx context.Context, tx pgx.Tx) ([]sourcePoll, error) {
 	if err != nil {
 		return nil, err
 	}
-	polls, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (sourcePoll, error) {
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (sourcePoll, error) {
 		var poll sourcePoll
 		var details []byte
 		if err := row.Scan(&poll.Endpoint, &poll.ReceivedAt.Time, &poll.SHA256, &details); err != nil {
@@ -206,14 +206,9 @@ func readPolls(ctx context.Context, tx pgx.Tx) ([]sourcePoll, error) {
 		}
 		return poll, nil
 	})
-	return polls, err
 }
 
-func readEventRows[T any](ctx context.Context, tx pgx.Tx, query string, observations []string, parse func([]byte) (T, error)) ([]T, error) {
-	var args []any
-	if observations != nil {
-		args = append(args, observations)
-	}
+func readEventRows[T any](ctx context.Context, tx pgx.Tx, query string, parse func([]byte) (T, error), args ...any) ([]T, error) {
 	rows, err := tx.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err

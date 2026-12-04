@@ -1,15 +1,16 @@
 """Score actual published releases; never regenerate historical forecasts."""
 import asyncio
 from contextlib import asynccontextmanager
+from functools import partial
 import hashlib
 import io
 import json
+from math import isfinite
 import os
 from datetime import UTC, datetime, timedelta
 from time import monotonic
 
 import httpx
-import numpy as np
 import pandas as pd
 
 from sqlalchemy import bindparam, text
@@ -21,33 +22,35 @@ from common.schemas.forecast_release import PRODUCT_ARTIFACTS
 from prophet.config import load_config
 from prophet.db.session import get_db_session
 from prophet.db.locks import transaction
+from prophet.services.inputs.observations import read_hourly_history
 from prophet.services.releases.publication import read_release
 
 from prophet.services.generation.products import VERIFIED_PRODUCTS as PRODUCTS
 from prophet.execution import before_dispatch, execute
 
 
-def targets(frame, start, end):
-    """Prepare verification targets from raw observations, without filling gaps."""
-    data = frame[frame.metric.isin(['v', 'n', 't', 'kp', 'ap', 'dst', 'bt', 'bx', 'by', 'bz'])].copy()
-    data['observed_at'] = pd.to_datetime(data.observed_at, utc=True)
-    # Keep the verification cutoff half-open even for revised remote responses.
-    data = data[(data.observed_at >= start) & (data.observed_at < end)]
-    if data.empty:
-        return []
-    wide = data.pivot(index='observed_at', columns='metric', values='value')
-    if 'bt' not in wide and {'bx', 'by', 'bz'} <= set(wide):
-        wide['bt'] = np.sqrt(wide[['bx', 'by', 'bz']].pow(2).sum(axis=1, min_count=3))
-    if 'bz' in wide:
-        wide['bs'] = (-wide.bz).clip(lower=0)
+WIND_TARGETS = ('v', 'n', 't', 'bt', 'bz')
+OBSERVED_METRICS = (*WIND_TARGETS, 'kp', 'ap', 'dst')
+LEGACY_OBSERVATION_SOURCE = 'clio-measurement-hourly-mean-v1'
+OBSERVATION_SOURCE = 'clio-normalized-hourly-v1'
+
+
+def targets(points: list[dict], start: datetime, end: datetime) -> list[dict]:
+    """Use stored hourly values and derive Bs from the hourly mean Bz."""
     rows = []
-    for metric in ('v', 'n', 't', 'kp', 'ap', 'dst', 'bt', 'bs'):
-        if metric not in wide:
+    for point in points:
+        stamp = datetime.fromisoformat(point['time']).astimezone(UTC)
+        if not start <= stamp < end or stamp != stamp.replace(minute=0, second=0, microsecond=0):
             continue
-        series = wide[metric].replace([np.inf, -np.inf], np.nan).dropna()
-        for hour, values in series.groupby(series.index.floor('h')):
-            rows.append({'valid_time': hour.isoformat(), 'metric': metric,
-                         'value': float(values.mean()), 'sample_count': len(values)})
+        for metric in OBSERVED_METRICS:
+            if metric in WIND_TARGETS and point.get('wind_time_basis') != 'l1':
+                continue
+            value = point.get(metric)
+            if value is None or not isfinite(value):
+                continue
+            if metric == 'bz':
+                metric, value = 'bs', max(-value, 0.)
+            rows.append({'valid_time': stamp.isoformat(), 'metric': metric, 'value': float(value), 'sample_count': None})
     return rows
 
 
@@ -66,22 +69,13 @@ def read_targets(start, end, *, deadline=None):
         left = start
         while left < end:
             check_progress(deadline)
-            right = min(end, left+timedelta(days=1))
-            response = client.get(url.rstrip('/') + '/internal/v1/observations/history',
-                params={'from': left.isoformat(), 'to': right.isoformat(), 'interval': '1m',
-                        'metrics': 'v,n,t,kp,ap,dst,bt,bx,by,bz'},
-                headers={'Authorization': f'Bearer {token}'},
-                timeout=httpx.Timeout(min(180, max(.1, deadline-monotonic())) if deadline else 180, connect=10))
-            response.raise_for_status()
-            payload = response.json()
-            if not payload.get('success') or payload['data'].get('interval') != '1m':
-                raise ValueError('Observation read failed')
-            rows.extend(dict(observed_at=point['time'], metric=metric, value=value)
-                        for point in payload['data']['points'] for metric, value in point.items() if metric != 'time')
+            right = min(end, left+timedelta(days=366))
+            timeout = min(180, max(.1, deadline-monotonic())) if deadline is not None else 180
+            request = partial(client.get, timeout=httpx.Timeout(timeout, connect=10))
+            rows.extend(read_hourly_history(request, url, token, left, right, OBSERVED_METRICS))
             left = right
-    frame = pd.DataFrame(rows, columns=['observed_at', 'metric', 'value'])
-    return {'source': 'clio-measurement-hourly-mean-v1', 'status': 'provisional',
-            'points': targets(frame, start, end)}
+    return {'source': OBSERVATION_SOURCE, 'status': 'provisional',
+            'points': targets(rows, start, end)}
 
 
 async def verify(selection='solar-wind-speed', *, writer, now=None, deadline=None):
@@ -100,7 +94,7 @@ async def verify(selection='solar-wind-speed', *, writer, now=None, deadline=Non
             ORDER BY issue_time,id'''), {'products': list(products), 'start': start, 'now': now})).all()
     if not releases:
         return {'status': 'no_releases', 'releases': 0, 'from': start.isoformat(), 'products': list(products)}
-    retention = get_config().project_config.get('clio', {}).get('retention', {}).get('live_days', 6)
+    retention = get_config().project_config.get('clio', {}).get('retention', {}).get('normalized_days', 60)
     cutoff = now - timedelta(days=retention)
     retained_from = cutoff.replace(minute=0, second=0, microsecond=0)
     if retained_from < cutoff:
@@ -123,6 +117,10 @@ async def verify(selection='solar-wind-speed', *, writer, now=None, deadline=Non
                 previous = await session.scalar(text('''SELECT report FROM forecast_verification
                     WHERE release_id=:release_id AND artifact=:name FOR UPDATE'''),
                     {'release_id': release_id, 'name': artifact.name})
+                # The earlier minute-derived evidence cannot be reproduced from the hourly rows.
+                if (previous and previous['forecast_sha256'] == artifact.sha256
+                        and previous['source'] == LEGACY_OBSERVATION_SOURCE and observed['source'] == OBSERVATION_SOURCE):
+                    continue
                 if (previous and previous['forecast_sha256'] == artifact.sha256
                         and previous['source'] == observed['source']):
                     subset = retain_expired_targets(subset, previous['pairs'], retained_from)
@@ -188,6 +186,8 @@ def _verification_summary(rows, days):
         groups.setdefault(key, []).append(row)
     result = []
     for (name, artifact, digest), group in groups.items():
+        normalized = [row for row in group if row['report'].get('source') == OBSERVATION_SOURCE]
+        group = normalized or group
         frame = pd.concat([pd.DataFrame(row['report']['pairs']) for row in group], ignore_index=True)
         result.append({'product': name, 'artifact': artifact, 'model_sha256': digest,
                        'releases': len(group), 'last_evaluated_at': max(row['evaluated_at'] for row in group),
@@ -286,6 +286,10 @@ def _monthly_summary(rows, product, start, now):
         if frame.empty:
             continue
         included = frame['_release'].unique()
+        normalized = [index for index in included if entries[index]['report'].get('source') == OBSERVATION_SOURCE]
+        if normalized:
+            frame = frame[frame['_release'].isin(normalized)]
+            included = normalized
         scored = score(frame, artifact)
         leads = {}
         for lead, part in frame.groupby('lead_hours', sort=True):

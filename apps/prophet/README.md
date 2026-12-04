@@ -24,13 +24,14 @@ Publishes forecasts from saved Clio inputs. Cron commands calculate; HTTP serves
 
 Generation requires private `forecast-core` and configured models.
 `cme_arrival.model` selects the shared arrival adapter for event and speed forecasts. `argus-cme-arrival-enlil-v1` passes through ENLIL arrival times; it is not a locally trained arrival model. Clio supplies external predictions; Prophet selects versions and forms forecast statuses.
-`solar-radiation` has a read contract but no supported generator.
+`solar-radiation` prepares daily F10.7 values from stored hours.
 [Registry](../../configs/models_registry.yaml) · [Scheduler](src/prophet/scheduler.py).
 
 Products publish independently; failures retain the previous release.
-Cron runs events and summary every five minutes and regular forecasts hourly at :10.
-The minute L1 detector can update Kp/ap for the next complete three-hour interval and Bt for complete hourly intervals within six hours. Each update exposes `update_issued_at`. Releases and input snapshots are stored under `geomagnetic-fast-l1` and `hmf-fast-l1`.
+Cron runs events and summary every five minutes and active regular forecasts hourly at :10.
+The hourly Kp/ap, plasma density, temperature and HMF models use Clio's normalized history. Fast L1 checks once a minute using Clio's `/observations/operational` wind and hourly Kp/Dst.
 Verification runs every six hours. The worker prepares rolling statistics at startup and every five minutes using `prophet.verification_days` (30 days).
+Verification uses normalized hourly observations. Reports from minute-derived observations are retained, and rolling statistics prefer hourly reports for each model.
 
 Prophet prepares calibrated GOES indices and reads PROSWIN predictions before freezing the
 input snapshot. Derivative cache: `data/prophet/source-cache`

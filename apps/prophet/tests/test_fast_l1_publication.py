@@ -2,19 +2,22 @@ import asyncio
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, call
 from uuid import uuid4
 
+import httpx
 import pandas as pd
 import pytest
+import yaml
 
 from common.schemas.forecast_release import (
     FAST_BT_ARTIFACT, FAST_BT_COLUMNS, FAST_BT_PRODUCT, FAST_L1_ARTIFACT, FAST_L1_PRODUCT,
     ForecastArtifact, ForecastRelease,
 )
-from common import config
 from prophet.services.generation import fast_l1
+from prophet.services.inputs.l1_geomagnetic import WIND_PRODUCTS
 
 
 def test_fast_l1_publishes_a_joint_exact_time_release_at_most_once(monkeypatch):
@@ -42,7 +45,7 @@ def test_fast_l1_publishes_a_joint_exact_time_release_at_most_once(monkeypatch):
                                finish=AsyncMock(return_value=SimpleNamespace(status='published', release_id=uuid4())))
     begin = AsyncMock(return_value=recorder)
     monkeypatch.setattr(fast_l1, 'writer_lock', lock)
-    monkeypatch.setattr(fast_l1, 'published_trigger', AsyncMock(side_effect=[None, trigger]))
+    monkeypatch.setattr(fast_l1, 'published_wind_cutoff', AsyncMock(side_effect=[None, trigger]))
     monkeypatch.setattr(fast_l1.RunRecorder, 'begin', begin)
 
     async def check():
@@ -77,10 +80,10 @@ def test_fast_l1_release_rejects_wrong_clock_or_unordered_distribution():
 
 def test_fast_l1_retries_the_original_issue_when_the_writer_is_busy(monkeypatch):
     runtime = SimpleNamespace(models_registry={'models': {'geomagnetic_fast_l1': {}}})
-    monkeypatch.setattr(config, 'get_config', lambda: runtime)
+    monkeypatch.setattr(fast_l1, 'get_config', lambda: runtime)
     runner = fast_l1.FastL1Update()
     update = object()
-    runner.calculate = Mock(return_value=[update])
+    runner._calculate_from_clio = Mock(return_value=[update])
     runner.publish = AsyncMock(side_effect=[fast_l1.GenerationBusy(), None])
 
     async def check():
@@ -88,10 +91,68 @@ def test_fast_l1_retries_the_original_issue_when_the_writer_is_busy(monkeypatch)
         assert runner.pending == [update]
         await runner.poll()
         assert runner.pending == []
-        runner.calculate.assert_called_once()
+        runner._calculate_from_clio.assert_called_once_with(runtime)
         assert runner.publish.await_args_list == [call(runtime, update), call(runtime, update)]
 
     asyncio.run(check())
+
+
+def test_fast_l1_poll_calculates_all_products_from_clio(monkeypatch):
+    issue = datetime(2026, 1, 2, 1, 5, 20, tzinfo=UTC)
+    clock_end = issue.replace(second=0)
+    front = clock_end - timedelta(minutes=15)
+    wind = {metric: {'time_basis': 'measurement', 'aggregation': 'source', 'resolution_seconds': 60, 'points': []}
+            for metric in WIND_PRODUCTS}
+    quiet = dict(v=400, n=5, bx=1, by=3, bz=-3, bt=5)
+    disturbed = dict(v=720, n=18, bx=3, by=4, bz=-16, bt=18)
+    for offset in range(240, 0, -1):
+        observed_at = clock_end - timedelta(minutes=offset)
+        values = quiet if observed_at < front else disturbed
+        for metric, product in WIND_PRODUCTS.items():
+            wind[metric]['points'].append(dict(
+                observed_at=observed_at.isoformat(), received_at=(observed_at + timedelta(minutes=1)).isoformat(),
+                source_product=product, spacecraft='DSCOVR', value=values[metric],
+            ))
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return issue.astimezone(tz)
+
+    requests = []
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        assert request.headers['Authorization'] == 'Bearer test-token'
+        requests.append(request.url.path)
+        if request.url.path == '/internal/v1/observations/operational':
+            assert request.url.params['metrics'] == ','.join(WIND_PRODUCTS)
+            assert request.url.params['max_age_minutes'] == '241'
+            return httpx.Response(200, json={'success': True, 'data': wind})
+        assert request.url.path == '/internal/v1/observations/history'
+        assert request.url.params['metrics'] == 'kp,dst'
+        rows = [{'time': '2026-01-01T21:00:00Z', 'kp': 2.67, 'dst': -30},
+                {'time': '2026-01-01T22:00:00Z', 'kp': 2.67, 'dst': -40}]
+        return httpx.Response(200, json={'success': True, 'data': {'interval': '1h', 'points': rows}})
+
+    root = Path(__file__).resolve().parents[3]
+    runtime = SimpleNamespace(workdir=root, models_registry=yaml.safe_load((root / 'configs/models_registry.yaml').read_text()))
+    client = httpx.Client
+    monkeypatch.setattr(fast_l1.httpx, 'Client', lambda **kwargs: client(transport=httpx.MockTransport(serve), **kwargs))
+    monkeypatch.setattr(fast_l1, 'datetime', Clock)
+    monkeypatch.setattr(fast_l1, 'get_config', lambda: runtime)
+    monkeypatch.setenv('OBSERVATIONS_URL', 'http://clio')
+    monkeypatch.setenv('OBSERVATIONS_SERVICE_TOKEN', 'test-token')
+    runner = fast_l1.FastL1Update()
+    runner.publish = AsyncMock()
+
+    asyncio.run(runner.poll())
+
+    assert requests == ['/internal/v1/observations/operational', '/internal/v1/observations/history']
+    updates = {published.args[1].product: published.args[1] for published in runner.publish.await_args_list}
+    assert set(updates) == {FAST_L1_PRODUCT, FAST_BT_PRODUCT, fast_l1.FAST_SPEED_PRODUCT}
+    assert all(update.issue_time == issue and not update.frame.empty for update in updates.values())
+    assert updates[FAST_L1_PRODUCT].inputs['kp'][0]['kp'] == 2.67
+    assert updates[fast_l1.FAST_SPEED_PRODUCT].frame.v_point.eq(720.).all()
 
 
 def test_bt_fast_l1_release_accepts_multiple_hourly_targets():
@@ -116,13 +177,9 @@ def test_bt_fast_calculates_from_shared_wind_even_if_geomagnetic_history_is_unav
     trigger = SimpleNamespace(trigger_time=issue - timedelta(minutes=5), estimated_arrival=issue + timedelta(minutes=20))
     frame = pd.DataFrame({'valid_time': [pd.Timestamp(issue).ceil('h')], 'p_bt_ge_5': [.9],
                           'p_bt_ge_10': [.6], 'p_bt_ge_15': [.35]})
-    wind = Mock(return_value=pd.DataFrame({'bt': [12]}))
+    wind = pd.DataFrame({'bt': [12]})
     index_history = Mock(side_effect=RuntimeError('indices unavailable'))
     bt = SimpleNamespace(forecast_frame=Mock(return_value=frame))
-    monkeypatch.setenv('OBSERVATIONS_URL', 'https://example.test')
-    monkeypatch.setenv('OBSERVATIONS_SERVICE_TOKEN', 'test-token')
-    monkeypatch.setattr(fast_l1, 'read_l1_wind_history', wind)
-    monkeypatch.setattr(fast_l1, 'read_l1_geomagnetic_indices', index_history)
     detect = Mock(return_value=trigger)
     monkeypatch.setattr(fast_l1, 'find_trigger', detect)
     monkeypatch.setattr(fast_l1, 'load_model', lambda model, **_: (
@@ -131,9 +188,8 @@ def test_bt_fast_calculates_from_shared_wind_even_if_geomagnetic_history_is_unav
     runtime = SimpleNamespace(workdir=tmp_path, models_registry={
         'models': {'geomagnetic_fast_l1': {}, 'hmf_fast_l1_bt': {}},
     })
-    updates = fast_l1.FastL1Update().calculate(runtime, issue)
+    updates = fast_l1.FastL1Update().calculate(runtime, issue, wind, index_history)
     assert [item.product for item in updates] == [FAST_BT_PRODUCT]
     assert updates[0].frame is frame
-    wind.assert_called_once()
     detect.assert_called_once()
     index_history.assert_called_once()

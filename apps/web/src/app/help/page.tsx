@@ -91,14 +91,13 @@ export default function Help() {
 
           <section id="observations" className={styles.section}>
             <h2>Live data & freshness</h2>
-            <p>The <Link href="/live">Live page</Link> shows solar wind measurements at L1, three-hour Kp and hourly Dst. It checks for updates every minute. All observation times are UTC.</p>
+            <p>The <Link href="/live">Live page</Link> shows current measurements and hourly history. It checks for updates every minute. All observation times are UTC.</p>
             <dl className={styles.definitions}>
               <div><dt>Freshness</dt><dd>Solar wind is marked delayed after ten minutes. Kp and Dst use time since the observation interval ended: four hours for Kp and two for Dst. A recent page refresh can still return old data.</dd></div>
-              <div><dt>History resolution</dt><dd>Up to 24 hours uses minute solar wind samples; 3–7 days uses five-minute means; 30 days uses hourly means. Aggregate tooltips include min/max and coverage. Kp/Dst keep their original intervals.</dd></div>
-              <div><dt>Missing values</dt><dd>A dash means unavailable, not zero. Native observations are not filled. Missing intervals and provider-flagged values leave gaps in the charts.</dd></div>
-              <div><dt>Coverage</dt><dd>The percentage counts usable measurements. Window statistics are calculated from stored measurements; coverage includes every expected minute.</dd></div>
+              <div><dt>History resolution</dt><dd>All periods use normalized UTC hours. Each hour shows the stored solar wind and index values. Wind history can include both L1 and near-Earth data.</dd></div>
+              <div><dt>Missing values</dt><dd>A dash marks an unavailable value. Missing hours leave gaps in the charts.</dd></div>
+              <div><dt>Coverage</dt><dd>The percentage shows how many hours in the period have usable values.</dd></div>
               <div><dt>Collection status</dt><dd>Expand “Data collection” for source delays, request errors and overdue collection. If a page refresh fails, previously loaded data remain visible while it retries.</dd></div>
-              <div><dt>Additional hourly indices</dt><dd>This separate section uses normalized data, which may be filled. S10, M10 and Y10 are provisional daily estimates calibrated from GOES data.</dd></div>
             </dl>
           </section>
 
@@ -120,7 +119,7 @@ export default function Help() {
             <p>Use the <a href="/api/v1/docs">API documentation</a> to explore endpoints and response schemas. Product pages link directly to their forecast and metrics JSON responses.</p>
             <div className={styles.resources}>
               <a href="/api/v1/observations">Current observations <span aria-hidden="true">↗</span></a>
-              <a href="/api/v1/observations/history?observations=bx,by,bz,bt,v,n,t&resolution=auto">Solar wind history <span aria-hidden="true">↗</span></a>
+              <a href="/api/v1/observations/history?observations=bx,by,bz,bt,v,n,t">Solar wind history <span aria-hidden="true">↗</span></a>
               <a href="/api/v1/observations/history?observations=kp,dst">Kp/Dst history <span aria-hidden="true">↗</span></a>
               <a href="/api/v1/forecasts/solar-wind-speed">Solar wind forecast <span aria-hidden="true">↗</span></a>
               <a href="/api/v1/forecasts/solar-wind-speed/metrics">Solar wind metrics <span aria-hidden="true">↗</span></a>

@@ -65,22 +65,22 @@ async function observations(page: Page, options: { stale?: boolean; unavailable?
     } else if (url.searchParams.has('from')) {
       const from = url.searchParams.get('from')!, to = url.searchParams.get('to')!;
       const start = Date.parse(from), end = Date.parse(to);
-      const resolution = end - start > 86400000 ? 3600 : end - start > 6 * 3600000 ? 300 : 60;
+      expect(url.searchParams.has('resolution')).toBe(false);
+      expect(end % 3600000).toBe(0);
+      const resolution = 3600;
       const count = Math.floor((end - start) / (resolution * 1000));
       const coverage = { expected_slots: count, usable_slots: count - 2, missing_slots: 2, invalid_slots: 0,
-        percent: Math.round((count - 2) / count * 10000) / 100, resolution_seconds: 60, evaluated_to: to, basis: 'sample_timestamps',
+        percent: Math.round((count - 2) / count * 10000) / 100, resolution_seconds: resolution, evaluated_to: to, basis: 'sample_timestamps',
         gaps: [{ from, to: new Date(start + resolution * 2000).toISOString(), reason: 'missing', slots: 2 }] };
       const windSeries = Object.fromEntries(Object.entries(solarWind).map(([metric, series]) => [metric, {
         points: Array.from({ length: count - 2 }, (_, i) => {
           const amplitude = metric === 'v' ? 20 : metric === 't' ? 10000 : 2;
           const value = series.latest.value + amplitude * (Math.sin(i / 64) + .18 * Math.sin(i / 8));
-          return { ...series.latest, quality: undefined, observed_at: new Date(start + (i + 2) * resolution * 1000).toISOString(),
-            value, ...(resolution > 60 ? { min: value - amplitude * .3, max: value + amplitude * .3, count: resolution / 60,
-              expected_count: resolution / 60, coverage_percent: 100, recalculation_pending: false } : {}) };
+          return { observed_at: new Date(start + (i + 2) * resolution * 1000).toISOString(), value };
         }), coverage,
       }]));
       const indexSeries = Object.fromEntries(Object.entries(geomagnetic).map(([metric, series]) => {
-        const interval = metric === 'kp' ? 10800000 : 3600000;
+        const interval = resolution * 1000;
         const left = Math.floor(start / interval) * interval;
         const points = Array.from({ length: Math.ceil((end - left) / interval) }, (_, i) => ({
           ...series.latest, value: metric === 'kp' ? 2 + (i % 4) / 3 : -20 + Math.sin(i / 4) * 15,
@@ -131,7 +131,7 @@ test('workspace renders compact observations and opens details from summary card
   await expect(summary).not.toContainText('SOUTHWARD Bz');
   await expect(inspector).not.toContainText('Selected period');
   expect(await inspector.evaluate(element => !!element.parentElement?.querySelector('[aria-label="Observation summary"]'))).toBe(true);
-  await expect(page.getByRole('region', { name: 'Solar wind at L1', exact: true }).getByRole('button')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Solar wind history', exact: true }).getByRole('button')).toHaveCount(0);
   await captureScreenshot(page, { path: 'test-results/live-workspace-inspector.png', fullPage: true });
   await summary.getByRole('button', { name: 'Inspect Real-time Dst' }).click();
   await expect(inspector).toContainText('WDC Kyoto via NOAA SWPC');
@@ -154,7 +154,7 @@ test(`${days} days uses hourly wind history with one shared request`, async ({ p
   await expect(page.locator('.recharts-line-curve').first()).toBeVisible();
   await page.getByRole('button', { name: `${days} days`, exact: true }).click();
   await expect(page.getByRole('button', { name: `${days} days`, exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByText('Hourly means', { exact: true })).toBeVisible();
+  await expect(page.getByText('Hourly observations', { exact: true })).toBeVisible();
   const periodRequests = requests.filter(url => Date.parse(url.searchParams.get('to')!) - Date.parse(url.searchParams.get('from')!) === days * 24 * 3600000);
   expect(periodRequests).toHaveLength(1);
   expect(periodRequests[0].searchParams.get('observations')).toBe('bx,by,bz,bt,v,n,t,kp,dst');
@@ -208,7 +208,7 @@ test('failed refresh keeps the last history, but switching period never relabels
   const options = { historyFailure: false };
   const requests = await observations(page, options);
   await page.goto('/live');
-  const windCurves = page.getByRole('region', { name: 'Solar wind at L1', exact: true }).locator('.recharts-line-curve');
+  const windCurves = page.getByRole('region', { name: 'Solar wind history', exact: true }).locator('.recharts-line-curve');
   await expect(windCurves.first()).toBeVisible();
   const originalCount = requests.length;
   options.historyFailure = true;

@@ -13,17 +13,19 @@ import type { IndexHistory } from './geomagnetic';
 import styles from './page.module.css';
 import { useLiveQuery, type Summary } from './useLiveQuery';
 
+const hourMilliseconds = 3600000;
+
 export default function Live() {
   const [hours, setHours] = useState(24);
   const [hourlyOpen, setHourlyOpen] = useState(false);
   const now = useClock();
   const snapshot = { ...useLiveQuery<Summary>('/observations?trends=true'), now };
-  const minute = now === undefined ? undefined : Math.floor(now / 60000);
-  const window = useMemo(() => minute === undefined ? undefined : {
-    from: new Date(minute * 60000 - hours * 3600000).toISOString(),
-    to: new Date(minute * 60000).toISOString(),
-  }, [minute, hours]);
-  const history = useLiveQuery<History & IndexHistory>(window ? '/observations/history?observations=bx,by,bz,bt,v,n,t,kp,dst&resolution=auto' : null, window);
+  const hour = now === undefined ? undefined : Math.floor(now / hourMilliseconds) * hourMilliseconds;
+  const window = useMemo(() => hour === undefined ? undefined : {
+    from: new Date(hour - hours * hourMilliseconds).toISOString(),
+    to: new Date(hour).toISOString(),
+  }, [hour, hours]);
+  const history = useLiveQuery<History & IndexHistory>(window ? '/observations/history?observations=bx,by,bz,bt,v,n,t,kp,dst' : null, window);
   const snapshotOld = now && snapshot.receivedAt ? now - snapshot.receivedAt > 120000 : false;
   return <WorkspaceShell section="Observations" contentId="live-content"
     status={snapshot.failed ? 'Refresh delayed' : snapshotOld ? 'Old snapshot' : 'Auto refresh · 60 s'}

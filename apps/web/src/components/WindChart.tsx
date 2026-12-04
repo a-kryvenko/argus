@@ -3,7 +3,7 @@ import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveCont
 import { formatForecastTime, quantileData } from '../forecast/format';
 import styles from './forecast.module.css';
 
-type CMEValues = { cmeNominal?: number | null; cmeEarly?: number | null; cmeLate?: number | null; cmeRange?: [number, number] | null };
+type CMEValues = { l1Point?: number; cmeNominal?: number | null; cmeEarly?: number | null; cmeLate?: number | null; cmeRange?: [number, number] | null };
 type QuantileRow = ReturnType<typeof quantileData>[number] & CMEValues & { timestamp: number; band: [number, number] | null; observed?: number | null; actual?: number | null };
 
 export default function WindChart({ data, title = 'Solar wind speed', unit = 'km/s', selectedTime, onSelectTime, now, eventTime, comparison = false, scenarios = false, integrated = false }: {
@@ -13,11 +13,12 @@ export default function WindChart({ data, title = 'Solar wind speed', unit = 'km
   const rows: QuantileRow[] = data.map(row => ({ ...row, timestamp: Date.parse(row.time),
     band: row.low != null && row.high != null ? [row.low, row.high] : null }));
   const hasQuantiles = !scenarios && (!comparison || rows.some(row => row.median != null));
+  const hasL1 = rows.some(row => row.l1Point != null);
   const hasCME = rows.some(row => row.cmeNominal != null);
   const available = rows.some(row => row.median != null || row.observed != null || row.actual != null);
   return <section className={styles.chart} aria-label={`${title} ${scenarios ? 'CME scenario forecast' : comparison ? "forecast and observations" : "quantile forecast"}`}>
     <div className={styles.chartHeading}><h3>{title}<small>{unit}</small></h3><span className={styles.chartTag}>{hasCME ? 'BACKGROUND + CME' : scenarios ? 'CME SCENARIOS' : comparison ? "FORECAST / OBSERVED" : "QUANTILES"}</span></div>
-    <div className={styles.chartLegend}>{scenarios && <span><i className={styles.lineSwatch} />Background</span>}{hasQuantiles && <><span><i className={styles.lineSwatch} />{hasCME && !integrated ? 'Background · q50' : 'Median · q50'}</span><span><i className={styles.bandSwatch} />q10–q90 interval</span></>}<span>UTC</span>{comparison && <><span style={{ color: "#73c9b0" }}>━ Observed history</span><span style={{ color: "#f1c777" }}>┄ Actual outcome</span></>}</div>
+    <div className={styles.chartLegend}>{scenarios && <span><i className={styles.lineSwatch} />Background</span>}{hasQuantiles && <><span><i className={styles.lineSwatch} />{hasCME && !integrated ? 'Background · q50' : 'Median · q50'}</span><span><i className={styles.bandSwatch} />q10–q90 interval</span></>}{hasL1 && <span style={{color: "#f39270"}}>● L1 speed update</span>}<span>UTC</span>{comparison && <><span style={{ color: "#73c9b0" }}>━ Observed history</span><span style={{ color: "#f1c777" }}>┄ Actual outcome</span></>}</div>
     {hasCME && <div className={styles.chartLegend}><span style={{ color: '#f1c777' }}>━ Expected CME impact</span><span style={{ color: '#73c9b0' }}>┄ Early arrival</span><span style={{ color: '#bf9bf1' }}>┄ Late arrival</span><span>Shading: possible CME scenarios</span></div>}
     {available ? <div className={styles.quantilePlot}>
       <ResponsiveContainer width="100%" height="100%">
@@ -33,6 +34,7 @@ export default function WindChart({ data, title = 'Solar wind speed', unit = 'km
             return active && row ? <div className={styles.tooltip}><strong>{formatForecastTime(row.time)}</strong>
               {scenarios && <p>Background <b>{number(row.median)} {unit}</b></p>}
               {hasQuantiles && <><p>q50 <b>{number(row.median)} {unit}</b></p><p>q10 <span>{number(row.low)} {unit}</span></p><p>q90 <span>{number(row.high)} {unit}</span></p></>}
+              {row.l1Point != null && <p>L1 speed update <b>{number(row.l1Point)} {unit}</b></p>}
               {row.cmeNominal != null && <><p>CME impact <b>{number(row.cmeNominal)} {unit}</b></p><p>Early / late <span>{number(row.cmeEarly)} / {number(row.cmeLate)} {unit}</span></p><p>Scenario range <span>{number(row.cmeRange?.[0])}–{number(row.cmeRange?.[1])} {unit}</span></p></>}
               {comparison && <><p>Observed <b>{number(row.observed ?? row.actual)} {unit}</b></p>{hasQuantiles && <p>q50 − observed <b>{number(row.median != null && (row.observed ?? row.actual) != null ? row.median - (row.observed ?? row.actual)! : null)} {unit}</b></p>}</>}
             </div> : null;
@@ -45,6 +47,7 @@ export default function WindChart({ data, title = 'Solar wind speed', unit = 'km
             <Line dataKey="cmeEarly" type="linear" stroke="#73c9b0" strokeDasharray="4 3" dot={false} connectNulls={false} isAnimationActive={false} name="Early CME arrival" />
             <Line dataKey="cmeLate" type="linear" stroke="#bf9bf1" strokeDasharray="4 3" dot={false} connectNulls={false} isAnimationActive={false} name="Late CME arrival" />
           </>}
+          {hasL1 && <Line dataKey="l1Point" stroke="#f39270" dot={{ r: 3 }} connectNulls={false} isAnimationActive={false} name="L1 speed update" />}
           {comparison && <Line dataKey="observed" type="linear" stroke="#73c9b0" strokeWidth={1.8} dot={false} connectNulls={false} isAnimationActive={false} name="Observed history" />}
           {comparison && <Line dataKey="actual" type="linear" stroke="#f1c777" strokeDasharray="5 3" strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} name="Actual outcome" />}
           {now != null && <ReferenceLine x={now} stroke="#e6edf3" label={{ value: 'Now', fill: '#e6edf3', fontSize: 11 }} />}

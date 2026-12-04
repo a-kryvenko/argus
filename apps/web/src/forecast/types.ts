@@ -7,7 +7,10 @@ export type BinaryForecast = {
 export type ForecastPoint = {
   valid_time: string;
   lead_hours: number;
+  update_issued_at?: string;
   variables: Record<string, {
+    l1_point?: number;
+    update_issued_at?: string;
     continuous: { q10: number; q50: number; q90: number } | null;
     binary: BinaryForecast[];
   }>;

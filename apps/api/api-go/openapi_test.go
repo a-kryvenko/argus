@@ -33,9 +33,13 @@ func TestGeneratedOpenAPIContract(t *testing.T) {
 		t.Errorf("unexpected variable update timestamp schema: %v", update)
 	}
 	history := contractObject(contractObject(gotPaths["/observations/history"])["get"])
-	timeBasis := contractObject(contractObject(contractParameters(history["parameters"])["query time_basis"])["schema"])
-	if timeBasis["default"] != "l1" || !slices.Equal(contractStrings(timeBasis["enum"]), []string{"l1", "near_earth"}) {
+	historyParameters := contractParameters(history["parameters"])
+	timeBasis := contractObject(contractObject(historyParameters["query time_basis"])["schema"])
+	if timeBasis["default"] != "normalized" || !slices.Equal(contractStrings(timeBasis["enum"]), []string{"l1", "near_earth", "normalized"}) {
 		t.Errorf("unexpected wind time basis schema: %v", timeBasis)
+	}
+	if historyParameters["query resolution"] != nil {
+		t.Error("history must not expose a resolution selector")
 	}
 	current := contractObject(contractObject(gotSchemas["CurrentObservations"])["properties"])
 	for _, metric := range []string{"xrs_a", "xrs_b", "proton_10mev", "proton_100mev"} {

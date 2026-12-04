@@ -1,10 +1,11 @@
-"""Day-ahead F10.7 forecasts using received Penticton measurements."""
+"""Day-ahead F10.7 forecasts from normalized hourly observations."""
 
-from datetime import UTC, date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
 import pandas as pd
 from pydantic import BaseModel, Field, FiniteFloat, model_validator
+from forecast.inputs import ForecastInputs
 
 
 FEATURE = Literal['trend3', 'trend', 'week', 'rotation', 'level']
@@ -78,15 +79,18 @@ class DailyF107Forecaster:
         median = clip(median, 40, 500)
         return clip(median + low, 40, 500), median, clip(median + high, 40, 500)
 
-    def forecast(self, inputs, *, issue_time):
-        points = sorted(inputs.f107_measurements, key=lambda row: (row.observed_at, row.received_at))
-        received = {point.observed_at.astimezone(UTC).date(): point for point in points
-                    if point.observed_at <= point.received_at <= inputs.as_of}
-        latest = max(received, default=None)
-        if latest is None or (issue_time.date() - latest).days > self.coefficients.max_age_days:
+    def forecast(self, inputs: ForecastInputs, *, issue_time: datetime) -> tuple[pd.DataFrame | None, dict[str, str]]:
+        points = sorted((point for point in inputs.measurements if point.metric == 'f10_7'),
+                        key=lambda point: point.observed_at)
+        if not points:
             return None, {}
 
-        observations = {day: point.value for day, point in received.items()}
+        # The last stored hour represents the normalized flux for each UTC day.
+        observations = {point.observed_at.astimezone(UTC).date(): point.value for point in points}
+        latest = points[-1].observed_at.astimezone(UTC)
+        if not 0 <= (issue_time.date() - latest.date()).days <= self.coefficients.max_age_days:
+            return None, {}
+
         valid_times = [issue_time + timedelta(hours=lead) for lead in range(1, HORIZON_HOURS + 1)]
         daily = {day: self.quantiles(observations, day) for day in {stamp.date() for stamp in valid_times}}
         frame = pd.DataFrame([daily[stamp.date()] for stamp in valid_times],
@@ -94,11 +98,9 @@ class DailyF107Forecaster:
         frame.insert(0, 'valid_time', valid_times)
         frame.insert(0, 'lead_hours', range(1, HORIZON_HOURS + 1))
         frame.insert(0, 'issue_time', issue_time)
-        observation = received[latest]
         return frame, {'input_cutoff': inputs.as_of.isoformat(),
-                       'last_observation_at': observation.observed_at.isoformat(),
-                       'last_observation_received_at': observation.received_at.isoformat(),
-                       'last_observation_source': observation.source_product}
+                       'last_observation_at': latest.isoformat(),
+                       'last_observation_source': 'clio.normalized_observation'}
 
 
 def calculate_f107(inputs, *, issue_time, workdir, registry, legacy_service):

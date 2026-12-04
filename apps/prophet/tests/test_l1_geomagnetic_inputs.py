@@ -5,7 +5,8 @@ import pandas as pd
 import pytest
 
 from prophet.services.inputs.l1_geomagnetic import (
-    WIND_PRODUCTS, read_l1_geomagnetic_indices, read_l1_wind_history,
+    WIND_PRODUCTS, prepare_l1_geomagnetic_indices, prepare_l1_wind_history,
+    read_normalized_indices, read_operational_wind,
 )
 
 
@@ -22,6 +23,57 @@ def point(at, value, *, receipt=AS_OF, **details):
     return dict(observed_at=at.isoformat(), received_at=receipt.isoformat(), value=value, **details)
 
 
+def test_operational_reader_requests_the_four_hour_minute_window():
+    end = AS_OF.replace(second=0)
+    oldest = end - 4 * HOUR
+    values = dict(v=481.5, n=4.5, bx=-2, by=2, bz=-6, bt=7)
+    data = {metric: series('measurement', 60, [
+        point(oldest, values[metric], source_product=source, spacecraft='DSCOVR'),
+        point(end, values[metric], source_product=source, spacecraft='DSCOVR'),
+    ]) for metric, source in WIND_PRODUCTS.items()}
+    data['v']['points'].insert(0, point(oldest, 720., source_product='omni.hourly', spacecraft='DSCOVR'))
+
+    def respond(request):
+        assert request.url.path == '/internal/v1/observations/operational'
+        assert request.headers['authorization'] == 'Bearer test-token'
+        assert dict(request.url.params) == {'metrics': ','.join(WIND_PRODUCTS), 'max_age_minutes': '241'}
+        return httpx.Response(200, json={'success': True, 'data': data})
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        wind = read_operational_wind(client, 'http://clio/', 'test-token', AS_OF)
+
+    assert len(wind) == 240
+    assert wind.index[0] == oldest and wind.index[-1] == end - MINUTE
+    assert wind[list(WIND_PRODUCTS)].dropna().to_dict('index') == {oldest: values}
+
+
+def test_normalized_index_reader_preserves_values_at_aligned_starts():
+    end = AS_OF.replace(second=0)
+    kp_stamp = end - 6 * HOUR
+    dst_stamp = end - HOUR
+    rows = [
+        {'time': (end + 3 * HOUR).isoformat(), 'kp': 9, 'dst': -255},
+        {'time': dst_stamp.isoformat(), 'kp': 7, 'dst': -12.5},
+        {'time': kp_stamp.isoformat(), 'kp': 3.67, 'dst': 0, 'received_at': None},
+        {'time': (kp_stamp - 3 * HOUR).isoformat(), 'kp': 2.33, 'dst': None},
+        {'time': (kp_stamp - MINUTE).isoformat(), 'kp': 4, 'dst': -30},
+    ]
+
+    def respond(request):
+        assert request.url.path == '/internal/v1/observations/history'
+        assert request.headers['authorization'] == 'Bearer test-token'
+        assert dict(request.url.params) == {
+            'metrics': 'kp,dst', 'from': '2026-11-25T18:00:20Z', 'to': '2026-11-26T12:00:20Z',
+        }
+        return httpx.Response(200, json={'success': True, 'data': {'interval': '1h', 'points': rows}})
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        kp, dst = read_normalized_indices(client, 'http://clio/', 'test-token', AS_OF)
+
+    assert list(kp.items()) == [(kp_stamp - 3 * HOUR, 2.33), (kp_stamp, 3.67)]
+    assert list(dst.items()) == [(kp_stamp, 0), (dst_stamp, -12.5)]
+
+
 def test_live_l1_solar_wind_uses_only_complete_causal_spacecraft_vectors():
     end = AS_OF.replace(second=0)
     usable = end - 2 * MINUTE
@@ -30,32 +82,21 @@ def test_live_l1_solar_wind_uses_only_complete_causal_spacecraft_vectors():
     archive = end - 4 * MINUTE
     flagged = end - 5 * MINUTE
 
-    def response(request):
-        assert request.url.path == '/internal/v1/observations/series'
-        assert request.headers['Authorization'] == 'Bearer token'
-        assert request.url.params['metrics'] == ','.join(WIND_PRODUCTS)
-        assert request.url.params['interval'] == '1m'
-        assert request.url.params['time_basis'] == 'l1'
-        assert request.url.params['from'] == (end - 4 * HOUR).isoformat()
-        assert request.url.params['to'] == end.isoformat()
-        values = dict(v=481.5, n=4.5, bx=-2, by=2, bz=-6, bt=7)
-        data = {}
-        for metric, source in WIND_PRODUCTS.items():
-            def sample(at, *, receipt=AS_OF, spacecraft='DSCOVR', product=source, quality=None):
-                return point(at, values[metric], receipt=receipt, source_product=product,
-                             spacecraft=spacecraft, quality=quality)
-            data[metric] = series('l1', 60, [
-                sample(usable, receipt=AS_OF if metric == 'bz' else end),
-                sample(late, receipt=AS_OF + MINUTE if metric == 'bz' else AS_OF),
-                sample(mixed, spacecraft='ACE' if metric == 'v' else 'DSCOVR'),
-                sample(archive, product='omni.hourly' if metric == 'bx' else source),
-                sample(flagged, quality='flagged' if metric == 'n' else None),
-                sample(end),
-            ])
-        return httpx.Response(200, json={'success': True, 'data': data})
-
-    with httpx.Client(transport=httpx.MockTransport(response)) as client:
-        wind = read_l1_wind_history(client, 'http://clio', 'token', AS_OF)
+    values = dict(v=481.5, n=4.5, bx=-2, by=2, bz=-6, bt=7)
+    data = {}
+    for metric, source in WIND_PRODUCTS.items():
+        def sample(at, *, receipt=AS_OF, spacecraft='DSCOVR', product=source, quality=None):
+            return point(at, values[metric], receipt=receipt, source_product=product,
+                         spacecraft=spacecraft, quality=quality)
+        data[metric] = series('measurement', 60, [
+            sample(usable, receipt=AS_OF if metric == 'bz' else end),
+            sample(late, receipt=AS_OF + MINUTE if metric == 'bz' else AS_OF),
+            sample(mixed, spacecraft='ACE' if metric == 'v' else 'DSCOVR'),
+            sample(archive, product='omni.hourly' if metric == 'bx' else source),
+            sample(flagged, quality='flagged' if metric == 'n' else None),
+            sample(end),
+        ])
+    wind = prepare_l1_wind_history(data, AS_OF)
 
     assert len(wind) == 240 and wind.index.max() == late
     complete = wind[[*WIND_PRODUCTS, 'received_at', 'spacecraft', 'plasma_speed', 'plasma_received_at']].dropna()
@@ -75,16 +116,14 @@ def test_standalone_plasma_speed_keeps_its_own_receipt_clock():
     late = end - 2 * MINUTE
     archive = end - MINUTE
     receipt = end - MINUTE
-    data = {metric: series('l1', 60, []) for metric in WIND_PRODUCTS}
+    data = {metric: series('measurement', 60, []) for metric in WIND_PRODUCTS}
     data['v']['points'] = [
         point(earlier, 460., receipt=receipt, spacecraft='DSCOVR', source_product=WIND_PRODUCTS['v']),
         point(late, 420., receipt=AS_OF + MINUTE, spacecraft='DSCOVR', source_product=WIND_PRODUCTS['v']),
         point(archive, 410., spacecraft='DSCOVR', source_product='omni.hourly'),
         point(end, 515., spacecraft='DSCOVR', source_product=WIND_PRODUCTS['v']),
     ]
-    transport = httpx.MockTransport(lambda _: httpx.Response(200, json={'success': True, 'data': data}))
-    with httpx.Client(transport=transport) as client:
-        wind = read_l1_wind_history(client, 'http://clio', 'token', AS_OF)
+    wind = prepare_l1_wind_history(data, AS_OF)
 
     assert len(wind) == 240
     assert wind[list(WIND_PRODUCTS) + ['received_at', 'spacecraft']].isna().all(axis=None)
@@ -97,44 +136,35 @@ def test_fast_geomagnetic_indices_use_native_clocks_and_both_receipt_delays():
     kp_stamp = end - 6 * HOUR
     dst_stamp = end - 3 * HOUR
 
-    def response(request):
-        assert request.url.path == '/internal/v1/observations/series'
-        assert request.url.params['metrics'] == 'kp,dst'
-        assert request.url.params['to'] == AS_OF.isoformat()
-        return httpx.Response(200, json={'success': True, 'data': {
-            'kp': series('source_interval_start', 10800, [
-                point(kp_stamp - 3 * HOUR, 4.67, receipt=AS_OF + MINUTE),
-                point(kp_stamp, 3.67),
-                point(kp_stamp + MINUTE, 5),
-                point(kp_stamp + 3 * HOUR, 7),
-            ]),
-            'dst': series('source_interval_start', 3600, [
-                point(dst_stamp - HOUR, -10.5, quality='flagged'),
-                point(dst_stamp, -12.5),
-                point(dst_stamp + MINUTE, -43),
-                point(dst_stamp + HOUR, -54, receipt=AS_OF + MINUTE),
-                point(dst_stamp + 2 * HOUR, -90),
-            ]),
-        }})
-
-    with httpx.Client(transport=httpx.MockTransport(response)) as client:
-        kp, dst = read_l1_geomagnetic_indices(client, 'http://clio', 'token', AS_OF)
+    data = {
+        'kp': series('source_interval_start', 10800, [
+            point(kp_stamp - 3 * HOUR, 4.67, receipt=AS_OF + MINUTE),
+            point(kp_stamp, 3.67),
+            point(kp_stamp + MINUTE, 5),
+            point(kp_stamp + 3 * HOUR, 7),
+        ]),
+        'dst': series('source_interval_start', 3600, [
+            point(dst_stamp - HOUR, -10.5, quality='flagged'),
+            point(dst_stamp, -12.5),
+            point(dst_stamp + MINUTE, -43),
+            point(dst_stamp + HOUR, -54, receipt=AS_OF + MINUTE),
+            point(dst_stamp + 2 * HOUR, -90),
+        ]),
+    }
+    kp, dst = prepare_l1_geomagnetic_indices(data, AS_OF)
 
     assert kp.to_dict() == {kp_stamp: 3.67}
     assert dst.to_dict() == {dst_stamp: -12.5}
 
 
 def test_missing_observations_return_the_regular_empty_wind_clock():
-    data = {metric: series('l1', 60, []) for metric in WIND_PRODUCTS}
-    transport = httpx.MockTransport(lambda _: httpx.Response(200, json={'success': True, 'data': data}))
-    with httpx.Client(transport=transport) as client:
-        wind = read_l1_wind_history(client, 'http://clio', 'token', AS_OF)
+    data = {metric: series('measurement', 60, []) for metric in WIND_PRODUCTS}
+    wind = prepare_l1_wind_history(data, AS_OF)
     assert len(wind) == 240
     assert wind.isna().all(axis=None)
 
 
 def test_fast_wind_reader_rejects_incompatible_resolution():
-    data = {metric: series('l1', 3600, []) for metric in WIND_PRODUCTS}
-    transport = httpx.MockTransport(lambda _: httpx.Response(200, json={'success': True, 'data': data}))
-    with httpx.Client(transport=transport) as client, pytest.raises(ValueError, match='Expected native Clio series'):
-        read_l1_wind_history(client, 'http://clio', 'token', AS_OF)
+    data = {metric: series('measurement', 3600, []) for metric in WIND_PRODUCTS}
+    with pytest.raises(ValueError, match='Expected native Clio series'):
+        prepare_l1_wind_history(data, AS_OF)

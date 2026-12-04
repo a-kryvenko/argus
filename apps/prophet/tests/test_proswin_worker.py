@@ -88,7 +88,8 @@ def test_worker_downloads_fits_from_object_storage_without_clio_file_requests(tm
     from uuid import uuid4
     from common.data import datamanager as object_files
     now = pd.Timestamp.now(tz='UTC')
-    slot = now.floor('h') - pd.Timedelta(hours=1)
+    hour = now.floor('h')
+    slot = hour - pd.Timedelta(hours=1)
     content = b'fits from S3'
     sha = hashlib.sha256(content).hexdigest()
     monkeypatch.setattr(worker, 'cache_root', lambda: tmp_path)
@@ -99,6 +100,8 @@ def test_worker_downloads_fits_from_object_storage_without_clio_file_requests(tm
     reference = dict(id=str(uuid4()), timestamp=now.isoformat(), bucket='argus-private', key='images/SDO/aia171/slot/original.fits')
     def get(client, url, **kwargs):
         assert url.endswith('/files'), 'Clio must only serve a JSON catalog'
+        assert kwargs['params']['start'] == f'{hour-pd.Timedelta(hours=95):%Y-%m-%dT%H:%M:%SZ}'
+        assert kwargs['params']['end'] == f'{hour+pd.Timedelta(hours=1):%Y-%m-%dT%H:%M:%SZ}'
         channel = kwargs['params']['observation']
         observed = slot + pd.Timedelta(minutes=-4 if channel == 'aia_171_nrt' else 6)
         return SimpleNamespace(json=lambda: {'data': [{'file': reference,

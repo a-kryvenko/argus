@@ -182,17 +182,17 @@ def _utc_issue(value):
     return issue.tz_convert('UTC')
 
 
-def _detect_known(wind, issue):
+def _detect_known(wind, issue, max_age=MAX_TRIGGER_AGE):
     if wind.empty:
         return wind, None
     known = _known_wind(wind, issue)
-    triggers, _ = detect_l1_triggers(known, start=issue - MAX_TRIGGER_AGE)
+    triggers, _ = detect_l1_triggers(known, start=issue - max_age)
     return known, next(triggers.itertuples(index=False), None)
 
 
-def find_trigger(wind, *, issue_time):
+def find_trigger(wind, *, issue_time, max_age=MAX_TRIGGER_AGE):
     """Find the recent candidate front before fetching geomagnetic history."""
-    _, trigger = _detect_known(wind, _utc_issue(issue_time))
+    _, trigger = _detect_known(wind, _utc_issue(issue_time), max_age)
     return trigger
 
 

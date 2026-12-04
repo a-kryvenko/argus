@@ -1,9 +1,10 @@
-"""Receipt-gated native observations for the rapid geomagnetic forecast."""
+"""Minute wind and geomagnetic observations for rapid L1 forecasts."""
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pandas as pd
 
-from prophet.services.inputs.observations import _kp_start, _usable_value, read_series
+from prophet.services.inputs.observations import _kp_start, _usable_value, read_hourly_history, read_resource
 
 MINUTE = timedelta(minutes=1)
 WIND_HISTORY = timedelta(hours=4)
@@ -22,6 +23,37 @@ INDEXES = {
     'kp': (10800, timedelta(hours=4)),
     'dst': (3600, timedelta(hours=2)),
 }
+
+
+def read_operational_wind(client: httpx.Client, url: str, token: str, as_of: datetime) -> pd.DataFrame:
+    """Fetch four hours of closed minute measurements from Clio."""
+    # Clio measures age from request time, including the current partial minute.
+    payload = read_resource(client.get, url, token, '/internal/v1/observations/operational',
+                            metrics=','.join(WIND_PRODUCTS), max_age_minutes=WIND_HISTORY // MINUTE + 1)
+    return prepare_l1_wind_history(payload, as_of)
+
+
+def read_normalized_indices(client: httpx.Client, url: str, token: str,
+                            as_of: datetime) -> tuple[pd.Series, pd.Series]:
+    """Read normalized values at the interval starts used by the forecast."""
+    end = _cutoff(as_of)
+    start = end - INDEX_HISTORY
+    rows = read_hourly_history(client.get, url, token, start, end, INDEXES)
+    values: dict[str, dict[datetime, float]] = {metric: {} for metric in INDEXES}
+    for row in rows:
+        at = _utc(row.get('time'))
+        if at is None or not start <= at < end or at.minute or at.second or at.microsecond:
+            continue
+        if row.get('kp') is not None and _kp_start(at):
+            values['kp'][at] = row['kp']
+        if row.get('dst') is not None:
+            values['dst'][at] = row['dst']
+    return _index_series(values['kp'], 'kp'), _index_series(values['dst'], 'dst')
+
+
+def _index_series(values: dict[datetime, float], metric: str) -> pd.Series:
+    clock = pd.DatetimeIndex(values.keys(), tz='UTC', name='time')
+    return pd.Series(list(values.values()), index=clock, dtype=float, name=metric).sort_index()
 
 
 def _utc(value):
@@ -75,20 +107,19 @@ def _usable_index(metric, start, value):
     return not (start.minute or start.second or start.microsecond) and -2000 <= value <= 1000
 
 
-def read_l1_wind_history(client, url, token, as_of):
+def prepare_l1_wind_history(payload: dict, as_of: datetime) -> pd.DataFrame:
     """Keep closed L1 vectors plus standalone samples for the rapid forecasts."""
     cutoff = _cutoff(as_of)
     end = cutoff.replace(second=0, microsecond=0)
     start = end - WIND_HISTORY
-    payload = read_series(client.get, url, token, WIND_PRODUCTS, interval='1m', time_basis='l1',
-                          **{'from': start.isoformat(), 'to': end.isoformat()})
     clock = pd.date_range(start, end, inclusive='left', freq='min', name='l1_time')
     rows = []
     for metric, product in WIND_PRODUCTS.items():
-        points = _contract(payload, metric, 'l1', 60)
+        points = _contract(payload, metric, 'measurement', 60)
         for at, receipt, point in _known_points(points, start, cutoff, MINUTE):
             spacecraft = point.get('spacecraft')
             value = point['value']
+            # Hourly archive rows can share a timestamp with a native L1 sample.
             if (at.second or at.microsecond or point.get('source_product') != product
                     or not isinstance(spacecraft, str) or not spacecraft.strip() or not _usable_wind(metric, value)):
                 continue
@@ -111,12 +142,10 @@ def read_l1_wind_history(client, url, token, as_of):
     return wind
 
 
-def read_l1_geomagnetic_indices(client, url, token, as_of):
+def prepare_l1_geomagnetic_indices(payload: dict, as_of: datetime) -> tuple[pd.Series, pd.Series]:
     """Keep received Kp and Dst at the interval starts used by training."""
     cutoff = _cutoff(as_of)
     start = cutoff - INDEX_HISTORY
-    payload = read_series(client.get, url, token, INDEXES, interval='1m', time_basis='l1',
-                          **{'from': start.isoformat(), 'to': cutoff.isoformat()})
     history = {}
     for metric, (seconds, delay) in INDEXES.items():
         points = _contract(payload, metric, 'source_interval_start', seconds)
@@ -124,6 +153,5 @@ def read_l1_geomagnetic_indices(client, url, token, as_of):
             at: point['value'] for at, _, point in _known_points(points, start, cutoff, delay)
             if _usable_index(metric, at, point['value'])
         }
-        clock = pd.DatetimeIndex(known.keys(), tz='UTC', name='time')
-        history[metric] = pd.Series(list(known.values()), index=clock, dtype=float, name=metric).sort_index()
+        history[metric] = _index_series(known, metric)
     return history['kp'], history['dst']

@@ -15,7 +15,7 @@ import pandas as pd
 from common.config import get_config
 from common.data.datamanager import temporary_file
 from forecast.observation_inputs import ObservationInputs
-from prophet.services.inputs.observations import read_observations
+from prophet.services.inputs.observations import clio_timestamp, read_observations
 from forecast.inputs import ProswinPrediction
 from forecast_core.models.proswin import digest, physical_features
 from prophet.services.inputs.cache import atomic_write
@@ -56,7 +56,8 @@ def cycle(runtime,client,url,token,inputs=None,*,runtime_factory=None):
     groups={}
     for channel in ('171', '211'):
         response=get(client,url+'/internal/v1/files',headers=headers,params={
-            'start':(hour-pd.Timedelta(hours=95)).isoformat(),'end':(hour+pd.Timedelta(hours=1)).isoformat(),
+            'start': clio_timestamp(hour-pd.Timedelta(hours=95)),
+            'end': clio_timestamp(hour+pd.Timedelta(hours=1)),
             'observation':f'aia_{channel}_nrt'})
         for item in response.json()['data']:
             observed = pd.Timestamp(item['observed_at']).tz_convert('UTC')

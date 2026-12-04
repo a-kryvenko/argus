@@ -9,6 +9,10 @@ models:
       enabled: true
       version: cme-arrival-arc-v3
 
+  plasma_speed_fast_l1:
+    model: argus-speed-fast-l1-v1
+    artifact_path: configs/models/speed-fast-l1-v1.json
+
   plasma_speed_dlinear:
     model: argus-plasma-speed-dlinear-2026-v2
     artifact_path: data/models/argus-plasma-speed-dlinear-2026-v2.joblib
@@ -54,8 +58,8 @@ models:
     metrics: data/metrics/hmf/bt_revalidated_2026_v2
 
   hmf_fast_l1_bt:
-    model: argus-bt-fast-l1-v1
-    artifact_path: configs/models/bt-fast-l1-v1.json
+    model: argus-hmf-fast-l1-v2
+    artifact_path: configs/models/hmf-fast-l1-v2.json
     metrics_report: configs/evaluations/hmf-fast-l1.json
   
   hmf_southward_threshold:

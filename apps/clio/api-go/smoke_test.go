@@ -18,8 +18,8 @@ func TestSmokeChecksReadySlotAndLatestContract(t *testing.T) {
 		name, latest, wantError string
 		status                  int
 	}{
-		{name: "empty points are valid", latest: `{"success":true,"data":{"points":[]}}`, status: 200},
-		{name: "invalid points", latest: `{"success":true,"data":{"points":null}}`, status: 200, wantError: "invalid latest"},
+		{name: "empty samples are valid", latest: `{"success":true,"data":{"samples":{}}}`, status: 200},
+		{name: "invalid samples", latest: `{"success":true,"data":{"samples":null}}`, status: 200, wantError: "invalid latest"},
 		{name: "failed request", latest: `{}`, status: 503, wantError: "returned 503"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

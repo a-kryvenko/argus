@@ -75,6 +75,12 @@ def on_job_finished(event):
                 "failed": result.get("failed"),
                 "failed_endpoints": result.get("failed_endpoints"),
             }
+            failed_files = {
+                metric: report for metric, report in result.get("files", {}).items()
+                if metric in (result.get("failed_metrics") or ())
+            }
+            if failed_files:
+                details["files"] = failed_files
             logger.warning(
                 "Job %s completed with failures: %s",
                 event.job_id,

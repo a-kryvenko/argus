@@ -90,6 +90,7 @@ async def _collect(policy, *, source, mode, now, start, end):
         report['failed'] += 1
         report['source_errors'].append({'product': source, 'error': str(exc)})
     report['latest_observed_at'] = latest.isoformat() if latest else None
-    stale = not historical and (latest is None or latest < now-timedelta(minutes=policy.freshness_minutes))
-    report['status'] = 'partial' if stale or report['missing'] or report['failed'] else 'complete'
+    # Live collection checks the newest observation; backfill checks each required slot.
+    incomplete = report['missing'] > 0 if historical else latest is None or latest < start
+    report['status'] = 'partial' if incomplete or report['failed'] else 'complete'
     return report

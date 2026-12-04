@@ -120,3 +120,28 @@ def test_gong_reports_success_and_observation_time_after_saving(storage, monkeyp
     assert report['status'] == 'complete'
     assert report['received'] == 1 and report['failed'] == 0
     assert report['latest_observed_at'] == observed.isoformat()
+
+
+@pytest.mark.parametrize('listing, status, missing, failed', [
+    ('fresh', 'complete', 2, 0),
+    ('empty', 'partial', 3, 0),
+    ('invalid', 'partial', 2, 1),
+])
+def test_gong_live_checks_freshness_despite_hourly_gaps(storage, monkeypatch, listing, status, missing, failed):
+    from clio.config import load_observation_config
+
+    policy = load_observation_config().observations['gong'].model_copy(update={'freshness_minutes': 180})
+    observed = NOW - timedelta(minutes=55)
+    candidates = [] if listing == 'empty' else [
+        {'timestamp': observed, 'gong_url': 'https://example.test/gong.fits'},
+    ]
+    if listing == 'invalid':
+        candidates.append({'timestamp': NOW - timedelta(minutes=70), 'gong_url': 'https://example.test/bad.fits'})
+    frame = pd.DataFrame(candidates, columns=['timestamp', 'gong_url'])
+    monkeypatch.setattr(provider, 'candidates', Mock(return_value=frame))
+    monkeypatch.setattr(provider, 'download', Mock(side_effect=[magnetogram(observed), b'invalid FITS']))
+
+    report = asyncio.run(gong.collect(policy, source='gong.live', mode='live', now=NOW))
+
+    assert report['status'] == status
+    assert report['missing'] == missing and report['failed'] == failed

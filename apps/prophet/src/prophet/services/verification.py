@@ -33,6 +33,7 @@ WIND_TARGETS = ('v', 'n', 't', 'bt', 'bz')
 OBSERVED_METRICS = (*WIND_TARGETS, 'kp', 'ap', 'dst')
 LEGACY_OBSERVATION_SOURCE = 'clio-measurement-hourly-mean-v1'
 OBSERVATION_SOURCE = 'clio-normalized-hourly-v1'
+VERIFICATION_PROTOCOL = 'published-hourly-v1'
 
 
 def targets(points: list[dict], start: datetime, end: datetime) -> list[dict]:
@@ -126,12 +127,21 @@ async def verify(selection='solar-wind-speed', *, writer, now=None, deadline=Non
                     subset = retain_expired_targets(subset, previous['pairs'], retained_from)
                 matched = match_observations(prediction, subset, as_of=now)
                 records = json.loads(matched.to_json(orient='records', date_format='iso'))
-                evidence = json.dumps(records, sort_keys=True, allow_nan=False).encode()
-                report = {'protocol': 'published-hourly-v1', 'release_id': str(release_id),
+                evidence_sha256 = hashlib.sha256(
+                    json.dumps(records, sort_keys=True, allow_nan=False).encode()
+                ).hexdigest()
+                # The pairs include both predictions and observation states, so revisions
+                # and newly closed hours still trigger scoring under the current protocol.
+                if (previous and previous.get('protocol') == VERIFICATION_PROTOCOL
+                        and previous.get('evidence_sha256') == evidence_sha256
+                        and {'counts', 'tables'} <= previous.keys()):
+                    scoring = {'counts': previous['counts'], 'tables': previous['tables']}
+                else:
+                    scoring = score(matched, artifact.name)
+                report = {'protocol': VERIFICATION_PROTOCOL, 'release_id': str(release_id),
                           'source': observed['source'], 'observation_status': observed['status'],
                           'forecast_sha256': artifact.sha256, 'model_info': artifact.model_info,
-                          'evidence_sha256': hashlib.sha256(evidence).hexdigest(),
-                          **score(matched, artifact.name), 'pairs': records}
+                          'evidence_sha256': evidence_sha256, **scoring, 'pairs': records}
                 await session.execute(text('''INSERT INTO forecast_verification
                     (release_id,artifact,evaluated_at,report) VALUES (:release_id,:name,:now,:report)
                     ON CONFLICT (release_id,artifact) DO UPDATE

@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager, nullcontext
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -70,3 +71,81 @@ async def test_verification_budget_includes_file_lock_and_releases_writer_locks(
     assert acquired == [locks.GENERATION_LOCK, locks.VERIFICATION_LOCK]
     assert released == acquired[::-1]
     verify.assert_not_awaited()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize('expires', [False, True])
+async def test_verification_timeout_leaves_time_to_release_writer(monkeypatch, expires):
+    from prophet.commands import verification as command
+    from prophet.db import locks
+
+    writer = object()
+    released = asyncio.Event()
+
+    @asynccontextmanager
+    async def writer_lock():
+        try:
+            yield writer
+        finally:
+            await asyncio.sleep(0.06)
+            released.set()
+
+    async def verify(product, *, writer, deadline):
+        if expires:
+            await asyncio.Event().wait()
+        return {'status': 'ok'}
+
+    monkeypatch.setattr(locks, 'verification_lock', writer_lock)
+    monkeypatch.setattr(verification, 'verify', verify)
+    monkeypatch.setattr('prophet.config.load_config', lambda: SimpleNamespace(
+        shutdown_grace_seconds=1, verification_timeout_seconds=0.05,
+    ))
+    args = SimpleNamespace(product='dst')
+    if expires:
+        with pytest.raises(TimeoutError, match='Forecast verification for dst exceeded 0.05s') as error:
+            await command.run(args)
+        assert error.value.__suppress_context__
+    else:
+        await command.run(args)
+    assert released.is_set()
+
+
+@pytest.mark.anyio
+async def test_verification_reuses_scores_until_evidence_changes(monkeypatch):
+    from common.schemas.forecast_release import PREDICTION_COLUMNS
+
+    now = datetime(2026, 12, 4, 12, tzinfo=UTC)
+    issue = (now - timedelta(hours=2)).isoformat()
+    valid = (now - timedelta(hours=1)).isoformat()
+    name = 'dst_quantile'
+    columns = ','.join(('issue_time', 'valid_time', 'lead_hours', *PREDICTION_COLUMNS[name]))
+    artifact = SimpleNamespace(name=name, sha256='forecast', model_info={},
+                               csv_text=f'{columns}\n{issue},{valid},1,0,0,0\n')
+    truth = {'source': verification.OBSERVATION_SOURCE, 'status': 'provisional', 'points': [
+        {'valid_time': valid, 'metric': 'dst', 'value': -5., 'sample_count': None},
+    ]}
+    releases = Mock()
+    releases.all.return_value = [('dst', 'release')]
+    session = Mock(execute=AsyncMock(return_value=releases), scalar=AsyncMock(return_value=None))
+    session.begin.return_value = nullcontext()
+    score = Mock(wraps=verification.score)
+    monkeypatch.setattr(verification, 'get_db_session', lambda: nullcontext(session))
+    monkeypatch.setattr(verification, 'transaction', lambda writer: nullcontext(session))
+    monkeypatch.setattr(verification, 'read_release', AsyncMock(return_value=SimpleNamespace(artifacts=[artifact])))
+    monkeypatch.setattr(verification, 'read_targets', Mock(return_value=truth))
+    monkeypatch.setattr(verification, 'score', score)
+
+    first = await verification.verify('dst', writer=None, now=now)
+    original = session.execute.call_args.args[1]['report']
+    session.scalar.return_value = original
+    repeated = await verification.verify('dst', writer=None, now=now)
+    assert first == repeated
+    assert session.execute.call_args.args[1]['report'] == original
+    assert score.call_count == 1
+
+    truth['points'][0]['value'] = -10.
+    await verification.verify('dst', writer=None, now=now)
+    revised = session.execute.call_args.args[1]['report']
+    assert score.call_count == 2
+    assert revised['evidence_sha256'] != original['evidence_sha256']
+    assert revised['tables']['regression.csv'][0]['mae'] == 10.

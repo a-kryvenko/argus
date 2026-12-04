@@ -32,28 +32,6 @@ STYLE = '''
     li + li::before { content: ' → '; color: #405665; }
     code { font-size: .89em; }
     #notice { color: #7e2828; }
-    #notice:empty { display: none; }
-'''
-
-REFRESH = '''
-<script>
-  const current = document.querySelector('main');
-  async function refresh() {
-    try {
-      const response = await fetch('/', {cache: 'no-store'});
-      if (!response.ok) throw new Error('Configuration unavailable');
-      const content = new DOMParser().parseFromString(await response.text(), 'text/html');
-      const updated = content.querySelector('main');
-      if (current.innerHTML !== updated.innerHTML) current.replaceChildren(...updated.childNodes);
-      current.querySelector('#notice').textContent = '';
-    } catch {
-      current.querySelector('#notice').textContent = 'Configuration unavailable. Retrying in five seconds.';
-    } finally {
-      setTimeout(refresh, 5000);
-    }
-  }
-  setTimeout(refresh, 5000);
-</script>
 '''
 
 
@@ -70,9 +48,9 @@ def render_sources(label: str, sources: list[str]) -> str:
     return f'<div class="mode"><strong>{label}</strong> {values}</div>'
 
 
-def render_page(config: ClioObservations | None, *, live: bool = False) -> str:
+def render_page(config: ClioObservations | None) -> str:
     if config is None:
-        content = '<p id="notice" role="status">Configuration unavailable. Retrying in five seconds.</p>'
+        content = '<p id="notice" role="status">Configuration unavailable. Reload the page to retry.</p>'
     else:
         rows = []
         for metric, policy in config.observations.items():
@@ -83,7 +61,6 @@ def render_page(config: ClioObservations | None, *, live: bool = False) -> str:
                         f'<td class="days">{days} {unit}</td><td>{sources}</td></tr>')
         content = (
             '<p>Backfill time is the configured recovery window. Sources are listed in priority order.</p>'
-            '<p id="notice" role="status"></p>'
             '<div class="scroll" tabindex="0" role="region" aria-label="Observation policies"><table>'
             '<thead><tr><th scope="col">Metric</th><th scope="col">Backfill time</th>'
             '<th scope="col">Sources</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
@@ -91,7 +68,7 @@ def render_page(config: ClioObservations | None, *, live: bool = False) -> str:
     return f'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Clio observations</title><style>{STYLE}</style></head>
-<body><main><h1>Clio observations</h1>{content}</main>{REFRESH if live else ''}</body></html>
+<body><main><h1>Clio observations</h1>{content}</main></body></html>
 '''
 
 
@@ -105,7 +82,7 @@ def serve(config_path: Path, port: int) -> None:
                 config = read_catalog(config_path)
             except (OSError, ValueError, yaml.YAMLError):
                 config = None
-            html = render_page(config, live=True).encode('utf-8')
+            html = render_page(config).encode('utf-8')
             self.send_response(200 if config is not None else 503)
             self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.send_header('Content-Length', str(len(html)))
@@ -125,7 +102,7 @@ def serve(config_path: Path, port: int) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog='./argus observations', description=__doc__)
     parser.add_argument('--config', type=Path, default=Path('configs/project.yaml'))
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--port', type=int, help='Local viewer port (default: 8765)')

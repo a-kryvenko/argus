@@ -51,6 +51,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		return fmt.Errorf("configure PostgreSQL: %w", err)
@@ -61,18 +62,23 @@ func run(args []string) error {
 	if addr == "" {
 		addr = ":8000"
 	}
+
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}
+
 	server := &http.Server{
 		Handler:           newHandler(postgres{pool: pool}, os.Getenv("OBSERVATIONS_SERVICE_TOKEN"), os.Getenv("S3_PUBLIC_BASE_URL")),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
+
 	serveErr := make(chan error, 1)
+
 	go func() {
 		serveErr <- server.Serve(listener)
 	}()
+
 	log.Printf("Clio listening on %s", listener.Addr())
 
 	select {
@@ -85,6 +91,7 @@ func run(args []string) error {
 		if err := server.Shutdown(shutdown); err != nil {
 			return errors.Join(err, server.Close())
 		}
+
 		return nil
 	}
 }
@@ -110,5 +117,6 @@ func databaseURL() (string, error) {
 		Path:    "/" + database,
 		RawPath: "/" + url.PathEscape(database),
 	}
+
 	return dsn.String(), nil
 }

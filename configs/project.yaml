@@ -311,7 +311,7 @@ clio:
       freshness_minutes: 10
     proton_10mev:
       sources:
-        live: [goes.protons]
+        live: [goes.protons, goes.protons_secondary]
         historical: [goes.protons]
       backfill_days: 6
       resolution_minutes: 5
@@ -320,7 +320,7 @@ clio:
       freshness_minutes: 15
     proton_100mev:
       sources:
-        live: [goes.protons]
+        live: [goes.protons, goes.protons_secondary]
         historical: [goes.protons]
       backfill_days: 6
       resolution_minutes: 5

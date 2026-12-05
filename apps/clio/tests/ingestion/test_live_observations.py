@@ -44,6 +44,25 @@ def test_fallback_fills_missing_slots_without_replacing_primary_values():
     assert report['failed_metrics'] == []
 
 
+def test_standby_protons_are_requested_only_for_stale_bands():
+    metrics = ['proton_10mev', 'proton_100mev']
+    primary = AsyncMock(return_value=frame(
+        (metrics[0], .5, NOW - timedelta(minutes=15)), (metrics[1], .1, NOW - timedelta(minutes=20))))
+    standby = AsyncMock(return_value=frame((metrics[0], 1., NOW), (metrics[1], .2, NOW)))
+    sources = {'goes.protons': primary, 'goes.protons_secondary': standby}
+    config = load_observation_config()
+    _, report = asyncio.run(live.fetch_live(metrics, config.observations, sources, NOW))
+    assert report['source_attempts'][1]['metrics'] == [metrics[1]]
+    assert report['status'] == 'complete'
+    standby.assert_awaited_once()
+
+    standby.reset_mock()
+    primary.return_value = frame((metrics[0], .5, NOW), (metrics[1], .1, NOW))
+    _, report = asyncio.run(live.fetch_live(metrics, config.observations, sources, NOW))
+    assert report['status'] == 'complete'
+    standby.assert_not_awaited()
+
+
 def test_shared_failure_is_not_fetched_twice_and_other_sources_succeed():
     failed = AsyncMock(side_effect=OSError('offline'))
     good = AsyncMock(return_value=frame(('dst', -70., NOW)))
@@ -161,6 +180,25 @@ def test_locked_product_fetches_outside_transaction_without_writing(monkeypatch)
     session.commit.assert_not_awaited()
 
 
+def test_failed_primary_commit_allows_secondary_to_cover_same_proton_samples(monkeypatch):
+    from sqlalchemy.exc import OperationalError
+
+    metrics = ['proton_10mev', 'proton_100mev']
+    session = storage(monkeypatch)
+    session.commit.side_effect = [OperationalError(None, None, OSError('connection lost')), None]
+    for product in ('goes.protons', 'goes.protons_secondary'):
+        samples = frame((metrics[0], .5, NOW), (metrics[1], .1, NOW)).assign(source_product=product)
+        monkeypatch.setitem(live.LIVE_LOADERS, product, Mock(return_value=samples))
+
+    report = asyncio.run(live.collect_numeric(load_observation_config(), metrics, now=NOW))
+    primary, secondary = report['source_attempts']
+    assert 'connection lost' in primary['error']
+    assert secondary['accepted_measurements'] == 2
+    assert report['status'] == 'complete' and report['failed_metrics'] == []
+    assert report['latest_observed_at'] == dict.fromkeys(metrics, NOW.isoformat())
+    session.rollback.assert_awaited_once()
+
+
 def test_collection_writes_full_feed_once_and_reports_only_usable_selected_values(monkeypatch):
     session = storage(monkeypatch)
     fetch = Mock(return_value=pd.DataFrame({'timestamp': [NOW], 'bx': [1.], 'by': [None], 'bz': [-4.], 'bt': [6.]}))
@@ -182,16 +220,21 @@ def test_collection_writes_full_feed_once_and_reports_only_usable_selected_value
 
 
 def test_storage_failure_rolls_back_records_and_reports_failure(monkeypatch, caplog):
-    from sqlalchemy.exc import SQLAlchemyError
+    from psycopg.errors import DeadlockDetected
+    from sqlalchemy.exc import OperationalError
+
     session = storage(monkeypatch)
     monkeypatch.setitem(live.LIVE_LOADERS, 'usgs.dst3_1m', Mock(side_effect=OSError('offline')))
-    session.execute.side_effect = [Mock(scalar_one=Mock(return_value=True)), SQLAlchemyError('write failed')]
+    error = OperationalError('INSERT INTO measurement ...', {}, DeadlockDetected('deadlock detected'))
+    session.execute.side_effect = [Mock(scalar_one=Mock(return_value=True)), error]
     monkeypatch.setattr(loaders.geomagnetic, 'fetch_records', Mock(return_value=pd.DataFrame({'timestamp': [NOW], 'dst': [-20.]})))
     report = asyncio.run(live.collect_numeric(load_observation_config(), ['dst'], now=NOW))
     assert report['failed_metrics'] == ['dst']
     assert report['downloaded_measurements'] == 1
     assert report['selected_measurements'] == report['stored_measurements'] == 0
-    assert 'swpc.dst' in caplog.text and 'write failed' in caplog.text
+    attempts = {attempt['product']: attempt for attempt in report['source_attempts']}
+    assert attempts['swpc.dst']['error'] == 'Database write failed (40P01): deadlock detected'
+    assert 'swpc.dst' in caplog.text and 'deadlock detected' in caplog.text
     session.rollback.assert_awaited_once()
     session.commit.assert_not_awaited()
 

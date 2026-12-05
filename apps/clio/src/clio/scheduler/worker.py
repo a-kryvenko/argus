@@ -42,6 +42,25 @@ def configure_jobs(scheduler, config, *, warmup_required):
     schedule(run_cleanup, CronTrigger(minute=15, timezone=UTC), "cleanup")
 
 
+def _live_numeric_failure_details(result: dict) -> dict:
+    failed = set(result.get("failed_metrics") or ())
+    latest = {metric: observed_at for metric, observed_at in result.get("latest_observed_at", {}).items()
+              if metric in failed}
+    if not latest:
+        return {}
+
+    attempts = []
+    for attempt in result.get("source_attempts", ()):
+        if latest.keys().isdisjoint(attempt["metrics"]):
+            continue
+        summary = {name: attempt[name] for name in ("product", "metrics", "accepted_measurements")
+                   if name in attempt}
+        if error := attempt.get("error"):
+            summary["error"] = error.partition("\n")[0][:500]
+        attempts.append(summary)
+    return {"latest_observed_at": latest, "source_attempts": attempts}
+
+
 def on_job_finished(event):
     with sentry_sdk.isolation_scope() as scope:
         scope.set_tag("service", "clio")
@@ -69,12 +88,10 @@ def on_job_finished(event):
 
         errors = any(attempt.get("error") for attempt in result.get("source_attempts", ()))
         if incomplete and (event.job_id != "backfill" or errors or result.get("failed_metrics")):
-            details = {
-                "status": result.get("status"),
-                "failed_metrics": result.get("failed_metrics"),
-                "failed": result.get("failed"),
-                "failed_endpoints": result.get("failed_endpoints"),
-            }
+            details = {key: result[key] for key in ("status", "failed_metrics", "failed", "failed_endpoints")
+                       if result.get(key) is not None}
+            if event.job_id.startswith("collect:"):
+                details.update(_live_numeric_failure_details(result))
             failed_files = {
                 metric: report for metric, report in result.get("files", {}).items()
                 if metric in (result.get("failed_metrics") or ())

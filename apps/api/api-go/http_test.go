@@ -44,7 +44,7 @@ func TestPublicRoutes(t *testing.T) {
 				"bz":            {ObservedAt: issue.Add(time.Minute), Quality: "flagged", SourceProduct: "swpc.rtsw_mag"},
 				"xrs_a":         {ObservedAt: issue.Add(time.Minute), Value: pointer(1.7e-8), SourceProduct: "goes.xrs"},
 				"xrs_b":         {ObservedAt: issue.Add(time.Minute), Value: pointer(8.5e-7), SourceProduct: "goes.xrs"},
-				"proton_10mev":  {ObservedAt: issue.Add(5 * time.Minute), Value: pointer(2.5), SourceProduct: "goes.protons"},
+				"proton_10mev":  {ObservedAt: issue.Add(5 * time.Minute), Value: pointer(2.5), SourceProduct: "goes.protons_secondary", Spacecraft: "GOES-19"},
 				"proton_100mev": {ObservedAt: issue.Add(5 * time.Minute), Value: pointer(0.0125), SourceProduct: "goes.protons"},
 			}
 			success(w, document{"samples": samples})
@@ -255,7 +255,8 @@ func TestPublicRoutes(t *testing.T) {
 	t.Run("GOES XRS and proton flux", func(t *testing.T) {
 		current := responseData[CurrentObservations](t, check("GET", "/observations?observations=xrs_b,proton_10mev", "", 200))
 		if current.XRSB == nil || *current.XRSB == nil || *(**current.XRSB).Value != 8.5e-7 ||
-			current.Proton10MeV == nil || *current.Proton10MeV == nil || *(**current.Proton10MeV).Value != 2.5 {
+			current.Proton10MeV == nil || *current.Proton10MeV == nil || *(**current.Proton10MeV).Value != 2.5 ||
+			(**current.Proton10MeV).SourceProduct != "goes.protons_secondary" || (**current.Proton10MeV).Spacecraft != "GOES-19" {
 			t.Fatalf("invalid current GOES data: %+v", current)
 		}
 		check("GET", "/observations/history?observations=xrs_a,xrs_b,proton_10mev,proton_100mev", "", 422)

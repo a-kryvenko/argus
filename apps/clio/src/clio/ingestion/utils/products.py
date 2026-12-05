@@ -74,6 +74,7 @@ PRODUCTS = {
     'solfsmy.means_archive': Product(frozenset({'f10_7_81mean', 's10_81mean', 'm10_81mean', 'y10_81mean'}), frozenset({'historical'})),
     'goes.xrs': Product(frozenset(XRS_METRICS), frozenset({'live', 'historical'}), slot_minutes=1, lock=730120),
     'goes.protons': Product(frozenset(PROTON_METRICS), frozenset({'live', 'historical'}), slot_minutes=5, lock=730121),
+    'goes.protons_secondary': Product(frozenset(PROTON_METRICS), frozenset({'live'}), slot_minutes=5, lock=730122),
     'goes.live': Product(frozenset({'goes'}), frozenset({'live'}), kind='file', slot_minutes=60),
     'goes.archive': Product(frozenset({'goes'}), frozenset({'historical'}), kind='file', slot_minutes=1440),
     'gong.live': Product(frozenset({'gong'}), frozenset({'live'}), kind='file', slot_minutes=60),

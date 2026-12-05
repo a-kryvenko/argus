@@ -99,7 +99,7 @@ func (a *api) publicRoutes(mux *http.ServeMux, spec *huma.OpenAPI) {
 		Summary: "Ping"}, a.ping)
 	publicRoute(mux, spec, huma.Operation{Method: http.MethodGet, Path: "/observations", OperationID: "currentObservations",
 		Tags: []string{"observations"}, Summary: "Current observations", Parameters: []*huma.Param{trends, observations},
-		Description: "Latest available observations, including NOAA L1 solar wind and NOAA primary GOES X-ray and integral proton fluxes.",
+		Description: "Latest available observations, including NOAA L1 solar wind, primary GOES X-ray flux and GOES integral proton flux.",
 		Errors:      []int{422, 503}}, a.currentObservations)
 	publicRoute(mux, spec, huma.Operation{Method: http.MethodGet, Path: "/observations/history", OperationID: "observationHistory",
 		Tags: []string{"observations"}, Summary: "Observation history", Parameters: historyParameters, Errors: []int{422, 503},

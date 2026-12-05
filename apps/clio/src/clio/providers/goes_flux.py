@@ -1,4 +1,4 @@
-"""Native GOES primary X-ray irradiance and integral proton flux from NOAA SWPC."""
+"""Native GOES X-ray irradiance and integral proton flux from NOAA SWPC."""
 from datetime import UTC, datetime
 
 import pandas as pd
@@ -8,10 +8,12 @@ from clio.ingestion.utils.products import PRODUCTS
 from clio.providers._contract import sample, samples_frame
 
 
-BASE_URL = 'https://services.swpc.noaa.gov/json/goes/primary'
+BASE_URL = 'https://services.swpc.noaa.gov/json/goes'
+PROTON_BANDS = {'>=10 MeV': 'proton_10mev', '>=100 MeV': 'proton_100mev'}
 FEEDS = {
-    'goes.xrs': ('xrays', {'0.05-0.4nm': 'xrs_a', '0.1-0.8nm': 'xrs_b'}),
-    'goes.protons': ('integral-protons', {'>=10 MeV': 'proton_10mev', '>=100 MeV': 'proton_100mev'}),
+    'goes.xrs': ('primary/xrays', {'0.05-0.4nm': 'xrs_a', '0.1-0.8nm': 'xrs_b'}),
+    'goes.protons': ('primary/integral-protons', PROTON_BANDS),
+    'goes.protons_secondary': ('secondary/integral-protons', PROTON_BANDS),
 }
 
 

@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 
 from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import SQLAlchemyError, StatementError
 
 import pandas as pd
 from requests import RequestException
@@ -71,6 +71,7 @@ LIVE_LOADERS = {
     'swpc.dst': partial(load_geomagnetic, 'dst'),
     'goes.xrs': partial(load_goes_flux, 'goes.xrs'),
     'goes.protons': partial(load_goes_flux, 'goes.protons'),
+    'goes.protons_secondary': partial(load_goes_flux, 'goes.protons_secondary'),
     'swpc.f107': load_f107,
     'celestrak.f107': load_celestrak_f107,
     'solfsmy.means': load_solfsmy_means,
@@ -124,6 +125,9 @@ async def fetch_live(metrics, policies, fetchers, now, *, lookback_days=6):
     start = now - timedelta(days=lookback_days)
     first_slots, expected = {}, {}
     covered_slots = {metric: set() for metric in metrics}
+    fresh_since = {metric: now - timedelta(minutes=policies[metric].freshness_minutes)
+                   - INTERVALS.get(metric, timedelta()) for metric in metrics}
+    fresh_metrics = set()
     for metric in metrics:
         step = pd.Timedelta(minutes=policies[metric].live_resolution_minutes)
         first_slots[metric] = pd.Timestamp(start).ceil(step)
@@ -140,7 +144,12 @@ async def fetch_live(metrics, policies, fetchers, now, *, lookback_days=6):
         for metric in metrics:
             sources = policies[metric].sources.live
             if len(covered_slots[metric]) < expected[metric] and rank < len(sources):
-                products.setdefault(sources[rank], []).append(metric)
+                product = sources[rank]
+                # The standby spacecraft covers a primary outage. Its six-hour
+                # feed cannot fill the older slots in the live collection window.
+                if product == 'goes.protons_secondary' and metric in fresh_metrics:
+                    continue
+                products.setdefault(product, []).append(metric)
         unique = {id(fetchers[product]): fetchers[product] for product in products if id(fetchers[product]) not in cache}
         await asyncio.gather(*(receive(key, fetch) for key, fetch in unique.items()))
         for product, selected in products.items():
@@ -153,6 +162,8 @@ async def fetch_live(metrics, policies, fetchers, now, *, lookback_days=6):
                     cache[key], {metric: covered_slots[metric] for metric in selected}, first_slots, policies, now, product,
                 )
                 rows.extend(samples)
+                fresh_metrics.update(row['metric'] for row in samples
+                                     if row['observed_at'] >= fresh_since[row['metric']])
                 for metric, slots in covered.items():
                     covered_slots[metric].update(slots)
                 attempt['accepted_measurements'] = len(samples)
@@ -162,7 +173,7 @@ async def fetch_live(metrics, policies, fetchers, now, *, lookback_days=6):
             attempts.append(attempt)
     frame = pd.DataFrame(rows, columns=['metric', 'value', 'observed_at', 'source_product', 'received_at'])
     latest = {m: frame.loc[frame.metric == m, 'observed_at'].max() for m in metrics}
-    failed = [m for m in metrics if pd.isna(latest[m]) or latest[m] + INTERVALS.get(m, timedelta()) < now - timedelta(minutes=policies[m].freshness_minutes)]
+    failed = [m for m in metrics if m not in fresh_metrics]
     return frame, {'status': 'partial' if failed else 'complete', 'failed_metrics': failed,
                    'latest_observed_at': {m: None if pd.isna(t) else t.isoformat() for m, t in latest.items()},
                    'missing_live_slots': {m: expected[m] - len(covered_slots[m]) for m in metrics},
@@ -182,14 +193,28 @@ async def collect_numeric(config, metrics, *, now=None):
     downloaded = 0
     stored = 0
 
-    batches = {}
-
     async def fetch_product(product, start, end):
-        nonlocal downloaded
+        nonlocal downloaded, stored
         frame = await asyncio.to_thread(LIVE_LOADERS[product], start, end)
         downloaded += len(frame)
         native = select_native_measurements(frame, product, priorities)
-        batches[product] = native
+        if native.empty:
+            return native
+        try:
+            async with product_session(product) as session:
+                if session is None:
+                    raise RuntimeError('Another worker is committing this product')
+                records = native.astype(object).where(pd.notna(native), None).to_dict('records')
+                written = await write_measurements(session, records, policy=WritePolicy.LIVE)
+                await session.commit()
+                stored += written
+        except SQLAlchemyError as exc:
+            # SQLAlchemy appends the entire batch and its parameters to statement errors.
+            cause = exc.orig if isinstance(exc, StatementError) and exc.orig is not None else exc
+            message = str(cause).partition('\n')[0] or type(cause).__name__
+            sqlstate = getattr(cause, 'sqlstate', None)
+            prefix = f'Database write failed ({sqlstate})' if sqlstate else 'Database write failed'
+            raise RuntimeError(f'{prefix}: {message}') from exc
         return native
 
     fetchers = {product: partial(fetch_product, product) for product in LIVE_LOADERS}
@@ -199,33 +224,6 @@ async def collect_numeric(config, metrics, *, now=None):
         lookback = max(lookback, freshness + INTERVALS.get(metric, timedelta()))
     lookback_days = lookback / timedelta(days=1)
     frame, report = await fetch_live(metrics, config.observations, fetchers, now, lookback_days=lookback_days)
-    failed_products = {}
-    for product, batch in batches.items():
-        if batch.empty:
-            continue
-        try:
-            async with product_session(product) as session:
-                if session is None:
-                    failed_products[product] = 'Another worker is committing this product'
-                    continue
-                records = batch.astype(object).where(pd.notna(batch), None).to_dict('records')
-                written = await write_measurements(session, records, policy=WritePolicy.LIVE)
-                await session.commit()
-                stored += written
-        except SQLAlchemyError as exc:
-            failed_products[product] = str(exc)
-            logger.warning('Live source %s write failed', product, exc_info=True)
-    if failed_products:
-        failed = set(report['failed_metrics'])
-        for attempt in report['source_attempts']:
-            if attempt['product'] in failed_products:
-                attempt['error'] = failed_products[attempt['product']]
-                failed.update(attempt['metrics'])
-        frame = frame.loc[~frame.source_product.isin(failed_products)]
-        report['status'] = 'partial'
-        report['failed_metrics'] = sorted(failed)
-        latest = frame.groupby('metric').observed_at.max().to_dict()
-        report['latest_observed_at'] = {m: latest[m].isoformat() if m in latest else None for m in metrics}
     report['downloaded_measurements'] = downloaded
     report['selected_measurements'] = len(frame)
     report['stored_measurements'] = stored

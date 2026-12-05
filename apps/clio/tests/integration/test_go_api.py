@@ -84,6 +84,7 @@ def test_go_api_contract(go_api):
                         ('n', recent, float('inf'), 'swpc.rtsw_plasma'), ('t', recent, float('nan'), 'swpc.rtsw_plasma'),
                         ('s10', recent, 100.0, None), ('s10_81mean', recent, 110.25, 'solfsmy.means'),
                         ('bt', recent, -1.0, 'swpc.rtsw_mag'),
+                        ('proton_10mev', now, 0.0, 'goes.protons'), ('proton_10mev', now, 1.0, 'goes.protons_secondary'),
                     ],
                 )
             check(LATEST, 401)
@@ -97,6 +98,7 @@ def test_go_api_contract(go_api):
             assert {metric: point['value'] for metric, point in samples.items()} == {
                 'bz': -3.75, 'dst': -12.5, 'f10_7': 112.3, 'kp': None, 'ap': 2.9,
                 'n': None, 't': None, 's10': 100.0, 's10_81mean': 110.25, 'bt': None, 'v': 999.0,
+                'proton_10mev': 1.0,
             }
             assert type(samples['dst']['value']) is float
             assert {metric: samples[metric] for metric in ('f10_7', 'v', 's10')} == {

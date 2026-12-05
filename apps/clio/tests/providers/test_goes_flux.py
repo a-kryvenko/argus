@@ -1,9 +1,12 @@
+import asyncio
 from datetime import UTC, datetime, timedelta
-from unittest.mock import Mock
+from functools import partial
+from unittest.mock import Mock, call
 
 import pytest
 
-from clio.ingestion.collect_numeric import LIVE_LOADERS
+from clio.config import load_observation_config
+from clio.ingestion.collect_numeric import LIVE_LOADERS, fetch_live
 from clio.ingestion.utils.adapters import historical_adapters
 from clio.providers import goes_flux
 
@@ -29,16 +32,17 @@ def test_xrs_uses_corrected_flux_and_clips_to_native_valid_data():
     assert frame.quality.dropna().tolist() == ['flagged', 'missing']
 
 
-def test_proton_feeds_keep_only_10_and_100_mev_at_five_minute_slots():
-    frame = goes_flux.parse_records('goes.protons', [
-        record('>=10 MeV', .5), record('>=100 MeV', 0.), record('>=50 MeV', .2),
+@pytest.mark.parametrize(('product', 'satellite'), [('goes.protons', 18), ('goes.protons_secondary', 19)])
+def test_proton_feeds_keep_only_10_and_100_mev_at_five_minute_slots(product, satellite):
+    frame = goes_flux.parse_records(product, [
+        record('>=10 MeV', .5, satellite=satellite), record('>=100 MeV', 0., satellite=satellite), record('>=50 MeV', .2),
         record('>=10 MeV', 3., NOW - timedelta(minutes=1)),
         record('>=100 MeV', float('inf'), NOW - timedelta(minutes=5)),
         record('>=10 MeV', True, NOW - timedelta(minutes=5)),
     ], NOW)
     good = frame.loc[frame.quality.isna()]
     assert good.set_index('metric').value.to_dict() == {'proton_10mev': .5, 'proton_100mev': 0.}
-    assert good.observed_at.eq(NOW).all()
+    assert good.observed_at.eq(NOW).all() and good.spacecraft.eq(f'GOES-{satellite}').all()
     assert frame.quality.dropna().tolist() == ['flagged', 'flagged']
 
 
@@ -57,10 +61,36 @@ def test_live_and_backfill_use_their_own_feed_windows(monkeypatch, product, feed
     assert live[['metric', 'value', 'source_product']].to_dict('records') == [
         {'metric': metric, 'value': 2., 'source_product': product},
     ]
-    get.assert_called_once_with(f'{goes_flux.BASE_URL}/{feed}-6-hour.json', timeout=(5, 25))
+    get.assert_called_once_with(f'{goes_flux.BASE_URL}/primary/{feed}-6-hour.json', timeout=(5, 25))
 
     get.reset_mock()
     adapter = historical_adapters()[product]
     assert adapter.fetch(first, first + timedelta(days=1)).value.tolist() == [1.]
     assert adapter.fetch(NOW, NOW + timedelta(minutes=1)).value.tolist() == [2.]
-    get.assert_called_once_with(f'{goes_flux.BASE_URL}/{feed}-7-day.json', timeout=(5, 25))
+    get.assert_called_once_with(f'{goes_flux.BASE_URL}/primary/{feed}-7-day.json', timeout=(5, 25))
+
+
+def test_secondary_protons_fill_missing_live_slots_in_both_bands(monkeypatch):
+    metrics = ['proton_10mev', 'proton_100mev']
+    policies = load_observation_config().observations
+    assert all(policies[metric].sources.historical == ['goes.protons'] for metric in metrics)
+    monkeypatch.setattr(goes_flux, 'datetime', Mock(wraps=datetime, now=Mock(return_value=NOW)))
+    stale = NOW - timedelta(minutes=20)
+    primary = [record('>=10 MeV', .5, stale), record('>=100 MeV', .1, stale)]
+    secondary = [record('>=10 MeV', 2., stale), record('>=10 MeV', 1., satellite=19),
+                 record('>=100 MeV', .2, satellite=19)]
+    get = Mock(side_effect=[Mock(json=Mock(return_value=payload)) for payload in (primary, secondary)])
+    monkeypatch.setattr(goes_flux.requests, 'get', get)
+    fetchers = {product: partial(asyncio.to_thread, loader) for product, loader in LIVE_LOADERS.items()}
+    frame, report = asyncio.run(fetch_live(metrics, policies, fetchers, NOW))
+
+    assert report['status'] == 'complete' and report['failed_metrics'] == []
+    assert report['latest_observed_at'] == dict.fromkeys(metrics, NOW.isoformat())
+    assert list(frame[['metric', 'value', 'source_product']].itertuples(index=False, name=None)) == [
+        ('proton_10mev', .5, 'goes.protons'), ('proton_100mev', .1, 'goes.protons'),
+        ('proton_10mev', 1., 'goes.protons_secondary'), ('proton_100mev', .2, 'goes.protons_secondary'),
+    ]
+    assert get.call_args_list == [
+        call(f'{goes_flux.BASE_URL}/{role}/integral-protons-6-hour.json', timeout=(5, 25))
+        for role in ('primary', 'secondary')
+    ]

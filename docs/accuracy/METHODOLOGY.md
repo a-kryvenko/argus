@@ -28,4 +28,4 @@ Both the issue and the complete target interval must fall in the test year. Lead
 
 MAE is mean absolute error. The Brier score averages squared differences between forecast probabilities and observed 0/1 outcomes. Deterministic threshold forecasts supply probabilities of zero or one. A negative paired loss difference favors Argus. Where reported, 95% intervals resample paired cases in groups. Scheduled wind and geomagnetic comparisons use 4,000 draws of seven-day blocks or whole storm events. F10.7 and orbital density use 2,000 draws of seven-day blocks starting on 1 January. Fast wind and CME timing use calendar weeks.
 
-Rebuild the report from the scored CSVs at the repository root with `notebooks/.venv/bin/python -m scripts.accuracy_reach.report`.
+Rebuild the report from the scored CSVs at the repository root with `notebooks/.venv/bin/python -m notebooks.workflows.accuracy_reach.report`.

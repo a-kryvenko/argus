@@ -15,7 +15,7 @@ SWPC comparisons use the latest bulletin available by the Argus issue, at most 2
 
 Paired uncertainty uses 4,000 resamples of 7-day blocks anchored on January 1. Arrival comparisons resample whole Richardson–Cane events. Intervals require six blocks. Background requires every target hour outside the catalogued ICME and its 24-hour recovery. Arrival requires issue by disturbance onset and a complete interval in the first 12 h for Kp/ap/Dst or 6 h for Bt/Bs. The last event in the frozen catalogue ends on 6 July 2026. [Catalogue](https://spdf.gsfc.nasa.gov/pub/pre_generated_plots/ace/level3/icmetable2.html)
 
-Run the modules below from the repository root with `notebooks/.venv/bin/python -m scripts.accuracy_reach.<module>`. Raw files are under `data/mnt/accuracy_reach/geomag`, per-case forecasts and historical fits under `data/experiments/accuracy_reach/geomag`.
+Run the modules below from the repository root with `notebooks/.venv/bin/python -m notebooks.workflows.accuracy_reach.<module>`. Raw files are under `data/mnt/accuracy_reach/geomag`, per-case forecasts and historical fits under `data/experiments/accuracy_reach/geomag`.
 
 1. Download `omni2_2026.dat` and `gfz_kp_ap.txt` from the exact URLs in [provenance](provenance.json). Run `geomag_noaa_collect` and `geomag_l1_archive`.
 2. Run `geomag_ordinal 2024 2025 2026`, then `geomag_hourly TARGET 2024 2025 2026` for `dst`, `bt` and `bs`.

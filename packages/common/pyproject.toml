@@ -19,6 +19,7 @@ dependencies = [
 
 [tool.setuptools.package-data]
 "common.observationcatalog" = ["catalog.json"]
+"common.publicforecast" = ["catalog.json"]
 
 [tool.uv.workspace]
 members = []

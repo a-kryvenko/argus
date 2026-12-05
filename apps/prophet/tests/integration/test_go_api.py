@@ -19,7 +19,6 @@ from common.schemas.forecast_release import ForecastRelease, PRODUCT_ARTIFACTS
 from common.schemas.forecast_status import ForecastsStatus
 from common.schemas.forecast_verification import ForecastVerification
 from common.schemas.observation import Observation
-from common.schemas.solar_indices import SolarIndices
 from forecast.inputs import ForecastInputs
 from prophet.db.locks import transaction
 from prophet.services import verification
@@ -92,15 +91,6 @@ async def test_go_read_contract_and_prepared_rolling_verification(recorder_setup
     kept_current = await stale_speed.finish()
     assert kept_current.status == 'kept_current'
 
-    solar = await RunRecorder.begin('solar-radiation', 'manual', config, writer=writer)
-    await solar.snapshot(ForecastInputs(
-        as_of=now, read_at=now, observations=Observation(points=[]),
-        measurements=[
-            {'metric': 's10', 'value': 110, 'observed_at': now},
-            {'metric': 's10', 'value': 111, 'observed_at': now - timedelta(days=15)},
-            {'metric': 'dst', 'value': -10, 'observed_at': now},
-        ],
-    ))
     async with transaction(writer) as session:
         await session.execute(text("UPDATE forecast_run SET product='wind' WHERE id=:run_id"),
                               {'run_id': stale_speed.run_id})
@@ -120,8 +110,7 @@ async def test_go_read_contract_and_prepared_rolling_verification(recorder_setup
             verification_path = prefix + 'dst/verification'
             summary_path = '/internal/v1/summary'
             assert (await go.get('/health/ready')).json() == {'service': 'prophet', 'status': 'ok'}
-            for protected in (prefix + 'dst/latest', prefix + 'status', verification_path,
-                              summary_path, '/internal/v1/solar-indices'):
+            for protected in (prefix + 'dst/latest', prefix + 'status', verification_path, summary_path):
                 assert (await go.get(protected)).status_code == 401
             assert (await go.get(verification_path, headers=headers)).status_code == 503
             assert (await go.get(summary_path, headers=headers)).status_code == 503
@@ -149,11 +138,6 @@ async def test_go_read_contract_and_prepared_rolling_verification(recorder_setup
                 (await go.get(prefix + 'hmf/verification', headers=headers)).json(),
             )
             assert empty.groups == []
-
-            path = '/internal/v1/solar-indices'
-            actual = SolarIndices.model_validate((await go.get(path, headers=headers)).json())
-            assert actual.as_of == now
-            assert [(item.metric, item.value, item.observed_at) for item in actual.items] == [('s10', 110, now)]
 
             actual = ForecastsStatus.model_validate((await go.get(prefix + 'status', headers=headers)).json())
             assert [item.product for item in actual.products] == list(PRODUCT_ARTIFACTS)

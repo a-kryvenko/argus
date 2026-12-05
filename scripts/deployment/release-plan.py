@@ -32,7 +32,7 @@ def _default_service_files(service: str) -> list:
     ] + _default_files(service, "apps")
 
 _PACKAGES_TRACKABLE_FILES = {
-    "common": _default_files("common", "packages"),
+    "common": _default_files("common", "packages") + ["apps/prophet/api-go/publicforecast/catalog.json"],
     "forecast": _default_files("forecast", "packages"),
     "forecast-core": _default_files("forecast-core", "packages"),
     "intelligence-core": _default_files("intelligence-core", "packages")
@@ -58,7 +58,7 @@ SERVICES_TRACKABLE_FILES = {
     "clio-api": ["apps/clio/api-go", "./.docker/clio-api.Dockerfile", "packages/common/src/common/observationcatalog"],
     "public-api": [
         "apps/api/api-go", "./.docker/public-api.Dockerfile",
-        "apps/prophet/api-go/publicforecast", "apps/prophet/api-go/go.mod",
+        "apps/prophet/api-go/publicforecast",
         "packages/common/src/common/observationcatalog",
     ],
     "prophet": _default_service_files("prophet")
@@ -71,6 +71,7 @@ SERVICES_TRACKABLE_FILES = {
     "proswin": [
         "apps/prophet/src",
         "packages/common/src",
+        "apps/prophet/api-go/publicforecast/catalog.json",
         "packages/forecast/src",
         "packages/forecast-core/src/forecast_core/models/proswin.py",
         "./.docker/proswin.Dockerfile"

@@ -10,39 +10,20 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/a-kryvenko/argus/apps/prophet/api-go/publicforecast"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
-var products = []struct {
-	Name           string   `json:"name"`
-	Artifacts      []string `json:"artifacts"`
-	HistoricalName string   `json:"historical_name,omitempty"`
-}{
-	{"solar-wind-events", []string{"solar_wind_events"}, ""},
-	{"solar-wind-speed", []string{"plasma_speed_quantile", "plasma_speed_threshold"}, "wind"},
-	{"solar-wind-density", []string{"plasma_density_quantile"}, ""},
-	{"solar-wind-temperature", []string{"plasma_temperature_quantile"}, ""},
-	{hmfProduct, []string{"hmf_total_threshold", "hmf_southward_threshold"}, ""},
-	{"solar-radiation", []string{"f10_7_quantile", "s10_quantile", "m10_quantile", "y10_quantile"}, ""},
-	{geomagneticProduct, []string{"kp_threshold", "ap_quantile"}, "kp"},
-	{"dst", []string{"dst_quantile"}, ""},
-	{"atmospheric-density", []string{"atmospheric_density"}, "density"},
-}
-
 func productArtifacts(product string) []string {
-	if spec := fastForecastSpecFor(product); spec != nil {
-		return []string{spec.artifact}
-	}
-	for _, candidate := range products {
-		if candidate.Name == product {
-			return candidate.Artifacts
-		}
-	}
-	return nil
+	spec, _ := publicforecast.Lookup(product)
+	return spec.Artifacts
 }
 
 const latestReleases = `SELECT DISTINCT ON (r.product) r.*
@@ -163,4 +144,61 @@ func (item *artifact) decode(compressed []byte) error {
 	}
 	item.CSVText = string(content)
 	return nil
+}
+
+func (a api) latestRelease(w http.ResponseWriter, r *http.Request) {
+	a.readRelease(w, r, "")
+}
+
+func (a api) releaseByID(w http.ResponseWriter, r *http.Request) {
+	input := r.PathValue("release_id")
+	value := input
+	if len(value) >= 9 && strings.EqualFold(value[:9], "urn:uuid:") {
+		value = value[9:]
+	}
+	if strings.HasPrefix(value, "{") && strings.HasSuffix(value, "}") {
+		value = value[1 : len(value)-1]
+	}
+	wrongSeparators := len(value) == 36 && (value[8] != '-' || value[13] != '-' || value[18] != '-' || value[23] != '-')
+	var id pgtype.UUID
+	if err := id.Scan(value); err != nil || wrongSeparators {
+		writeJSON(w, 422, map[string]any{"detail": []map[string]any{{
+			"type": "uuid_parsing", "loc": []string{"path", "release_id"},
+			"msg": "Input should be a valid UUID", "input": input,
+		}}})
+		return
+	}
+	a.readRelease(w, r, id.String())
+}
+
+func (a api) readRelease(w http.ResponseWriter, r *http.Request, id string) {
+	product := r.PathValue("product")
+	if productArtifacts(product) == nil {
+		detail(w, 404, "Unknown forecast product")
+		return
+	}
+	conditional := product == densityProduct && id == ""
+	var ifNoneMatch string
+	if conditional {
+		ifNoneMatch = r.Header.Get("If-None-Match")
+	}
+	data, err := a.db.readReleaseConditional(r.Context(), product, id, ifNoneMatch)
+	switch {
+	case errors.Is(err, errReleaseNotModified):
+		w.Header().Set("ETag", releaseETag(data.ID))
+		w.WriteHeader(http.StatusNotModified)
+	case errors.Is(err, pgx.ErrNoRows):
+		code := http.StatusServiceUnavailable
+		if id != "" {
+			code = http.StatusNotFound
+		}
+		detail(w, code, "Forecast release is not available")
+	case err != nil:
+		unavailable(w, "Forecast storage is not ready", err)
+	default:
+		if conditional {
+			w.Header().Set("ETag", releaseETag(data.ID))
+		}
+		writeJSON(w, 200, data)
+	}
 }

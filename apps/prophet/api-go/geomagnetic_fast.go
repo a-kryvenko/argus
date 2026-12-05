@@ -9,7 +9,8 @@ import (
 
 const geomagneticProduct = "geomagnetic-activity"
 const geomagneticFastProduct = "geomagnetic-fast-l1"
-const geomagneticFastArtifact = "kp_ap_fast_l1"
+
+var geomagneticFastArtifact = productArtifacts(geomagneticFastProduct)[0]
 
 var geomagneticFastSpec = fastForecastSpec{
 	product: geomagneticFastProduct, artifact: geomagneticFastArtifact, target: geomagneticProduct,

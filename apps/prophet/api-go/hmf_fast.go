@@ -4,7 +4,8 @@ import "time"
 
 const hmfProduct = "hmf"
 const hmfFastProduct = "hmf-fast-l1"
-const hmfFastArtifact = "bt_fast_l1"
+
+var hmfFastArtifact = productArtifacts(hmfFastProduct)[0]
 
 var hmfFastSpec = fastForecastSpec{
 	product: hmfFastProduct, artifact: hmfFastArtifact, target: hmfProduct,

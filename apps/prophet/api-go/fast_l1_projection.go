@@ -26,15 +26,6 @@ type fastForecastSpec struct {
 
 var fastForecastSpecs = []fastForecastSpec{geomagneticFastSpec, hmfFastSpec, speedFastSpec}
 
-func fastForecastSpecFor(product string) *fastForecastSpec {
-	for i := range fastForecastSpecs {
-		if fastForecastSpecs[i].product == product {
-			return &fastForecastSpecs[i]
-		}
-	}
-	return nil
-}
-
 type fastForecastRelease struct {
 	id                     string
 	issueTime, publishedAt time.Time
@@ -62,7 +53,7 @@ func (spec fastForecastSpec) prepare(source release) (fastForecastRelease, error
 	}
 	points := make(map[time.Time]fastForecastPoint, len(rows))
 	for _, row := range rows {
-		target, err := publicforecast.ParseTimestamp(row["valid_time"])
+		target, err := parseForecastTimestamp(row["valid_time"])
 		if err != nil || !target.Equal(target.Truncate(spec.interval)) || target.Before(source.IssueTime) ||
 			target.Add(spec.interval).After(source.IssueTime.Add(fastForecastHorizon)) || points[target] != nil {
 			return result, errors.New("invalid fast release target")

@@ -7,8 +7,8 @@ import (
 	"github.com/a-kryvenko/argus/apps/prophet/api-go/publicforecast"
 )
 
-func (reports metricReports) readFastBt(path string) (*publicforecast.FastBtEvaluation, error) {
-	raw, err := reports.readFile(path)
+func (file *metricFile) readFastBt() (*publicforecast.FastBtEvaluation, error) {
+	raw, err := file.read()
 	if err != nil {
 		return nil, err
 	}

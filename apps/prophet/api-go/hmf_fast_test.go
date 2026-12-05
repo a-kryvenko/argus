@@ -151,7 +151,7 @@ func TestFastBtCurrentHourCannotBeUpdated(t *testing.T) {
 }
 
 func TestFastBtIsOnlyAvailableThroughRegularPublicForecast(t *testing.T) {
-	handler := newHandler(emptyStore{}, "token", "", 6, newPreparedForecasts(nil), metricReports{})
+	handler := newHandler(api{db: emptyStore{}, densityMaxAge: 6, prepared: newPreparedForecasts(nil)}, "token")
 	for _, path := range []string{preparedForecastPath + hmfFastProduct, "/internal/v1/forecasts/" + hmfFastProduct + "/verification"} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		req.Header.Set("Authorization", "Bearer token")

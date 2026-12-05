@@ -2,9 +2,9 @@ FROM golang:1.26-alpine AS build
 
 WORKDIR /src
 COPY apps/prophet/api-go/go.mod apps/prophet/api-go/go.sum ./
+COPY apps/prophet/api-go/publicforecast ./publicforecast
 RUN go mod download
 COPY apps/prophet/api-go/*.go ./
-COPY apps/prophet/api-go/publicforecast ./publicforecast
 ENV CGO_ENABLED=0
 RUN go test ./... && go build -trimpath -o /prophet-api .
 

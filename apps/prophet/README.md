@@ -39,11 +39,18 @@ input snapshot. Derivative cache: `data/prophet/source-cache`
 
 ## HTTP
 
-Go read API. Bearer token: `FORECASTS_SERVICE_TOKEN`.
-Prefix `/internal/v1/forecasts/{product}`: `latest`, `releases/{id}`, `verification`.
-All-product diagnostics: `/internal/v1/forecasts/status`.
-`summary` saves `data/prophet/summary/latest.json` and uploads SVGs to public S3. `/internal/v1/summary` returns the prepared summary.
-`/health/live` and `/health/ready` check process/storage, not forecast freshness.
+All routes use GET. Routes under `/internal/v1` require the bearer token from `FORECASTS_SERVICE_TOKEN`.
+
+| Route | Result |
+| --- | --- |
+| `/internal/v1/forecasts/{product}/latest` | Latest immutable release with artifacts |
+| `/internal/v1/forecasts/{product}/releases/{id}` | Release by UUID |
+| `/internal/v1/public-forecasts/{product}` | Prepared forecast |
+| `/internal/v1/public-forecast-metrics/{product}` | Model evaluation report |
+| `/internal/v1/forecasts/{product}/verification` | Rolling verification against observations |
+| `/internal/v1/forecasts/status` | Current releases and latest generation attempts for dashboard monitoring |
+| `/internal/v1/summary` | Prepared summary from `data/prophet/summary/latest.json` with public S3 graphics |
+| `/health/ready` | Service configuration and storage readiness |
 
 [Setup](../../README_DEPLOY.md#local-development) · [Commands](../../docs/commands.md#prophet) · [Solar events](../../docs/solar-wind-events.md)
 

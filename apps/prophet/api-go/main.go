@@ -80,18 +80,26 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	log.Printf("Prophet listening on %s", listener.Addr())
 	db := postgres{pool}
 	prepared := newPreparedForecasts(db)
+	reports := newMetricReports(workdir, models)
 	wake := make(chan struct{}, 1)
 	server := &http.Server{
-		Handler:           newHandler(db, token, filepath.Join(workdir, "data", "prophet", "summary", "latest.json"), maxAge, prepared, metricReports{workdir, models}),
+		Handler: newHandler(api{
+			db:            db,
+			summaryPath:   filepath.Join(workdir, "data", "prophet", "summary", "latest.json"),
+			densityMaxAge: maxAge,
+			prepared:      prepared,
+			reports:       reports,
+		}, token),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- server.Serve(listener) }()
-	log.Printf("Prophet listening on %s", listener.Addr())
 	go subscribeToPublications(ctx, dsn, wake)
 	go prepared.run(ctx, wake)
+	go reports.run(ctx)
 	select {
 	case err := <-serveErr:
 		return err

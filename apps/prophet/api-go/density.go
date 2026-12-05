@@ -1,15 +1,17 @@
-package publicforecast
+package main
 
 import (
 	"encoding/json"
 	"errors"
 	"strconv"
 	"time"
+
+	"github.com/a-kryvenko/argus/apps/prophet/api-go/publicforecast"
 )
 
 type densityCoordinate struct{ Altitude, Latitude float64 }
 
-func DensityData(rows []Row, issue time.Time) (*DensityForecast, error) {
+func densityData(rows []forecastRow, issue time.Time) (*publicforecast.DensityForecast, error) {
 	if len(rows) == 0 {
 		return nil, errors.New("empty density forecast")
 	}
@@ -31,9 +33,9 @@ func DensityData(rows []Row, issue time.Time) (*DensityForecast, error) {
 	if first["driver_mode"] != "observed_persistence" || first[magneticMethod] != method {
 		return nil, errors.New("invalid density driver metadata")
 	}
-	observed, observedErr := ParseTimestamp(first["observed_at"])
-	history, historyErr := ParseTimestamp(first["history_start"])
-	magnetic, magneticErr := ParseTimestamp(first[magneticDate])
+	observed, observedErr := parseForecastTimestamp(first["observed_at"])
+	history, historyErr := parseForecastTimestamp(first["history_start"])
+	magnetic, magneticErr := parseForecastTimestamp(first[magneticDate])
 	if observedErr != nil || historyErr != nil || magneticErr != nil || observed.After(issue) ||
 		history.After(observed) || magnetic.After(issue) {
 		return nil, errors.New("invalid density timestamps")
@@ -46,7 +48,7 @@ func DensityData(rows []Row, issue time.Time) (*DensityForecast, error) {
 	if err != nil {
 		return nil, err
 	}
-	points := make([]DensityPoint, 49)
+	points := make([]publicforecast.DensityPoint, 49)
 	grid := make([]map[densityCoordinate]bool, len(points))
 	latitudes, altitudes := make(map[float64]bool), make(map[float64]bool)
 	for _, row := range rows {
@@ -60,7 +62,7 @@ func DensityData(rows []Row, issue time.Time) (*DensityForecast, error) {
 			return nil, errors.New("DTM artifact contains DTC metadata")
 		}
 		lead, err := strconv.Atoi(row["lead_hours"])
-		at, atErr := ParseTimestamp(row["valid_time"])
+		at, atErr := parseForecastTimestamp(row["valid_time"])
 		if err != nil || atErr != nil || lead < 0 || lead >= len(points) || !at.Equal(issue.Add(time.Duration(lead)*time.Hour)) {
 			return nil, errors.New("invalid density lead time")
 		}
@@ -70,7 +72,7 @@ func DensityData(rows []Row, issue time.Time) (*DensityForecast, error) {
 		}
 		if grid[lead] == nil {
 			grid[lead] = make(map[densityCoordinate]bool)
-			points[lead] = DensityPoint{Valid: at, Lead: lead}
+			points[lead] = publicforecast.DensityPoint{Valid: at, Lead: lead}
 		}
 		if grid[lead][coordinate] {
 			return nil, errors.New("duplicate density cell")
@@ -84,13 +86,13 @@ func DensityData(rows []Row, issue time.Time) (*DensityForecast, error) {
 			return nil, errors.New("incomplete density grid")
 		}
 	}
-	data := &DensityForecast{Target: "atmospheric-density", DriverMode: "observed_persistence",
+	data := &publicforecast.DensityForecast{Target: "atmospheric-density", DriverMode: "observed_persistence",
 		IssueTime: issue, ObservedAt: observed, GeomagneticObservedAt: &magnetic,
 		BackgroundInterpolated: len(interpolated) > 0, HorizonHours: 48, Predictions: points, Reference: reference}
 	if model == "JB2008" {
 		data.DTCObservedAt = &magnetic
 	}
-	data.Meta = &DensityMetadata{Model: model, HistoryStart: history, BackgroundMethod: first["background_method"],
+	data.Meta = &publicforecast.DensityMetadata{Model: model, HistoryStart: history, BackgroundMethod: first["background_method"],
 		BackgroundInterpolatedDays: interpolated, BackgroundMeanObservedAt: meanDates, GeomagneticMethod: &method}
 	if model == "JB2008" {
 		data.Meta.DTCMethod = &method
@@ -98,8 +100,8 @@ func DensityData(rows []Row, issue time.Time) (*DensityForecast, error) {
 	return data, nil
 }
 
-func densityBackground(row Row, model string, issue time.Time) (map[string][]CalendarDate, map[string]time.Time, error) {
-	days, means := make(map[string][]CalendarDate), make(map[string]time.Time)
+func densityBackground(row forecastRow, model string, issue time.Time) (map[string][]publicforecast.CalendarDate, map[string]time.Time, error) {
+	days, means := make(map[string][]publicforecast.CalendarDate), make(map[string]time.Time)
 	for name, target := range map[string]any{"background_interpolated_days": &days, "background_mean_observed_at": &means} {
 		if encoded := row[name]; encoded != "" && json.Unmarshal([]byte(encoded), target) != nil {
 			return nil, nil, errors.New("invalid density background metadata")
@@ -141,7 +143,7 @@ func densityBackground(row Row, model string, issue time.Time) (map[string][]Cal
 	return nil, nil, errors.New("inconsistent density background method")
 }
 
-func densityReference(rows []Row, model string) (*DensityBackground, error) {
+func densityReference(rows []forecastRow, model string) (*publicforecast.DensityBackground, error) {
 	first := rows[0]
 	_, method := first["reference_method"]
 	_, ap := first["reference_ap"]
@@ -167,17 +169,17 @@ func densityReference(rows []Row, model string) (*DensityBackground, error) {
 			}
 		}
 	}
-	return &DensityBackground{Method: first["reference_method"], GeomagneticAP: geomagneticAP,
+	return &publicforecast.DensityBackground{Method: first["reference_method"], GeomagneticAP: geomagneticAP,
 		DTCKelvin: kelvin, SpatialSupport: "longitude_mean", SolarDrivers: "same_as_forecast"}, nil
 }
 
-func densityCell(row Row, hasReference bool) (DensityCell, densityCoordinate, error) {
+func densityCell(row forecastRow, hasReference bool) (publicforecast.DensityCell, densityCoordinate, error) {
 	altitude, altitudeErr := number(row["altitude_km"])
 	latitude, latitudeErr := number(row["latitude_deg"])
 	if altitudeErr != nil || latitudeErr != nil || altitude < 90 || altitude > 2500 || latitude < -90 || latitude > 90 {
-		return DensityCell{}, densityCoordinate{}, errors.New("invalid density grid coordinate")
+		return publicforecast.DensityCell{}, densityCoordinate{}, errors.New("invalid density grid coordinate")
 	}
-	cell := DensityCell{AltitudeKm: altitude, LatitudeDeg: latitude}
+	cell := publicforecast.DensityCell{AltitudeKm: altitude, LatitudeDeg: latitude}
 	fields := []struct {
 		key   string
 		value *float64
@@ -195,7 +197,7 @@ func densityCell(row Row, hasReference bool) (DensityCell, densityCoordinate, er
 	for _, field := range fields {
 		value, err := number(row[field.key])
 		if err != nil || value <= 0 {
-			return DensityCell{}, densityCoordinate{}, errors.New("invalid density value")
+			return publicforecast.DensityCell{}, densityCoordinate{}, errors.New("invalid density value")
 		}
 		*field.value = value
 	}

@@ -59,6 +59,9 @@ func (p *preparedForecasts) get(product string) (preparedForecast, bool) {
 }
 
 func (p *preparedForecasts) getAt(product string, now time.Time) (preparedForecast, bool) {
+	if p == nil {
+		return preparedForecast{}, false
+	}
 	p.mutex.RLock()
 	defer p.mutex.RUnlock()
 	result := p.latest[product]
@@ -160,11 +163,8 @@ func (p *preparedForecasts) refresh(ctx context.Context) {
 		}
 	}
 	p.mutex.Unlock()
-	for _, item := range products {
+	for _, item := range publicforecast.Releases {
 		target := item.Name
-		if !hasPreparedForecast(target) {
-			continue
-		}
 		id := ids[target]
 		previous, _ := p.get(target)
 		if id == previous.releaseID {
@@ -230,14 +230,9 @@ func (p *preparedForecasts) refreshFastProjection(ctx context.Context, spec fast
 	p.mutex.Unlock()
 }
 
-func hasPreparedForecast(target string) bool {
-	_, known := publicforecast.Products[target]
-	return known || target == densityProduct || target == eventsProduct
-}
-
 func prepareForecast(source release) (preparedForecast, error) {
 	result := preparedForecast{releaseID: source.ID, issueTime: source.IssueTime.UTC()}
-	frames := make(map[string][]publicforecast.Row, len(source.Artifacts))
+	frames := make(map[string][]forecastRow, len(source.Artifacts))
 	for _, item := range source.Artifacts {
 		rows, err := forecastRows(item, source.IssueTime)
 		if err != nil {
@@ -263,7 +258,7 @@ func prepareForecast(source release) (preparedForecast, error) {
 		return result, nil
 	}
 	if source.Product == densityProduct {
-		data, err := publicforecast.DensityData(frames["atmospheric_density"], result.issueTime)
+		data, err := densityData(frames["atmospheric_density"], result.issueTime)
 		if err != nil {
 			return result, err
 		}
@@ -271,7 +266,7 @@ func prepareForecast(source release) (preparedForecast, error) {
 		return result, err
 	}
 	product := publicforecast.Products[source.Product]
-	data, err := publicforecast.ForecastData(source.Product, product, frames, result.issueTime)
+	data, err := forecastData(source.Product, product, frames, result.issueTime)
 	if err != nil {
 		return result, err
 	}
@@ -285,7 +280,7 @@ func prepareForecast(source release) (preparedForecast, error) {
 	return result, err
 }
 
-func forecastRows(item artifact, issue time.Time) ([]publicforecast.Row, error) {
+func forecastRows(item artifact, issue time.Time) ([]forecastRow, error) {
 	reader := csv.NewReader(strings.NewReader(item.CSVText))
 	records, err := reader.ReadAll()
 	if err != nil || len(records) < 2 || len(records)-1 != item.RowCount || !slices.Equal(records[0], item.Columns) {
@@ -298,13 +293,13 @@ func forecastRows(item artifact, issue time.Time) ([]publicforecast.Row, error) 
 		}
 		fields[name] = true
 	}
-	rows := make([]publicforecast.Row, 0, item.RowCount)
+	rows := make([]forecastRow, 0, item.RowCount)
 	for _, record := range records[1:] {
-		row := make(publicforecast.Row, len(item.Columns))
+		row := make(forecastRow, len(item.Columns))
 		for i, name := range item.Columns {
 			row[name] = record[i]
 		}
-		at, err := publicforecast.ParseTimestamp(row["issue_time"])
+		at, err := parseForecastTimestamp(row["issue_time"])
 		if err != nil || !at.Equal(issue) {
 			return nil, errors.New("inconsistent forecast issue time")
 		}
@@ -313,23 +308,22 @@ func forecastRows(item artifact, issue time.Time) ([]publicforecast.Row, error) 
 	return rows, nil
 }
 
-func (p *preparedForecasts) serve(densityMaxAge float64) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		target := r.PathValue("product")
-		if !hasPreparedForecast(target) {
-			detail(w, http.StatusNotFound, "Unknown forecast product")
-			return
-		}
-		now := time.Now()
-		result, synced := p.getAt(target, now)
-		age := now.Sub(result.issueTime).Hours()
-		if !synced || result.body == nil || (target == densityProduct && (age < 0 || age > densityMaxAge)) {
-			detail(w, http.StatusServiceUnavailable, "Forecast is not ready")
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		if _, err := w.Write(result.body); err != nil {
-			log.Printf("write prepared forecast: %v", err)
-		}
+func (a api) forecast(w http.ResponseWriter, r *http.Request) {
+	target := r.PathValue("product")
+	product, ok := publicforecast.Lookup(target)
+	if !ok || product.Format == "fast" {
+		detail(w, http.StatusNotFound, "Unknown forecast product")
+		return
+	}
+	now := time.Now()
+	result, synced := a.prepared.getAt(target, now)
+	age := now.Sub(result.issueTime).Hours()
+	if !synced || result.body == nil || (target == densityProduct && (age < 0 || age > a.densityMaxAge)) {
+		detail(w, http.StatusServiceUnavailable, "Forecast is not ready")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if _, err := w.Write(result.body); err != nil {
+		log.Printf("write prepared forecast: %v", err)
 	}
 }

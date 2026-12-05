@@ -10,6 +10,8 @@ import (
 
 type Published[T any] struct{ raw json.RawMessage }
 
+func NewPublished[T any](raw json.RawMessage) *Published[T] { return &Published[T]{raw} }
+
 func (p Published[T]) MarshalJSON() ([]byte, error) { return p.raw.MarshalJSON() }
 
 func (Published[T]) Schema(registry huma.Registry) *huma.Schema {

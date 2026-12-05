@@ -33,7 +33,7 @@ func TestPreparedForecastsReuseImmutableRelease(t *testing.T) {
 	cache := newPreparedForecasts(source)
 	cache.refresh(context.Background())
 	cache.refresh(context.Background())
-	handler := newHandler(emptyStore{}, "token", "", 6, cache, metricReports{})
+	handler := newHandler(api{db: emptyStore{}, densityMaxAge: 6, prepared: cache}, "token")
 	request := httptest.NewRequest("GET", preparedForecastPath+"dst", nil)
 	request.Header.Set("Authorization", "Bearer token")
 	response := httptest.NewRecorder()
@@ -61,7 +61,7 @@ func TestPreparedDensityExpiresAtReadTime(t *testing.T) {
 	cache.latest[densityProduct] = preparedForecast{
 		issueTime: time.Now().Add(-7 * time.Hour), body: []byte(`{"target":"atmospheric-density"}`),
 	}
-	handler := newHandler(emptyStore{}, "token", "", 6, cache, metricReports{})
+	handler := newHandler(api{db: emptyStore{}, densityMaxAge: 6, prepared: cache}, "token")
 	request := httptest.NewRequest("GET", preparedForecastPath+densityProduct, nil)
 	request.Header.Set("Authorization", "Bearer token")
 	response := httptest.NewRecorder()

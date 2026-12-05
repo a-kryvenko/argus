@@ -13,6 +13,7 @@ COPY apps/prophet/pyproject.toml apps/prophet/uv.lock ./
 RUN uv sync --frozen --no-cache --no-install-local
 
 COPY packages/common /var/www/packages/common
+COPY apps/prophet/api-go/publicforecast/catalog.json /var/www/apps/prophet/api-go/publicforecast/catalog.json
 COPY packages/forecast /var/www/packages/forecast
 COPY packages/forecast-core /var/www/packages/forecast-core
 

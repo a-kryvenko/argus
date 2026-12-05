@@ -26,7 +26,8 @@ func TestFastBtMetricsWithoutHourlyReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := newHandler(emptyStore{}, "token", "", 6, nil, metricReports{workdir, models})
+	reports := newMetricReports(workdir, models)
+	handler := newHandler(api{db: emptyStore{}, reports: reports}, "token")
 	request := httptest.NewRequest(http.MethodGet, metricsPath+"hmf", nil)
 	request.Header.Set("Authorization", "Bearer token")
 	const scores = `{"brier_score":0.1,"average_precision":null,"alert_threshold":0.8,"hits":0,"false_alerts":1}`
@@ -50,6 +51,7 @@ func TestFastBtMetricsWithoutHourlyReport(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(configs, "hmf-fast-l1.json"), []byte(tc.body), 0600); err != nil {
 				t.Fatal(err)
 			}
+			reports.refresh()
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, request)
 			if response.Code != tc.status {

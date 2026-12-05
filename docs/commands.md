@@ -77,8 +77,8 @@ Risk assessment uses [density-advisory HTTP routes](density-advisory.md#service-
 | Clio `/internal/v1/observations/latest`, `/internal/v1/files` | Latest numeric and file observations |
 | Prophet `/internal/v1/forecasts/status` | All products: release freshness and latest attempt |
 | API `/api/v1/health/live`, `/api/v1/health/ready` | HTTP process/readiness |
-| Clio `/health/ready` | HTTP readiness |
-| Prophet, Intelligence `/health/live`, `/health/ready` | HTTP process/readiness |
+| Clio, Prophet `/health/ready` | HTTP readiness |
+| Intelligence `/health/live`, `/health/ready` | HTTP process/readiness |
 
 Internal data routes require service tokens. Reads do not collect or generate.
 

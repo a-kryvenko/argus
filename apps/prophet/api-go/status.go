@@ -3,10 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"time"
 
+	"github.com/a-kryvenko/argus/apps/prophet/api-go/publicforecast"
 	"github.com/jackc/pgx/v5"
 )
+
+const statusTimeout = 5 * time.Second
 
 type forecastStatus struct {
 	ContractVersion int               `json:"contract_version"`
@@ -80,7 +84,7 @@ LEFT JOIN LATERAL (
 ORDER BY p.ordinal`
 
 func (db postgres) status(ctx context.Context, now time.Time, densityMaxAge float64) ([]forecastStatus, error) {
-	rows, err := db.pool.Query(ctx, statusQuery, products)
+	rows, err := db.pool.Query(ctx, statusQuery, publicforecast.Releases)
 	if err != nil {
 		return nil, err
 	}
@@ -115,4 +119,18 @@ func releaseFreshness(age float64, maxAge *float64) string {
 	default:
 		return "within_age_limit"
 	}
+}
+
+func (a api) status(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), statusTimeout)
+	defer cancel()
+	data, err := a.db.status(ctx, time.Now().UTC(), a.densityMaxAge)
+	if err != nil {
+		unavailable(w, "Forecast storage is not ready", err)
+		return
+	}
+	writeJSON(w, 200, struct {
+		ContractVersion int              `json:"contract_version"`
+		Products        []forecastStatus `json:"products"`
+	}{1, data})
 }

@@ -210,7 +210,7 @@ func TestFastGeomagneticOnlyThroughRegularPreparedProduct(t *testing.T) {
 		request := httptest.NewRequest(http.MethodGet, preparedForecastPath+targetName, nil)
 		request.Header.Set("Authorization", "Bearer token")
 		response := httptest.NewRecorder()
-		newHandler(emptyStore{}, "token", "", 6, cache, metricReports{}).ServeHTTP(response, request)
+		newHandler(api{db: emptyStore{}, densityMaxAge: 6, prepared: cache}, "token").ServeHTTP(response, request)
 		if response.Code != status {
 			t.Fatalf("%s returned %d: %s", targetName, response.Code, response.Body)
 		}

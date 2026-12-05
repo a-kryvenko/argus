@@ -10,6 +10,7 @@ RUN uv sync --frozen --no-cache --no-install-local
 
 COPY packages/intelligence-core /var/www/packages/intelligence-core
 COPY packages/common /var/www/packages/common
+COPY apps/prophet/api-go/publicforecast/catalog.json /var/www/apps/prophet/api-go/publicforecast/catalog.json
 
 COPY apps/intelligence/src ./src
 COPY apps/intelligence/alembic.ini ./alembic.ini

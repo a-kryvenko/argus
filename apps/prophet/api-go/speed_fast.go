@@ -5,8 +5,10 @@ import (
 	"time"
 )
 
+const speedFastProduct = "speed-fast-l1"
+
 var speedFastSpec = fastForecastSpec{
-	product: "speed-fast-l1", artifact: "speed_fast_l1", target: "solar-wind-speed",
+	product: speedFastProduct, artifact: productArtifacts(speedFastProduct)[0], target: "solar-wind-speed",
 	interval: time.Hour, columns: []string{"v_point"},
 	point: func(values []float64) (fastForecastPoint, error) {
 		if values[0] < 100 || values[0] > 2500 {

@@ -9,27 +9,14 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
-# A release includes all sources needed to render one public/private product.
-PRODUCT_ARTIFACTS = {
-    'solar-wind-events': ('solar_wind_events',),
-    'solar-wind-speed': ('plasma_speed_quantile', 'plasma_speed_threshold'),
-    'solar-wind-density': ('plasma_density_quantile',),
-    'solar-wind-temperature': ('plasma_temperature_quantile',),
-    'hmf': ('hmf_total_threshold', 'hmf_southward_threshold'),
-    'solar-radiation': ('f10_7_quantile', 's10_quantile', 'm10_quantile', 'y10_quantile'),
-    'geomagnetic-activity': ('kp_threshold', 'ap_quantile'),
-    'dst': ('dst_quantile',),
-    'atmospheric-density': ('atmospheric_density',),
-}
+from common.publicforecast import FAST_L1_RELEASES, PRODUCT_ARTIFACTS
+
 FAST_L1_PRODUCT = 'geomagnetic-fast-l1'
-FAST_L1_ARTIFACT = 'kp_ap_fast_l1'
 FAST_BT_PRODUCT = 'hmf-fast-l1'
-FAST_BT_ARTIFACT = 'bt_fast_l1'
 FAST_SPEED_PRODUCT = 'speed-fast-l1'
-FAST_SPEED_ARTIFACT = 'speed_fast_l1'
-FAST_L1_RELEASES = {
-    FAST_L1_PRODUCT: (FAST_L1_ARTIFACT,), FAST_BT_PRODUCT: (FAST_BT_ARTIFACT,), FAST_SPEED_PRODUCT: (FAST_SPEED_ARTIFACT,),
-}
+FAST_L1_ARTIFACT, = FAST_L1_RELEASES[FAST_L1_PRODUCT]
+FAST_BT_ARTIFACT, = FAST_L1_RELEASES[FAST_BT_PRODUCT]
+FAST_SPEED_ARTIFACT, = FAST_L1_RELEASES[FAST_SPEED_PRODUCT]
 FAST_INTERVAL_HOURS = {FAST_L1_ARTIFACT: 3, FAST_BT_ARTIFACT: 1, FAST_SPEED_ARTIFACT: 1}
 RELEASE_ARTIFACTS = PRODUCT_ARTIFACTS | FAST_L1_RELEASES
 FAST_L1_COLUMNS = ('p_kp_ge_4', 'p_kp_ge_5', 'p_kp_ge_6', 'ap_q10', 'ap_q50', 'ap_q90')

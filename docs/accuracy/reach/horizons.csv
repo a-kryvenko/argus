@@ -1,0 +1,409 @@
+target,quantity,year,lead_hours,argus_n,argus,paired_n,argus_paired,noaa_paired,lo95,hi95,delta_argus_minus_noaa,argus_status,noaa_status
+v,"Wind speed with CME correction, km/s",2024,1,8580,16.1777296,7947,16.5073399,80.9746077,-75.2324718,-54.321819,-64.4672678,scored,paired
+v,"Wind speed with CME correction, km/s",2024,3,8578,20.519275,7925,20.9208689,80.8004521,-70.485733,-49.9253877,-59.8795832,scored,paired
+v,"Wind speed with CME correction, km/s",2024,6,8575,25.6239571,7892,26.0768074,80.7169119,-65.0808928,-44.8409131,-54.6401045,scored,paired
+v,"Wind speed with CME correction, km/s",2024,12,8569,33.1147895,7826,33.7983956,80.6362214,-57.3676928,-37.1113719,-46.8378258,scored,paired
+v,"Wind speed with CME correction, km/s",2024,24,8557,42.7752475,7692,43.5412968,80.60405,-48.252804,-26.4892983,-37.0627532,scored,paired
+v,"Wind speed with CME correction, km/s",2024,48,8533,54.7313039,7267,56.1413578,80.7393842,-36.061354,-14.1314779,-24.5980264,scored,paired
+v,"Wind speed with CME correction, km/s",2024,72,8509,58.0224569,6498,59.7862602,78.5716488,-30.6567646,-8.41346575,-18.7853886,scored,paired
+v,"Wind speed with CME correction, km/s",2024,96,8485,58.6022796,4775,61.0979233,78.4588471,-28.5546972,-7.41558858,-17.3609238,scored,paired
+v,"Wind speed with CME correction, km/s",2025,1,8698,24.1252899,7530,24.7464506,84.0677111,-68.0247683,-51.0914046,-59.3212605,scored,paired
+v,"Wind speed with CME correction, km/s",2025,3,8696,29.0042611,7506,29.7983116,83.9563294,-62.656738,-46.3243635,-54.1580178,scored,paired
+v,"Wind speed with CME correction, km/s",2025,6,8693,35.4123738,7470,36.3357208,83.9007522,-55.5447447,-40.1048039,-47.5650314,scored,paired
+v,"Wind speed with CME correction, km/s",2025,12,8687,46.112344,7398,47.403907,84.9391545,-45.298989,-30.0830769,-37.5352475,scored,paired
+v,"Wind speed with CME correction, km/s",2025,24,8675,59.7240107,7229,62.1553954,86.0674515,-31.9294102,-15.7947203,-23.9120561,scored,paired
+v,"Wind speed with CME correction, km/s",2025,48,8651,72.1858498,6688,74.7431146,87.7526334,-21.2901715,-4.64292923,-13.0095188,scored,paired
+v,"Wind speed with CME correction, km/s",2025,72,8627,77.2795301,5751,81.6211044,86.1355702,-14.2575668,5.5401026,-4.5144658,scored,paired
+v,"Wind speed with CME correction, km/s",2025,96,8603,77.5818589,3966,77.2059881,81.5764945,-14.6614991,6.59918117,-4.3705064,scored,paired
+v,"Wind speed with CME correction, km/s",2026,1,6468,14.5612715,5176,14.3799717,78.5158262,-76.2495273,-53.095557,-64.1358545,scored,paired
+v,"Wind speed with CME correction, km/s",2026,3,6464,20.5830454,5154,20.5258737,78.6989082,-69.4056987,-47.8514305,-58.1730345,scored,paired
+v,"Wind speed with CME correction, km/s",2026,6,6458,27.2444404,5121,27.3567287,79.1749371,-62.7382275,-41.7091497,-51.8182084,scored,paired
+v,"Wind speed with CME correction, km/s",2026,12,6440,38.1778106,5052,38.4482936,80.11375,-51.5906739,-32.6273772,-41.6654564,scored,paired
+v,"Wind speed with CME correction, km/s",2026,24,6422,55.2118228,4926,55.6735741,82.0806124,-34.262977,-18.9697903,-26.4070383,scored,paired
+v,"Wind speed with CME correction, km/s",2026,48,6386,64.241396,4556,65.3765027,84.2333415,-27.2668554,-10.3368386,-18.8568388,scored,paired
+v,"Wind speed with CME correction, km/s",2026,72,6346,63.7191156,3881,63.823592,84.7619077,-31.111685,-10.8095351,-20.9383157,scored,paired
+v,"Wind speed with CME correction, km/s",2026,96,6303,64.8630745,2633,67.941984,90.6221833,-33.1885234,-12.424589,-22.6801993,scored,paired
+v_base,"Wind speed before CME correction, km/s",2024,1,8580,12.5249756,7947,12.7260019,80.9746077,-78.8861983,-58.4284495,-68.2486058,scored,paired
+v_base,"Wind speed before CME correction, km/s",2024,3,8578,17.1533907,7925,17.4389835,80.8004521,-73.7344957,-53.699476,-63.3614686,scored,paired
+v_base,"Wind speed before CME correction, km/s",2024,6,8575,22.5757089,7892,22.9182689,80.7169119,-68.0532431,-48.3098669,-57.798643,scored,paired
+v_base,"Wind speed before CME correction, km/s",2024,12,8569,30.7613717,7826,31.3516905,80.6362214,-59.5829716,-39.8941404,-49.2845309,scored,paired
+v_base,"Wind speed before CME correction, km/s",2024,24,8557,41.2026254,7692,41.8774635,80.60405,-49.8720755,-28.2379534,-38.7265865,scored,paired
+v_base,"Wind speed before CME correction, km/s",2024,48,8533,52.252869,7267,53.2697441,80.7393842,-39.5429794,-16.3399715,-27.4696401,scored,paired
+v_base,"Wind speed before CME correction, km/s",2024,72,8509,57.0400511,6498,58.4537419,78.5716488,-32.3165586,-9.72357781,-20.1179069,scored,paired
+v_base,"Wind speed before CME correction, km/s",2024,96,8485,58.5526771,4775,61.042215,78.4588471,-28.5554941,-7.42638281,-17.4166321,scored,paired
+v_base,"Wind speed before CME correction, km/s",2025,1,8698,16.1103289,7530,16.4299555,84.0677111,-75.1312719,-60.7865934,-67.6377556,scored,paired
+v_base,"Wind speed before CME correction, km/s",2025,3,8696,22.1480205,7506,22.6971928,83.9563294,-68.3993859,-54.7686958,-61.2591366,scored,paired
+v_base,"Wind speed before CME correction, km/s",2025,6,8693,29.9721376,7470,30.8374123,83.9007522,-60.0174908,-46.738519,-53.0633399,scored,paired
+v_base,"Wind speed before CME correction, km/s",2025,12,8687,43.06958,7398,44.5180997,84.9391545,-47.3000479,-33.8984348,-40.4210548,scored,paired
+v_base,"Wind speed before CME correction, km/s",2025,24,8675,59.1727006,7229,62.2012822,86.0674515,-31.3296264,-16.4083304,-23.8661693,scored,paired
+v_base,"Wind speed before CME correction, km/s",2025,48,8651,73.0826068,6688,75.954388,87.7526334,-20.068181,-3.54988084,-11.7982454,scored,paired
+v_base,"Wind speed before CME correction, km/s",2025,72,8627,77.3479762,5751,81.734451,86.1355702,-14.0299454,5.55712138,-4.4011192,scored,paired
+v_base,"Wind speed before CME correction, km/s",2025,96,8603,77.5220007,3966,77.1877181,81.5764945,-14.6711806,6.57913312,-4.3887764,scored,paired
+v_base,"Wind speed before CME correction, km/s",2026,1,6468,13.4723747,5176,13.4650532,78.5158262,-77.3491728,-53.8318962,-65.050773,scored,paired
+v_base,"Wind speed before CME correction, km/s",2026,3,6464,19.6638704,5154,19.8861822,78.6989082,-70.1706747,-48.3143963,-58.812726,scored,paired
+v_base,"Wind speed before CME correction, km/s",2026,6,6458,26.4802847,5121,26.9882641,79.1749371,-63.1292786,-42.172153,-52.186673,scored,paired
+v_base,"Wind speed before CME correction, km/s",2026,12,6440,37.8300121,5052,38.8582432,80.11375,-50.9605333,-32.3184475,-41.2555068,scored,paired
+v_base,"Wind speed before CME correction, km/s",2026,24,6422,54.5326247,4926,56.1702421,82.0806124,-33.4285034,-18.4457929,-25.9103703,scored,paired
+v_base,"Wind speed before CME correction, km/s",2026,48,6386,64.6561268,4556,66.3190213,84.2333415,-27.0168075,-8.92473495,-17.9143202,scored,paired
+v_base,"Wind speed before CME correction, km/s",2026,72,6346,64.1872175,3881,64.5888164,84.7619077,-30.5725387,-9.9450525,-20.1730913,scored,paired
+v_base,"Wind speed before CME correction, km/s",2026,96,6303,64.8587563,2633,67.9316469,90.6221833,-33.1544272,-12.5015432,-22.6905364,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2024,1,8580,0.0222094442,7947,0.0223752744,0.177173776,-0.211203647,-0.104035105,-0.154798502,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2024,3,8578,0.0270569167,7925,0.0277399535,0.178044164,-0.20565766,-0.0993462339,-0.150304211,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2024,6,8575,0.0332434017,7892,0.0347637979,0.179802331,-0.200622139,-0.0942264274,-0.145038533,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2024,12,8569,0.0460194145,7826,0.0489916192,0.182724252,-0.189425481,-0.0834849965,-0.133732633,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2024,24,8557,0.0640771653,7692,0.0694327766,0.184737389,-0.173537653,-0.0634864151,-0.115304612,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2024,48,8533,0.0871640736,7267,0.0961503711,0.190174763,-0.154528043,-0.0434003671,-0.0940243919,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2024,72,8509,0.0908051677,6498,0.101817426,0.158818098,-0.117600696,-0.010913687,-0.057000672,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2024,96,8485,0.0919981782,4775,0.106832223,0.14973822,-0.0911967587,-0.0042964082,-0.042905997,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2025,1,8698,0.0802754716,7530,0.0794644327,0.303984064,-0.280597169,-0.169893723,-0.224519631,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2025,3,8696,0.091622915,7506,0.0906391178,0.304023448,-0.268105975,-0.160360996,-0.21338433,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2025,6,8693,0.106428972,7470,0.104363701,0.304283802,-0.254075775,-0.148208584,-0.199920101,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2025,12,8687,0.132807278,7398,0.129413436,0.306434171,-0.229250792,-0.127845421,-0.177020735,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2025,24,8675,0.170063274,7229,0.172054114,0.307926408,-0.188927017,-0.0880627111,-0.135872294,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2025,48,8651,0.198129229,6688,0.206583819,0.324461722,-0.169844623,-0.0694505349,-0.117877903,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2025,72,8627,0.214433961,5751,0.228085842,0.305685968,-0.131999656,-0.0258511664,-0.077600126,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2025,96,8603,0.217510571,3966,0.212563041,0.28214826,-0.126781126,-0.0168380816,-0.069585219,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2026,1,6468,0.0353466688,5176,0.0313889228,0.229520866,-0.254031574,-0.142406873,-0.198131943,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2026,3,6464,0.0503700936,5154,0.0464768872,0.231470702,-0.239346527,-0.131460733,-0.184993815,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2026,6,6458,0.0667136356,5121,0.0618857786,0.233352861,-0.225145819,-0.119973438,-0.171467082,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2026,12,6440,0.095599622,5052,0.0911317491,0.238123515,-0.198021004,-0.098287872,-0.146991766,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2026,24,6422,0.143648797,4926,0.141858173,0.246244417,-0.153139949,-0.0574676241,-0.104386244,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2026,48,6386,0.174413371,4556,0.176864589,0.264925373,-0.134849839,-0.042756377,-0.088060784,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2026,72,6346,0.180280431,3881,0.187798638,0.274413811,-0.143130453,-0.0307238696,-0.086615173,scored,paired
+v500,"Wind speed ≥ 500 km/s, Brier",2026,96,6303,0.1803873,2633,0.196204727,0.285605773,-0.15453379,-0.0214797047,-0.089401046,scored,paired
+n,"Proton density, cm⁻³",2024,1,8547,1.56219883,7919,1.52178508,4.0701317,-2.81345092,-2.2847598,-2.54834662,scored,paired
+n,"Proton density, cm⁻³",2024,3,8532,2.10920581,7888,2.05323372,4.09169709,-2.28892691,-1.79503686,-2.03846337,scored,paired
+n,"Proton density, cm⁻³",2024,6,8510,2.58295068,7843,2.49207957,4.11509491,-1.87689227,-1.37377889,-1.62301534,scored,paired
+n,"Proton density, cm⁻³",2024,12,8463,3.05133405,7751,2.92963528,4.17540411,-1.53900812,-0.963210861,-1.24576883,scored,paired
+n,"Proton density, cm⁻³",2024,24,8447,3.46851258,7611,3.31785827,4.2068733,-1.24131598,-0.527592008,-0.88901503,scored,paired
+n,"Proton density, cm⁻³",2024,48,8415,3.75732564,7199,3.62524675,4.29224784,-1.06740396,-0.240970488,-0.66700109,scored,paired
+n,"Proton density, cm⁻³",2024,72,8391,3.86549093,6437,3.79305408,4.19900159,-0.856483299,0.0703723805,-0.40594751,scored,paired
+n,"Proton density, cm⁻³",2024,96,8369,3.832333,4734,3.91595502,4.40228347,-0.958866172,0.0237074234,-0.48632845,scored,paired
+n,"Proton density, cm⁻³",2025,1,8684,1.26201269,7522,1.27190488,3.34591232,-2.33318044,-1.82821967,-2.07400744,scored,paired
+n,"Proton density, cm⁻³",2025,3,8675,1.7396827,7494,1.76468146,3.35065301,-1.80757016,-1.3701011,-1.58597155,scored,paired
+n,"Proton density, cm⁻³",2025,6,8666,2.19063853,7454,2.23099352,3.34750744,-1.32210259,-0.919078672,-1.11651392,scored,paired
+n,"Proton density, cm⁻³",2025,12,8659,2.71285359,7381,2.78611328,3.40112959,-0.818980566,-0.41410133,-0.61501631,scored,paired
+n,"Proton density, cm⁻³",2025,24,8648,3.21694604,7213,3.32289809,3.44104504,-0.344118238,0.100056086,-0.11814695,scored,paired
+n,"Proton density, cm⁻³",2025,48,8623,3.59871729,6672,3.698087,3.48537023,-0.0418256776,0.464998729,0.21271677,scored,paired
+n,"Proton density, cm⁻³",2025,72,8599,3.67915086,5741,3.64059529,3.35727482,0.00362675066,0.580519814,0.28332047,scored,paired
+n,"Proton density, cm⁻³",2025,96,8575,3.63119707,3958,3.690874,3.45965946,-0.0711221094,0.528205572,0.23121454,scored,paired
+n,"Proton density, cm⁻³",2026,1,7451,1.17996728,5972,1.23123999,3.20342856,-2.342512,-1.61290026,-1.97218857,scored,paired
+n,"Proton density, cm⁻³",2026,3,7416,1.64189455,5920,1.72697226,3.22159799,-1.8449513,-1.164416,-1.49462573,scored,paired
+n,"Proton density, cm⁻³",2026,6,7372,2.03977935,5852,2.16054442,3.2329785,-1.4239806,-0.759921651,-1.07243408,scored,paired
+n,"Proton density, cm⁻³",2026,12,7313,2.42354638,5746,2.57919132,3.26190519,-1.04151299,-0.378490464,-0.68271387,scored,paired
+n,"Proton density, cm⁻³",2026,24,7261,2.81994029,5576,3.00983448,3.31244093,-0.741141795,0.0628819222,-0.30260645,scored,paired
+n,"Proton density, cm⁻³",2026,48,7249,3.06177784,5166,3.12490979,3.13981764,-0.352790945,0.314412892,-0.01490785,scored,paired
+n,"Proton density, cm⁻³",2026,72,7226,3.15878527,4388,3.28751241,3.15513946,-0.158547553,0.429433918,0.13237295,scored,paired
+n,"Proton density, cm⁻³",2026,96,7197,3.0988045,2950,3.10289798,3.12859895,-0.345018411,0.299801356,-0.02570097,scored,paired
+t,"Proton temperature, kK",2024,1,8540,23.3261246,7912,23.9867811,67.7243636,-50.255597,-37.6748086,-43.7375825,scored,paired
+t,"Proton temperature, kK",2024,3,8524,30.1292174,7880,30.9872225,68.0240972,-43.0373707,-31.4975348,-37.0368747,scored,paired
+t,"Proton temperature, kK",2024,6,8502,35.8572998,7835,36.7813335,68.2118597,-37.0348915,-26.2180084,-31.4305262,scored,paired
+t,"Proton temperature, kK",2024,12,8455,42.3817947,7743,43.5061552,68.8073118,-30.5100162,-20.2922906,-25.3011566,scored,paired
+t,"Proton temperature, kK",2024,24,8439,46.684867,7603,48.2168345,67.9200014,-23.787167,-15.9170365,-19.7031669,scored,paired
+t,"Proton temperature, kK",2024,48,8407,48.6561475,7191,50.9770557,66.9673295,-19.1563173,-12.9198598,-15.9902738,scored,paired
+t,"Proton temperature, kK",2024,72,8384,48.6384443,6430,50.9409939,64.5205472,-16.8372298,-10.2327944,-13.5795533,scored,paired
+t,"Proton temperature, kK",2024,96,8361,48.3397045,4729,54.3255726,68.4232182,-18.1836814,-9.81259086,-14.0976456,scored,paired
+t,"Proton temperature, kK",2025,1,8678,31.2163253,7516,32.3791456,103.15379,-79.4989968,-62.379063,-70.7746444,scored,paired
+t,"Proton temperature, kK",2025,3,8669,40.7737888,7488,42.2077775,103.289109,-69.0171035,-53.6139057,-61.0813315,scored,paired
+t,"Proton temperature, kK",2025,6,8660,53.8259552,7448,55.8329149,103.778549,-53.8835242,-42.2536506,-47.9456341,scored,paired
+t,"Proton temperature, kK",2025,12,8653,64.5066752,7375,67.0721032,105.657657,-43.939561,-33.2838611,-38.5855538,scored,paired
+t,"Proton temperature, kK",2025,24,8642,76.0047156,7207,79.1668612,104.916659,-30.8346165,-20.9949741,-25.7497978,scored,paired
+t,"Proton temperature, kK",2025,48,8617,85.6571978,6666,89.0060333,105.59552,-18.6711695,-14.5785726,-16.5894867,scored,paired
+t,"Proton temperature, kK",2025,72,8593,86.2355477,5735,89.3833313,105.554319,-18.2065892,-14.3867304,-16.1709877,scored,paired
+t,"Proton temperature, kK",2025,96,8569,85.6869244,3953,83.5741316,98.0368417,-16.7680013,-12.3230613,-14.4627101,scored,paired
+t,"Proton temperature, kK",2026,1,7438,26.1839252,5959,27.484288,83.0731186,-63.553226,-48.8107107,-55.5888306,scored,paired
+t,"Proton temperature, kK",2026,3,7403,34.32492,5907,35.8805575,83.1413185,-54.4636186,-41.1090922,-47.260761,scored,paired
+t,"Proton temperature, kK",2026,6,7359,41.1380328,5839,42.9112768,83.0830274,-46.8326235,-34.4380771,-40.1717506,scored,paired
+t,"Proton temperature, kK",2026,12,7300,48.8216822,5733,50.9959283,83.4537972,-38.4656676,-27.5367741,-32.4578689,scored,paired
+t,"Proton temperature, kK",2026,24,7248,55.787553,5563,58.4646081,85.9055169,-34.0555304,-22.4849948,-27.4409088,scored,paired
+t,"Proton temperature, kK",2026,48,7240,62.3437953,5158,65.5746252,85.1521159,-22.6287556,-16.754177,-19.5774907,scored,paired
+t,"Proton temperature, kK",2026,72,7215,63.6794559,4380,66.1798629,84.0176017,-21.1759819,-14.7057863,-17.8377388,scored,paired
+t,"Proton temperature, kK",2026,96,7186,64.3502358,2945,70.8198493,88.9193586,-22.0985086,-14.0039957,-18.0995093,scored,paired
+kp,"Kp, index points",2024,1,2927,0.7241772,1895,0.74441513,1.2360598,-0.57781532,-0.40554364,-0.49164467,scored,paired
+kp,"Kp, index points",2024,3,2927,0.76198611,1894,0.78563886,1.2398803,-0.54477867,-0.36321892,-0.45424144,scored,paired
+kp,"Kp, index points",2024,6,2926,0.8223969,1893,0.84891706,1.2317309,-0.47924477,-0.2893398,-0.38281384,scored,paired
+kp,"Kp, index points",2024,12,2924,0.9005928,1891,0.9286092,1.2266878,-0.39676127,-0.19787095,-0.2980786,scored,paired
+kp,"Kp, index points",2024,24,2920,0.9543379,1887,0.99558382,1.2351175,-0.3461379,-0.13385072,-0.23953368,scored,paired
+kp,"Kp, index points",2024,48,2912,0.98717949,1633,1.0118392,1.1502347,-0.22627591,-0.056158897,-0.1383955,scored,paired
+kp,"Kp, index points",2024,72,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+kp,"Kp, index points",2024,96,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+kp,"Kp, index points",2025,1,2919,0.72490579,2919,0.72490579,1.1024323,-0.43953694,-0.31624832,-0.37752651,scored,paired
+kp,"Kp, index points",2025,3,2919,0.75482471,2919,0.75482471,1.1109969,-0.4163812,-0.29770721,-0.35617219,scored,paired
+kp,"Kp, index points",2025,6,2918,0.81185744,2918,0.81185744,1.1161755,-0.36132434,-0.24906533,-0.30431806,scored,paired
+kp,"Kp, index points",2025,12,2916,0.88717421,2916,0.88717421,1.1125972,-0.28493423,-0.16610415,-0.22542299,scored,paired
+kp,"Kp, index points",2025,24,2912,0.97493132,2912,0.97493132,1.1019918,-0.18850504,-0.066552917,-0.12706048,scored,paired
+kp,"Kp, index points",2025,48,2904,1.0253673,2523,1.0087198,1.0998811,-0.1522255,-0.034085753,-0.0911613,scored,paired
+kp,"Kp, index points",2025,72,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+kp,"Kp, index points",2025,96,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+kp,"Kp, index points",2026,1,2630,0.69378961,2630,0.69378961,1.1896071,-0.56067363,-0.4315922,-0.49581749,scored,paired
+kp,"Kp, index points",2026,3,2630,0.73079848,2630,0.73079848,1.2057034,-0.53865896,-0.41365767,-0.47490492,scored,paired
+kp,"Kp, index points",2026,6,2630,0.79569075,2630,0.79569075,1.2059569,-0.4749248,-0.34675785,-0.41026615,scored,paired
+kp,"Kp, index points",2026,12,2630,0.86945501,2630,0.86945501,1.1969582,-0.39117226,-0.26500496,-0.32750319,scored,paired
+kp,"Kp, index points",2026,24,2630,0.96185044,2630,0.96185044,1.1893536,-0.28682467,-0.16782487,-0.22750316,scored,paired
+kp,"Kp, index points",2026,48,2630,1.01673,2292,1.0069808,1.1461606,-0.2080859,-0.071747063,-0.1391798,scored,paired
+kp,"Kp, index points",2026,72,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+kp,"Kp, index points",2026,96,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+kp5,"Kp ≥ 5, Brier",2024,1,2927,0.02274727,1895,0.026400517,0.059630607,-0.051840347,-0.017916039,-0.03323009,scored,paired
+kp5,"Kp ≥ 5, Brier",2024,3,2927,0.024112102,1894,0.028404293,0.061774023,-0.053512358,-0.016462961,-0.03336973,scored,paired
+kp5,"Kp ≥ 5, Brier",2024,6,2926,0.027486681,1893,0.031575013,0.061806656,-0.051017487,-0.013660142,-0.030231643,scored,paired
+kp5,"Kp ≥ 5, Brier",2024,12,2924,0.03019684,1891,0.034387664,0.05817028,-0.045941003,-0.0071494509,-0.023782616,scored,paired
+kp5,"Kp ≥ 5, Brier",2024,24,2920,0.031629651,1887,0.036333309,0.057763646,-0.042203729,-0.0047651665,-0.021430337,scored,paired
+kp5,"Kp ≥ 5, Brier",2024,48,2912,0.032272193,1633,0.03596675,0.040416412,-0.013925314,0.0042667778,-0.004449662,scored,paired
+kp5,"Kp ≥ 5, Brier",2024,72,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+kp5,"Kp ≥ 5, Brier",2024,96,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+kp5,"Kp ≥ 5, Brier",2025,1,2919,0.042589738,2919,0.042589738,0.081192189,-0.051037447,-0.027050728,-0.038602451,scored,paired
+kp5,"Kp ≥ 5, Brier",2025,3,2919,0.043916877,2919,0.043916877,0.078108941,-0.046191582,-0.023184768,-0.034192064,scored,paired
+kp5,"Kp ≥ 5, Brier",2025,6,2918,0.045404915,2918,0.045404915,0.077793009,-0.04481683,-0.021289624,-0.032388094,scored,paired
+kp5,"Kp ≥ 5, Brier",2025,12,2916,0.047864044,2916,0.047864044,0.072016461,-0.035234084,-0.014249701,-0.024152417,scored,paired
+kp5,"Kp ≥ 5, Brier",2025,24,2912,0.048515862,2912,0.048515862,0.068681319,-0.029562156,-0.01150113,-0.020165457,scored,paired
+kp5,"Kp ≥ 5, Brier",2025,48,2904,0.048548595,2523,0.044069682,0.056678557,-0.018784126,-0.0067982019,-0.012608875,scored,paired
+kp5,"Kp ≥ 5, Brier",2025,72,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+kp5,"Kp ≥ 5, Brier",2025,96,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+kp5,"Kp ≥ 5, Brier",2026,1,2630,0.025822691,2630,0.025822691,0.058935361,-0.04783523,-0.020142945,-0.03311267,scored,paired
+kp5,"Kp ≥ 5, Brier",2026,3,2630,0.026780642,2630,0.026780642,0.059695817,-0.048466933,-0.019629612,-0.032915175,scored,paired
+kp5,"Kp ≥ 5, Brier",2026,6,2630,0.028377055,2630,0.028377055,0.060836502,-0.048004182,-0.019507878,-0.032459447,scored,paired
+kp5,"Kp ≥ 5, Brier",2026,12,2630,0.031060894,2630,0.031060894,0.060456274,-0.04319142,-0.017477969,-0.02939538,scored,paired
+kp5,"Kp ≥ 5, Brier",2026,24,2630,0.032984081,2630,0.032984081,0.05513308,-0.03276618,-0.012815637,-0.022148999,scored,paired
+kp5,"Kp ≥ 5, Brier",2026,48,2630,0.032974553,2292,0.033275193,0.046684119,-0.021673777,-0.0063021783,-0.013408926,scored,paired
+kp5,"Kp ≥ 5, Brier",2026,72,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+kp5,"Kp ≥ 5, Brier",2026,96,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+ap,"ap, index units",2024,1,2927,6.4513153,1895,7.478628,12.016359,-5.9615797,-3.0126224,-4.537731,scored,paired
+ap,"ap, index units",2024,3,2927,6.7464981,1894,7.8252376,12.06811,-5.8068049,-2.5792263,-4.2428724,scored,paired
+ap,"ap, index units",2024,6,2926,7.1756664,1893,8.274168,11.856841,-5.0508789,-2.0045776,-3.582673,scored,paired
+ap,"ap, index units",2024,12,2924,7.6754446,1891,8.7763088,11.440508,-4.1708918,-0.93253458,-2.6641992,scored,paired
+ap,"ap, index units",2024,24,2920,7.975,1887,9.1144674,11.534711,-3.8250165,-1.0152716,-2.4202436,scored,paired
+ap,"ap, index units",2024,48,2912,8.1016484,1633,9.072872,10.461727,-2.0943563,-0.67690255,-1.388855,scored,paired
+ap,"ap, index units",2024,72,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+ap,"ap, index units",2024,96,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+ap,"ap, index units",2025,1,2919,7.1555327,2919,7.1555327,11.397054,-5.1264421,-3.4352218,-4.2415213,scored,paired
+ap,"ap, index units",2025,3,2919,7.4018499,2919,7.4018499,11.376841,-4.8218371,-3.2287102,-3.9749911,scored,paired
+ap,"ap, index units",2025,6,2918,7.8666895,2918,7.8666895,11.306374,-4.2911558,-2.7038191,-3.4396845,scored,paired
+ap,"ap, index units",2025,12,2916,8.4756516,2916,8.4756516,11.032579,-3.3418313,-1.8754634,-2.5569274,scored,paired
+ap,"ap, index units",2025,24,2912,9.0487637,2912,9.0487637,10.612294,-2.2655096,-0.87746413,-1.5635303,scored,paired
+ap,"ap, index units",2025,48,2904,9.3987603,2523,9.1129608,10.102259,-1.5400324,-0.44014144,-0.9892982,scored,paired
+ap,"ap, index units",2025,72,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+ap,"ap, index units",2025,96,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+ap,"ap, index units",2026,1,2630,5.6155894,2630,5.6155894,10.241445,-5.6162128,-3.7311571,-4.6258556,scored,paired
+ap,"ap, index units",2026,3,2630,5.8745247,2630,5.8745247,10.355894,-5.4905632,-3.595948,-4.4813693,scored,paired
+ap,"ap, index units",2026,6,2630,6.3448669,2630,6.3448669,10.330038,-4.9700122,-3.08965,-3.9851711,scored,paired
+ap,"ap, index units",2026,12,2630,6.8387833,2630,6.8387833,10.189734,-4.2808807,-2.474237,-3.3509507,scored,paired
+ap,"ap, index units",2026,24,2630,7.3604563,2630,7.3604563,9.8969582,-3.1931981,-1.8850914,-2.5365019,scored,paired
+ap,"ap, index units",2026,48,2630,7.626616,2292,7.5379581,9.1217277,-2.2252072,-0.98784587,-1.5837696,scored,paired
+ap,"ap, index units",2026,72,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+ap,"ap, index units",2026,96,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+dst,"Dst, nT",2024,1,8783,5.5811445,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2024,3,8781,7.4031582,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2024,6,8778,9.2413246,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2024,12,8772,11.41704,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2024,24,8760,13.58478,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2024,48,8736,15.558474,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2024,72,8712,16.588706,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2024,96,8688,16.78422,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2025,1,8759,5.0256169,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2025,3,8757,6.9295988,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2025,6,8754,8.7539616,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2025,12,8748,10.6972,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2025,24,8736,12.208059,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2025,48,8712,14.566469,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2025,72,8688,15.77397,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2025,96,8664,15.693631,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2026,1,7889,4.7164246,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2026,3,7887,6.5494892,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2026,6,7884,8.2184858,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2026,12,7878,9.7104749,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2026,24,7866,11.072433,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2026,48,7842,13.287824,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2026,72,7818,13.959309,0,,,,,,scored,no_verified_comparable_product
+dst,"Dst, nT",2026,96,7794,14.186529,0,,,,,,scored,no_verified_comparable_product
+bt,"Bt ≥ 10 nT, Brier",2024,1,8751,0.036774195,8077,0.03677565,0.15624613,-0.15017358,-0.089796377,-0.11947048,scored,paired
+bt,"Bt ≥ 10 nT, Brier",2024,3,8749,0.048345678,8055,0.048813777,0.15766605,-0.13921182,-0.080249711,-0.108852273,scored,paired
+bt,"Bt ≥ 10 nT, Brier",2024,6,8746,0.062193976,8022,0.06300405,0.16130641,-0.12742209,-0.07003275,-0.09830236,scored,paired
+bt,"Bt ≥ 10 nT, Brier",2024,12,8740,0.077192553,7956,0.078257488,0.1661639,-0.1178386,-0.060304633,-0.087906412,scored,paired
+bt,"Bt ≥ 10 nT, Brier",2024,24,8728,0.088072319,7822,0.088461798,0.16530299,-0.10092651,-0.053683706,-0.076841192,scored,paired
+bt,"Bt ≥ 10 nT, Brier",2024,48,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+bt,"Bt ≥ 10 nT, Brier",2024,72,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+bt,"Bt ≥ 10 nT, Brier",2024,96,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+bt,"Bt ≥ 10 nT, Brier",2025,1,8711,0.048765897,7543,0.051149192,0.19382209,-0.16838149,-0.11633532,-0.142672898,scored,paired
+bt,"Bt ≥ 10 nT, Brier",2025,3,8709,0.060864531,7519,0.063710134,0.19510573,-0.15567069,-0.10663652,-0.131395596,scored,paired
+bt,"Bt ≥ 10 nT, Brier",2025,6,8706,0.074117752,7483,0.077374939,0.19537619,-0.13960837,-0.09525286,-0.118001251,scored,paired
+bt,"Bt ≥ 10 nT, Brier",2025,12,8700,0.089893919,7411,0.093325797,0.19052759,-0.11663143,-0.077210644,-0.097201793,scored,paired
+bt,"Bt ≥ 10 nT, Brier",2025,24,8688,0.10526913,7242,0.11014842,0.18682684,-0.095374318,-0.05823399,-0.07667842,scored,paired
+bt,"Bt ≥ 10 nT, Brier",2025,48,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+bt,"Bt ≥ 10 nT, Brier",2025,72,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+bt,"Bt ≥ 10 nT, Brier",2025,96,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+bt,"Bt ≥ 10 nT, Brier",2026,1,7231,0.03320011,5835,0.034449544,0.13316195,-0.13106936,-0.07022924,-0.098712406,scored,paired
+bt,"Bt ≥ 10 nT, Brier",2026,3,7229,0.040373636,5815,0.041737262,0.13361995,-0.12229362,-0.064130215,-0.091882688,scored,paired
+bt,"Bt ≥ 10 nT, Brier",2026,6,7226,0.048478819,5785,0.051188172,0.13292999,-0.11006644,-0.056436675,-0.081741818,scored,paired
+bt,"Bt ≥ 10 nT, Brier",2026,12,7220,0.060138781,5728,0.063969828,0.13372905,-0.092915524,-0.047991718,-0.069759222,scored,paired
+bt,"Bt ≥ 10 nT, Brier",2026,24,7208,0.070902185,5599,0.076999686,0.13698875,-0.077641889,-0.043524387,-0.059989064,scored,paired
+bt,"Bt ≥ 10 nT, Brier",2026,48,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+bt,"Bt ≥ 10 nT, Brier",2026,72,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+bt,"Bt ≥ 10 nT, Brier",2026,96,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+bs,"Bs ≥ 5 nT, Brier",2024,1,8751,0.049012007,0,,,,,,scored,no_verified_comparable_product
+bs,"Bs ≥ 5 nT, Brier",2024,3,8749,0.055364785,0,,,,,,scored,no_verified_comparable_product
+bs,"Bs ≥ 5 nT, Brier",2024,6,8746,0.061119218,0,,,,,,scored,no_verified_comparable_product
+bs,"Bs ≥ 5 nT, Brier",2024,12,8740,0.065402866,0,,,,,,scored,no_verified_comparable_product
+bs,"Bs ≥ 5 nT, Brier",2024,24,8728,0.066208611,0,,,,,,scored,no_verified_comparable_product
+bs,"Bs ≥ 5 nT, Brier",2024,48,8704,0.066372869,0,,,,,,scored,no_verified_comparable_product
+bs,"Bs ≥ 5 nT, Brier",2024,72,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+bs,"Bs ≥ 5 nT, Brier",2024,96,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+bs,"Bs ≥ 5 nT, Brier",2025,1,8711,0.047218172,0,,,,,,scored,no_verified_comparable_product
+bs,"Bs ≥ 5 nT, Brier",2025,3,8709,0.052567544,0,,,,,,scored,no_verified_comparable_product
+bs,"Bs ≥ 5 nT, Brier",2025,6,8706,0.055740408,0,,,,,,scored,no_verified_comparable_product
+bs,"Bs ≥ 5 nT, Brier",2025,12,8700,0.058238615,0,,,,,,scored,no_verified_comparable_product
+bs,"Bs ≥ 5 nT, Brier",2025,24,8688,0.059533835,0,,,,,,scored,no_verified_comparable_product
+bs,"Bs ≥ 5 nT, Brier",2025,48,8664,0.060173557,0,,,,,,scored,no_verified_comparable_product
+bs,"Bs ≥ 5 nT, Brier",2025,72,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+bs,"Bs ≥ 5 nT, Brier",2025,96,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+bs,"Bs ≥ 5 nT, Brier",2026,1,7231,0.032441182,0,,,,,,scored,no_verified_comparable_product
+bs,"Bs ≥ 5 nT, Brier",2026,3,7229,0.036212217,0,,,,,,scored,no_verified_comparable_product
+bs,"Bs ≥ 5 nT, Brier",2026,6,7226,0.037621095,0,,,,,,scored,no_verified_comparable_product
+bs,"Bs ≥ 5 nT, Brier",2026,12,7220,0.039187379,0,,,,,,scored,no_verified_comparable_product
+bs,"Bs ≥ 5 nT, Brier",2026,24,7208,0.040518774,0,,,,,,scored,no_verified_comparable_product
+bs,"Bs ≥ 5 nT, Brier",2026,48,7184,0.042699237,0,,,,,,scored,no_verified_comparable_product
+bs,"Bs ≥ 5 nT, Brier",2026,72,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+bs,"Bs ≥ 5 nT, Brier",2026,96,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+f107,"F10.7, sfu",2024,1,364,8.658154,364,8.658154,10.0467,-2.12943,-0.7334011,-1.388546,scored,paired
+f107,"F10.7, sfu",2024,3,364,13.48989,364,13.48989,13.98352,-1.481008,0.4797022,-0.49363,scored,paired
+f107,"F10.7, sfu",2024,6,364,13.55947,364,13.55947,13.98626,-1.396764,0.540799,-0.42679,scored,paired
+f107,"F10.7, sfu",2024,12,364,13.55947,364,13.55947,13.98626,-1.396764,0.540799,-0.42679,scored,paired
+f107,"F10.7, sfu",2024,24,364,13.66993,364,13.66993,13.83791,-1.122305,0.7654183,-0.16798,scored,paired
+f107,"F10.7, sfu",2024,48,363,18.35146,363,18.35146,18.30579,-1.468875,1.458994,0.04567,scored,paired
+f107,"F10.7, sfu",2024,72,362,22.91328,362,22.91328,30.29282,-11.05875,-3.967117,-7.37954,scored,paired
+f107,"F10.7, sfu",2024,96,361,27.1776,361,27.1776,31.23269,-7.881911,-0.06948516,-4.05509,scored,paired
+f107,"F10.7, sfu",2025,1,360,6.931889,360,6.931889,7.916667,-1.698361,-0.1253146,-0.984778,scored,paired
+f107,"F10.7, sfu",2025,3,360,10.6773,360,10.6773,11.41111,-1.523999,0.2000806,-0.73381,scored,paired
+f107,"F10.7, sfu",2025,6,360,10.6773,360,10.6773,11.41111,-1.523999,0.2000806,-0.73381,scored,paired
+f107,"F10.7, sfu",2025,12,360,10.71033,360,10.71033,11.43889,-1.520826,0.2011778,-0.72856,scored,paired
+f107,"F10.7, sfu",2025,24,360,10.72608,360,10.72608,11.46389,-1.512108,0.1377084,-0.73781,scored,paired
+f107,"F10.7, sfu",2025,48,359,14.37466,359,14.37466,14.78273,-1.23706,0.4299964,-0.40807,scored,paired
+f107,"F10.7, sfu",2025,72,358,17.68877,358,17.68877,22.08939,-7.587457,-1.279379,-4.40062,scored,paired
+f107,"F10.7, sfu",2025,96,357,20.69623,357,20.69623,22.16807,-4.659845,1.80127,-1.47184,scored,paired
+f107,"F10.7, sfu",2026,1,334,5.48098,334,5.48098,5.58982,-0.6811103,0.4803575,-0.10884,scored,paired
+f107,"F10.7, sfu",2026,3,334,8.545501,334,8.545501,8.386228,-0.6017169,0.8227431,0.159273,scored,paired
+f107,"F10.7, sfu",2026,6,334,8.545501,334,8.545501,8.386228,-0.6017169,0.8227431,0.159273,scored,paired
+f107,"F10.7, sfu",2026,12,334,8.532497,334,8.532497,8.362275,-0.6010408,0.8612986,0.170222,scored,paired
+f107,"F10.7, sfu",2026,24,334,8.727299,334,8.727299,8.311377,-0.4111828,1.171232,0.415922,scored,paired
+f107,"F10.7, sfu",2026,48,333,11.62623,333,11.62623,10.97297,-0.3233896,1.591748,0.65326,scored,paired
+f107,"F10.7, sfu",2026,72,332,14.27421,332,14.27421,14.69578,-2.307731,1.16438,-0.42157,scored,paired
+f107,"F10.7, sfu",2026,96,331,16.44256,331,16.44256,16.29909,-1.579869,1.795863,0.14347,scored,paired
+s10,"S10, sfu",2024,1,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+s10,"S10, sfu",2024,3,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+s10,"S10, sfu",2024,6,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+s10,"S10, sfu",2024,12,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+s10,"S10, sfu",2024,24,365,14.70596,0,,,,,,scored,no_verified_comparable_product
+s10,"S10, sfu",2024,48,364,15.63322,0,,,,,,scored,no_verified_comparable_product
+s10,"S10, sfu",2024,72,363,16.1964,0,,,,,,scored,no_verified_comparable_product
+s10,"S10, sfu",2024,96,362,17.92193,0,,,,,,scored,no_verified_comparable_product
+s10,"S10, sfu",2025,1,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+s10,"S10, sfu",2025,3,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+s10,"S10, sfu",2025,6,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+s10,"S10, sfu",2025,12,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+s10,"S10, sfu",2025,24,364,8.967982,0,,,,,,scored,no_verified_comparable_product
+s10,"S10, sfu",2025,48,363,9.727929,0,,,,,,scored,no_verified_comparable_product
+s10,"S10, sfu",2025,72,362,11.42742,0,,,,,,scored,no_verified_comparable_product
+s10,"S10, sfu",2025,96,361,12.577,0,,,,,,scored,no_verified_comparable_product
+s10,"S10, sfu",2026,1,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+s10,"S10, sfu",2026,3,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+s10,"S10, sfu",2026,6,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+s10,"S10, sfu",2026,12,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+s10,"S10, sfu",2026,24,291,5.123871,0,,,,,,scored,no_verified_comparable_product
+s10,"S10, sfu",2026,48,290,5.745313,0,,,,,,scored,no_verified_comparable_product
+s10,"S10, sfu",2026,72,289,6.699716,0,,,,,,scored,no_verified_comparable_product
+s10,"S10, sfu",2026,96,288,7.664135,0,,,,,,scored,no_verified_comparable_product
+m10,"M10, sfu",2024,1,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+m10,"M10, sfu",2024,3,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+m10,"M10, sfu",2024,6,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+m10,"M10, sfu",2024,12,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+m10,"M10, sfu",2024,24,365,30.77089,0,,,,,,scored,no_verified_comparable_product
+m10,"M10, sfu",2024,48,364,30.40505,0,,,,,,scored,no_verified_comparable_product
+m10,"M10, sfu",2024,72,363,30.17644,0,,,,,,scored,no_verified_comparable_product
+m10,"M10, sfu",2024,96,362,30.48092,0,,,,,,scored,no_verified_comparable_product
+m10,"M10, sfu",2025,1,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+m10,"M10, sfu",2025,3,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+m10,"M10, sfu",2025,6,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+m10,"M10, sfu",2025,12,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+m10,"M10, sfu",2025,24,364,43.4412,0,,,,,,scored,no_verified_comparable_product
+m10,"M10, sfu",2025,48,363,42.0071,0,,,,,,scored,no_verified_comparable_product
+m10,"M10, sfu",2025,72,362,42.66018,0,,,,,,scored,no_verified_comparable_product
+m10,"M10, sfu",2025,96,361,44.49538,0,,,,,,scored,no_verified_comparable_product
+m10,"M10, sfu",2026,1,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+m10,"M10, sfu",2026,3,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+m10,"M10, sfu",2026,6,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+m10,"M10, sfu",2026,12,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+m10,"M10, sfu",2026,24,291,9.117957,0,,,,,,scored,no_verified_comparable_product
+m10,"M10, sfu",2026,48,290,9.881335,0,,,,,,scored,no_verified_comparable_product
+m10,"M10, sfu",2026,72,289,11.10913,0,,,,,,scored,no_verified_comparable_product
+m10,"M10, sfu",2026,96,288,12.02153,0,,,,,,scored,no_verified_comparable_product
+y10,"Y10, sfu",2024,1,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+y10,"Y10, sfu",2024,3,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+y10,"Y10, sfu",2024,6,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+y10,"Y10, sfu",2024,12,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+y10,"Y10, sfu",2024,24,365,20.9512,0,,,,,,scored,no_verified_comparable_product
+y10,"Y10, sfu",2024,48,364,21.54553,0,,,,,,scored,no_verified_comparable_product
+y10,"Y10, sfu",2024,72,363,22.46152,0,,,,,,scored,no_verified_comparable_product
+y10,"Y10, sfu",2024,96,362,24.01107,0,,,,,,scored,no_verified_comparable_product
+y10,"Y10, sfu",2025,1,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+y10,"Y10, sfu",2025,3,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+y10,"Y10, sfu",2025,6,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+y10,"Y10, sfu",2025,12,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+y10,"Y10, sfu",2025,24,364,15.93313,0,,,,,,scored,no_verified_comparable_product
+y10,"Y10, sfu",2025,48,363,17.04757,0,,,,,,scored,no_verified_comparable_product
+y10,"Y10, sfu",2025,72,362,17.45206,0,,,,,,scored,no_verified_comparable_product
+y10,"Y10, sfu",2025,96,361,18.02428,0,,,,,,scored,no_verified_comparable_product
+y10,"Y10, sfu",2026,1,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+y10,"Y10, sfu",2026,3,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+y10,"Y10, sfu",2026,6,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+y10,"Y10, sfu",2026,12,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+y10,"Y10, sfu",2026,24,291,8.556166,0,,,,,,scored,no_verified_comparable_product
+y10,"Y10, sfu",2026,48,290,9.650249,0,,,,,,scored,no_verified_comparable_product
+y10,"Y10, sfu",2026,72,289,10.33946,0,,,,,,scored,no_verified_comparable_product
+y10,"Y10, sfu",2026,96,288,11.63546,0,,,,,,scored,no_verified_comparable_product
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2024,1,1459,4.263225,1331,4.130725,10.01673,-7.349784,-4.555327,-5.886005,scored,paired
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2024,3,1459,4.344996,1328,4.209581,9.53969,-6.705743,-4.070346,-5.330109,scored,paired
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2024,6,1459,4.3896,1326,4.252928,9.535531,-6.664765,-4.03518,-5.282603,scored,paired
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2024,12,1458,4.455669,1315,4.329865,9.121044,-6.041839,-3.61176,-4.791179,scored,paired
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2024,24,1456,4.652473,1288,4.555809,8.459238,-5.051677,-2.832646,-3.903429,scored,paired
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2024,48,1452,4.83726,0,,,,,,scored,no_eligible_pairs
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2024,72,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2024,96,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2025,1,1459,1.97123,1306,2.020031,5.797779,-4.919665,-2.78361,-3.777748,scored,paired
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2025,3,1459,2.139297,1301,2.184997,5.510794,-4.405742,-2.362482,-3.325797,scored,paired
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2025,6,1459,2.204481,1282,2.252271,5.470666,-4.331515,-2.256033,-3.218395,scored,paired
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2025,12,1458,2.36423,1251,2.416182,5.277233,-3.945159,-1.907916,-2.861051,scored,paired
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2025,24,1456,2.606541,1187,2.697501,4.98663,-3.41533,-1.298129,-2.289129,scored,paired
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2025,48,1452,2.90744,0,,,,,,scored,no_eligible_pairs
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2025,72,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2025,96,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2026,1,479,1.856209,468,1.842567,4.493726,-3.523732,-1.964515,-2.651159,scored,paired
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2026,3,479,1.9213,468,1.90913,4.226716,-3.096352,-1.644052,-2.317586,scored,paired
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2026,6,479,2.012656,468,2.008733,4.205438,-2.981472,-1.511114,-2.196705,scored,paired
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2026,12,478,2.262862,467,2.254739,4.134504,-2.653272,-1.189543,-1.879765,scored,paired
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2026,24,476,2.657203,465,2.627677,3.857414,-2.035187,-0.4209445,-1.229737,scored,paired
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2026,48,472,3.022343,0,,,,,,scored,no_eligible_pairs
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2026,72,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+atmos,"JB2008 orbital point density, 10⁻¹³ kg/m³",2026,96,0,,0,,,,,,outside_native_horizons,outside_argus_horizons
+eta,"CME arrival time, h",2024,1,41,11.1321,16,7.88125,10.1792,-8.09595,3.78253,-2.29795,scored,paired
+eta,"CME arrival time, h",2024,3,41,11.1321,16,7.88125,10.1792,-8.09595,3.78253,-2.29795,scored,paired
+eta,"CME arrival time, h",2024,6,41,11.1321,16,7.88125,10.1792,-8.09595,3.78253,-2.29795,scored,paired
+eta,"CME arrival time, h",2024,12,41,11.1321,16,7.88125,10.1792,-8.09595,3.78253,-2.29795,scored,paired
+eta,"CME arrival time, h",2024,24,40,10.1738,16,5.69792,10.1792,-9.4824,0.251224,-4.48128,scored,paired
+eta,"CME arrival time, h",2024,48,25,11.218,7,5.10238,14.9643,-15.3557,-2.39286,-9.86192,scored,paired
+eta,"CME arrival time, h",2024,72,4,23.2708,0,,,,,,scored,no_eligible_pairs
+eta,"CME arrival time, h",2024,96,0,,0,,,,,,no_eligible_ETA,no_eligible_pairs
+eta,"CME arrival time, h",2025,1,31,9.48925,10,12.2983,11.1017,-2.16667,4.92421,1.1966,scored,paired
+eta,"CME arrival time, h",2025,3,31,9.48925,10,12.2983,11.1017,-2.16667,4.92421,1.1966,scored,paired
+eta,"CME arrival time, h",2025,6,31,9.48925,10,12.2983,11.1017,-2.16667,4.92421,1.1966,scored,paired
+eta,"CME arrival time, h",2025,12,31,9.48925,10,12.2983,11.1017,-2.16667,4.92421,1.1966,scored,paired
+eta,"CME arrival time, h",2025,24,30,9.89944,9,13.5056,11.8019,-2.04162,5.60014,1.7037,scored,paired
+eta,"CME arrival time, h",2025,48,19,9.42281,4,15.4875,14.0583,,,1.4292,scored,paired
+eta,"CME arrival time, h",2025,72,4,25.9833,2,26.7,20.2,,,6.5,scored,paired
+eta,"CME arrival time, h",2025,96,1,35.9333,0,,,,,,scored,no_eligible_pairs
+eta,"CME arrival time, h",2026,1,36,9.79954,12,10.6389,14.1403,-11.0242,3.87268,-3.5014,scored,paired
+eta,"CME arrival time, h",2026,3,36,9.79954,12,10.6389,14.1403,-11.0242,3.87268,-3.5014,scored,paired
+eta,"CME arrival time, h",2026,6,36,9.79954,12,10.6389,14.1403,-11.0242,3.87268,-3.5014,scored,paired
+eta,"CME arrival time, h",2026,12,36,9.83241,11,11.0424,14.8727,-11.9837,4.22365,-3.8303,scored,paired
+eta,"CME arrival time, h",2026,24,35,9.90238,9,9.90556,17.2833,-14.1975,-1.28417,-7.37774,scored,paired
+eta,"CME arrival time, h",2026,48,25,10.1367,4,15.1917,22.1,,,-6.9083,scored,paired
+eta,"CME arrival time, h",2026,72,5,18.3967,1,21.6667,24.9333,,,-3.2666,scored,paired
+eta,"CME arrival time, h",2026,96,0,,0,,,,,,no_eligible_ETA,no_eligible_pairs

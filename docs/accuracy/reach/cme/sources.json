@@ -1,0 +1,11 @@
+{
+  "notification_files": {
+    "data/experiments/proswin_cme_v1/download.json": 984,
+    "data/mnt/accuracy_reach/plasma/donki_notifications/manifest.json": 160
+  },
+  "scoreboard_records": 462,
+  "matched_arrival_times": 159,
+  "published_event_run_etas": 918,
+  "also_in_donki_export": 833,
+  "extra_months_sha256": "e5695c4e6945f0d890514eaac37aa5b3535533ca04b7b02e13f854b8c1574f27"
+}

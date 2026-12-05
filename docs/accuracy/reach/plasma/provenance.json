@@ -1,0 +1,317 @@
+{
+  "analysis_cutoff_exclusive": "2026-12-05T00:00:00+00:00",
+  "truth": "NASA OMNI2 hourly space-shifted near-Earth speed, proton density, proton temperature. UTC stamps start hours; labels available at end. Revised historical hourly inputs assumed usable at close.",
+  "omni2_2026_url": "https://spdf.gsfc.nasa.gov/pub/data/omni/low_res_omni/omni2_2026.dat",
+  "frozen_2026_parity": [
+    {
+      "issue": "2026-03-08T05:00:00+00:00",
+      "v_mode_at_24": "fallback",
+      "target": "v",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-03-08T05:00:00+00:00",
+      "v_mode_at_24": "fallback",
+      "target": "n",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-03-08T05:00:00+00:00",
+      "v_mode_at_24": "fallback",
+      "target": "t",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-05-13T20:00:00+00:00",
+      "v_mode_at_24": "fallback",
+      "target": "v",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-05-13T20:00:00+00:00",
+      "v_mode_at_24": "fallback",
+      "target": "n",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-05-13T20:00:00+00:00",
+      "v_mode_at_24": "fallback",
+      "target": "t",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-07-19T02:00:00+00:00",
+      "v_mode_at_24": "fallback",
+      "target": "v",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-07-19T02:00:00+00:00",
+      "v_mode_at_24": "fallback",
+      "target": "n",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-07-19T02:00:00+00:00",
+      "v_mode_at_24": "fallback",
+      "target": "t",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-10-12T00:00:00+00:00",
+      "v_mode_at_24": "issued",
+      "target": "v",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-10-12T00:00:00+00:00",
+      "v_mode_at_24": "issued",
+      "target": "n",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-10-12T00:00:00+00:00",
+      "v_mode_at_24": "issued",
+      "target": "t",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-10-14T07:00:00+00:00",
+      "v_mode_at_24": "issued",
+      "target": "v",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-10-14T07:00:00+00:00",
+      "v_mode_at_24": "issued",
+      "target": "n",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-10-14T07:00:00+00:00",
+      "v_mode_at_24": "issued",
+      "target": "t",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-10-26T14:00:00+00:00",
+      "v_mode_at_24": "issued",
+      "target": "v",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-10-26T14:00:00+00:00",
+      "v_mode_at_24": "issued",
+      "target": "n",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-10-26T14:00:00+00:00",
+      "v_mode_at_24": "issued",
+      "target": "t",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-03-16T00:00:00+00:00",
+      "v_mode_at_24": "reconstructed",
+      "target": "v",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-03-16T00:00:00+00:00",
+      "v_mode_at_24": "reconstructed",
+      "target": "n",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-03-16T00:00:00+00:00",
+      "v_mode_at_24": "reconstructed",
+      "target": "t",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-04-22T00:00:00+00:00",
+      "v_mode_at_24": "reconstructed",
+      "target": "v",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-04-22T00:00:00+00:00",
+      "v_mode_at_24": "reconstructed",
+      "target": "n",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-04-22T00:00:00+00:00",
+      "v_mode_at_24": "reconstructed",
+      "target": "t",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-05-26T00:00:00+00:00",
+      "v_mode_at_24": "reconstructed",
+      "target": "v",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-05-26T00:00:00+00:00",
+      "v_mode_at_24": "reconstructed",
+      "target": "n",
+      "leads": 8,
+      "max_abs_error": 0.0
+    },
+    {
+      "issue": "2026-05-26T00:00:00+00:00",
+      "v_mode_at_24": "reconstructed",
+      "target": "t",
+      "leads": 8,
+      "max_abs_error": 0.0
+    }
+  ],
+  "folds": [
+    {
+      "test": 2024,
+      "train_start": "2011-01-01",
+      "base_train_end_exclusive": "2023-01-01",
+      "selection_start": "2023-01-01",
+      "selection_end_exclusive": "2023-10-01",
+      "calibration_end_exclusive": "2024-01-01",
+      "dlinear_selection": "Jan\u2013Sep for refits; 2026 retains the registered 2025 selection",
+      "raw_test_observed": {
+        "v": "2024-12-31T23:00:00+00:00",
+        "n": "2024-12-31T23:00:00+00:00",
+        "t": "2024-12-31T23:00:00+00:00"
+      }
+    },
+    {
+      "test": 2025,
+      "train_start": "2011-01-01",
+      "base_train_end_exclusive": "2024-01-01",
+      "selection_start": "2024-01-01",
+      "selection_end_exclusive": "2024-10-01",
+      "calibration_end_exclusive": "2025-01-01",
+      "dlinear_selection": "Jan\u2013Sep for refits; 2026 retains the registered 2025 selection",
+      "raw_test_observed": {
+        "v": "2025-12-31T23:00:00+00:00",
+        "n": "2025-12-31T23:00:00+00:00",
+        "t": "2025-12-31T23:00:00+00:00"
+      }
+    },
+    {
+      "test": 2026,
+      "train_start": "2011-01-01",
+      "base_train_end_exclusive": "2025-01-01",
+      "selection_start": "2025-01-01",
+      "selection_end_exclusive": "2025-10-01",
+      "calibration_end_exclusive": "2026-01-01",
+      "dlinear_selection": "Jan\u2013Sep for refits; 2026 retains the registered 2025 selection",
+      "raw_test_observed": {
+        "v": "2026-11-23T01:00:00+00:00",
+        "n": "2026-11-23T01:00:00+00:00",
+        "t": "2026-11-23T01:00:00+00:00"
+      }
+    }
+  ],
+  "files_sha256": {
+    "apps/prophet/src/prophet/services/generation/products.py": "c3b74faf0482a0e360d472545b1249bbd168924d7fd4aa7e203682c039e88d77",
+    "configs/models/solar-wind-density.json": "2173a405624c761123021c8cfa914e898744df71fc32e6d5a5953f911e9a9c52",
+    "configs/models_registry.yaml": "b090c67befe585cca56166830977548a91502952861fb87430f6fa0bc96fb923",
+    "data/clean/omni_hourly/omni_2010.parquet": "c817987f4bfff47f9312ad4f29098822c0c454fdd92492b2cecaf8e4aa52deca",
+    "data/clean/omni_hourly/omni_2011.parquet": "19247b7ba2c1e2de7995c0f8042cdc25c54d3ee072e13d25a42b323c3f8db44a",
+    "data/clean/omni_hourly/omni_2012.parquet": "e0847c2bdfa0775de6f50bda9cd836ccc2aa688888a3f20bac8a8e783ee797ef",
+    "data/clean/omni_hourly/omni_2013.parquet": "835fbd87cf413773647398ec3c503791780d2b27c35406e876aab6066a3993d6",
+    "data/clean/omni_hourly/omni_2014.parquet": "0fea1054b8da02a37472b5f3b6127f05febfaebdd7c56d9dd0a6dbcbe8b25a53",
+    "data/clean/omni_hourly/omni_2015.parquet": "ac26e18848014ec32a096f9463067c1a95b559fe6bc2eed4dcc162392abb9ca5",
+    "data/clean/omni_hourly/omni_2016.parquet": "03860fb47dd6aa9257563f26096f4bd42e8a33d56fbb99626ea32611b8775fa7",
+    "data/clean/omni_hourly/omni_2017.parquet": "67fc3e7ca30877ec7532d65809b7078671c3a2595521dbcdda3e4f4c7a1b3a70",
+    "data/clean/omni_hourly/omni_2018.parquet": "cffb1143322f49a9d18c8aab0389d49b34567b57b1355ec637a1023e13c7cdc3",
+    "data/clean/omni_hourly/omni_2019.parquet": "3b8557f7300e62ab09fc586ef741e63e8b600be525aae836b6fdd3fbb320d3c0",
+    "data/clean/omni_hourly/omni_2020.parquet": "968486578a5809fd2bb638cfc1bee432c7ad3a4230f66d0e4a2f5b350e655c29",
+    "data/clean/omni_hourly/omni_2021.parquet": "03fd92148353f92d06315af73edfd81c29e2a3a7f95b3739f1737138d3157729",
+    "data/clean/omni_hourly/omni_2022.parquet": "daeb38a653b62d7e2af1c7553b2aa6605cda0aacbc4f9d265e1c18c3da4cca99",
+    "data/clean/omni_hourly/omni_2023.parquet": "8fd9713c9d3263bd34952e0da94877972522c5755c1bb01f97f594b160399c21",
+    "data/clean/omni_hourly/omni_2024.parquet": "aa3420cc16ccbb8c297e4b053d21d11145d4d9012449812fa03dcd5de26a41c3",
+    "data/clean/omni_hourly/omni_2025.parquet": "dfe2b68ceb2b601541e3287ca84c5f8337899e9bc36cdfcb93623e47fbea1872",
+    "data/experiments/accuracy_reach_v1/plasma/density_2024.json": "5d033bf9aaf4a346e767e3a73d7fde21046ec4d7fcdd05580a63dc25ac64f33e",
+    "data/experiments/accuracy_reach_v1/plasma/density_2025.json": "a21fbb280b5cf1a156c63c8e94852ae210a3ff7248cfb5af63c5a8d89d4f04fe",
+    "data/experiments/accuracy_reach_v1/plasma/n_2024.parquet": "dc04e711015d7046ec69283b925a2a8cf374b7aad30b0ea13978600f2124e27b",
+    "data/experiments/accuracy_reach_v1/plasma/n_2025.parquet": "c1ce4e2ade9ad59190d92dc8db20e40f103a6541f47a5c916105b523ddaab823",
+    "data/experiments/accuracy_reach_v1/plasma/n_2026.parquet": "119c915d34e2696f89214de76b0719379de6f11daf57d402f245d2ce0f80d7ef",
+    "data/experiments/accuracy_reach_v1/plasma/speed_dlinear_2024.joblib": "dc644e6afcf1ca0ca8d3a8583ccaca95a6568802413d64b70cbe7c9482595195",
+    "data/experiments/accuracy_reach_v1/plasma/speed_dlinear_2025.joblib": "75c8ba2248a98920acbecad80fcd3757a33125a446468ac3ad85f68a0a31aa61",
+    "data/experiments/accuracy_reach_v1/plasma/t_2024.parquet": "9d5a41861b3acb8b7a45c1073a796067918a169da7cc204c66fcb7bbc0c7a377",
+    "data/experiments/accuracy_reach_v1/plasma/t_2025.parquet": "8df37ffa9a4fa5c3114b4c1051c5c3b37993f595d2c1d7db597c7a211904c15e",
+    "data/experiments/accuracy_reach_v1/plasma/t_2026.parquet": "922f38f03ef8979853a3b657c86e9833e4d0bbccd38537518af7ed65a474fe37",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2024_12_t_history.txt": "22037ce5bcaa5127bf3578fc87782fd08608bf268e59125677fc7b63d42e0c4f",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2024_12_tnv_history.txt": "73a2c272763d3d223fc5022eb14eaf80bff7564494af0481329926de219cb998",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2024_1_t_history.txt": "f77f8163fac72c2ae730480180f987c3e098ba7cb4e78deb84a30db3a12413f3",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2024_1_tnv_history.txt": "6a96b78e72a3be745b1e53f321a67c00aefdd19a4bef929fe729cf7ebc9c426b",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2024_24_t_history.txt": "5ee0ff87df07a2aae397e66e92ba7d6f5d810ca09a60d830cd20628236ccf7b0",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2024_24_tnv_history.txt": "c575b2802cf240fcb4902d184b642fdb32a07cf3ed16473bb73715b9e040d244",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2024_3_t_history.txt": "ce32ab9a10cb98726358f94e27d24b5fe1e01492cfdc16cf372f7b38b7b327cc",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2024_3_tnv_history.txt": "f8e88d8204cb29e7bad56fba11129736468f8db3c88d65ce44deb0b247226ef5",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2024_48_t_history.txt": "ca8c8e1fcf0690392c77d0134562e446819864fdb0eefac81163eefc76ba06a4",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2024_48_tnv_history.txt": "6e689282af017ffd6ea159a5559d963a44a96fbc07f9c8d2445b5faacc06c90f",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2024_6_t_history.txt": "ed2abdaf0d9c4eac7b843c7180cac3ca8bc7f26902e3171219a6e60aa5f7355f",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2024_6_tnv_history.txt": "c5ce5ca595c0adffa8de9b4b66090fba40127e824805e854e6cc4ba3dc07a0a9",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2024_72_t_history.txt": "bcb4116a3d3021f90e0897f330ee3f6c1201ddfcd7012fb8ae02061c8703c54c",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2024_72_tnv_history.txt": "d3b1666b4e9e2c155837f1433ae1681193ca2a304b9a5847f79a23db93fc8dd5",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2024_96_t_history.txt": "36ad203bef2fe068098e001f0b73f8190baf10e30d3e084c0dafc02296646290",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2024_96_tnv_history.txt": "aac843c4e3bac2bc9b88905b99f680eb65f096970aac852904e5b377267963a9",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2025_12_t_history.txt": "b1ea3255e0233edb883c95d317a53b04c75b7776713f8c68307af420fcdc263e",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2025_12_tnv_history.txt": "3e9bfd82c397aa25723e174b597c6a4fc12a71b721fbea52af8d1f6c773c38f3",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2025_1_t_history.txt": "df151128ca023fdf76d96dd91d67e4cdedeb7a8e6c1594d0fe90f0a2f29fe7a1",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2025_1_tnv_history.txt": "83dacfec64880079eccc381e51a0fcc42eefb9959ac1fee2d17cc778705ba9fc",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2025_24_t_history.txt": "2d3dbfd38d7623a71883206dac7736ec43a6d6de341159cc59381df8da8a4cee",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2025_24_tnv_history.txt": "cb18b62581a0f4639ce4ee7e4a517cd6018c7c329851a678154ccc909472b9cd",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2025_3_t_history.txt": "c8fad0a637058003ca8d977bf0bfddd0c3c541151f9a96bc52bf85784cd691b9",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2025_3_tnv_history.txt": "277d9c527be61b743c247e796e401417694ddc1aefc97f7fed225ffdfd6f7f07",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2025_48_t_history.txt": "ee6dd91164ca3ef0b424f442eeced4a4aface1e83ee50c5df989447c9922832d",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2025_48_tnv_history.txt": "d326a38e0c29e418b038a17b3d7232c58578f49d87636d0336bf6b9a0fb43582",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2025_6_t_history.txt": "6498c7c59cddb4bb76263a1bab2d00f23358a9f2afe419c454a101f1dc471a96",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2025_6_tnv_history.txt": "0bb35def5f387b02223d61681adc220a789808881453bdacc04a5a8a2cde3476",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2025_72_t_history.txt": "d2f41a03e498762ad7820cad04dfbeb317c719d07d2b3cc633a33dca2d11358a",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2025_72_tnv_history.txt": "75e29c8f0c236c0a36249465d544245736e4a3cf8ea3dbca096d1d888bec2ba6",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2025_96_t_history.txt": "5016beb38cc0525942774bfa867847e6521bf30cccbb6f3013c15aea292fd059",
+    "data/experiments/accuracy_reach_v1/plasma/temp_2025_96_tnv_history.txt": "3095ba5de67740e4e91c73618d58b44bac50ca2ca382e871476e0eb1a697bc34",
+    "data/experiments/accuracy_reach_v1/plasma/v_2024.parquet": "93dcd65a3197a3d1bd3b7d53c86f71fe5c199831669204d911419accdb7952ee",
+    "data/experiments/accuracy_reach_v1/plasma/v_2025.parquet": "5e13d21fbb1c4cbdeedeb917e4630295720dc9e2b5294acf35764a29d0670386",
+    "data/experiments/accuracy_reach_v1/plasma/v_2026.parquet": "81164f7af96458654f2f4d6c45410ed4d3ce60671a0b0d4e3a4c6f5697d06ba6",
+    "data/experiments/kp_background_v2/encoder_source/publication.csv": "a509c1dd53cb72409dd1a744478edaf69e9b5bf3ca50b587e1bfe69e40a5aad8",
+    "data/experiments/proswin_check_v1/downloads/predictions_on_new_data.zip": "78705d8f79bf88090e3f561a16ac67e4ced7c6423f25f3160d8f681df28c24bc",
+    "data/experiments/proswin_shadow_2025_2026_v1/predictions.csv": "08321d3204172b218b2e1f51b6a5c378b6473901dab8e777d0ea94a67ed0f3f6",
+    "data/experiments/speed_background_v1/final_blend/issued_autumn/issued_records.parquet": "a56fc07c817f44654eb89d9a1c93e67dba2eda57d0815a02ede923e37d304667",
+    "data/mnt/accuracy_reach/plasma/omni2_2026.dat.gz": "5ce50d10340d32ddb75f4a777e58f580c6727e212d19447dffd75d206f74184a",
+    "data/models/argus-plasma-speed-dlinear-2026-v2.joblib": "7dafb879ef417dc7648f33900eb586b2a75debbdb02315ca8fe1e61e8dcd1d2b",
+    "data/models/argus-plasma-speed-proswin-2026-v3.joblib": "bab0f5ec8495479a1dfea60926e7dedb577c023f0335694ca33a6c8f26347fbc",
+    "data/models/argus-plasma-temperature-proswin-v1.joblib": "cb876402227b108ab5b899a7adecc66991eb433c3fde759620595b61f9613c20",
+    "notebooks/workflows/revalidation/density_recent.py": "8dde995eaaeddfa682bec1e2ea86a782ec5def0b29279027067c66b2f9bcab34",
+    "notebooks/workflows/revalidation/temperature.py": "e862a3be6cf8ad7360abcd0f1cef120f7a6a651027c677ed7c3a3b099487bb06",
+    "notebooks/workflows/solar_events/enlil_context_features.py": "5538c5a166f2307fa73d99082fd1d62175daec726126bc2963032a1f5e2e5141"
+  }
+}

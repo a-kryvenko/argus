@@ -1,51 +1,172 @@
-# Operational forecast comparison
+# General Accuracy Report
 
-[Methodology and details](METHODOLOGY.md)
+Each comparison scores Argus and the archived forecasts on the same targets at each lead. The 2026 cutoff is 4 December UTC or earlier, depending on the dataset. [Methodology](METHODOLOGY.md)
 
-January–June 2026 replay. **Background** excludes catalogued ICMEs and the following 24 h. **CME arrival** covers the first complete 6 h for L1 metrics and 12 h for geomagnetic indices. Pairs share targets and a cutoff. ENLIL availability is estimated from creation and archive timestamps for CME runs. [ICME catalog](https://spdf.gsfc.nasa.gov/pub/pre_generated_plots/ace/level3/icmetable2.html) · [NOAA WSA–ENLIL archive](https://registry.opendata.aws/noaa-wsa-enlil/)
+[Solar wind](#solar-wind) · [Geomagnetic activity](#geomagnetic-activity-and-magnetic-field) · [Solar flux](#solar-flux) · [Thermosphere and CME](#thermosphere-and-cme-arrivals) · [L1 updates](#updates-after-a-detected-l1-front)
 
-## Wind and geomagnetic activity
+## Solar wind
 
-![Solar Wind MAE at +24h](operational-comparison/wind-mae.svg)
+![Solar wind speed, MAE (km/s) against lead hours for 2024, 2025 and 2026](reach/wind_speed_mae_by_year.png)
 
-Speed uses the DLinear fallback with CME correction. Paired 95% intervals favor Argus for background speed and density and include zero at arrival. Temperature compares Argus proton temperature with ENLIL single-fluid temperature.
+[CSV](reach/plasma/speed_curve.csv)
 
-![ap MAE at +12h/+24h](operational-comparison/ap-mae.svg)
+![Proton density, MAE (cm⁻³) against lead hours for 2024, 2025 and 2026](reach/figures/n.png)
 
-Background ap uses +24 h. Arrival forecasts were issued at least 12 h before the front. NOAA ap is derived from the SWPC Kp bulletin. [SWPC forecast](https://www.swpc.noaa.gov/products/3-day-geomagnetic-forecast) · [Kp and ap definitions](https://kp.gfz.de/en/about-kp)
+[CSV](reach/plasma/other_hourly_curves.csv) · `target=n`
 
-**Argus Dst at +24h**
+![Proton temperature, MAE (kK) against lead hours for 2024, 2025 and 2026](reach/figures/t.png)
 
-| Regime | Pairs | MAE (nT) | 80% interval coverage |
-| --- | ---: | ---: | ---: |
-| Background | 3,429 | 10.26 | 84% |
-| CME arrival | 193 | 22.61 | 56% |
+[CSV](reach/plasma/other_hourly_curves.csv) · `target=t`
 
-NOAA Geospace forecasts Dst 30–60 min ahead. No public +24 h archive was found for the replay period. [NOAA Geospace](https://www.spaceweather.gov/products/geospace-geomagnetic-activity-plot)
+### Speed exceedance probabilities
 
-## Fast updates after L1 detection
+![Wind speed ≥ 450 km/s, Brier score against lead hours for 2024, 2025 and 2026](reach/figures/v450.png)
 
-![Kp/Bt error at +6h](operational-comparison/threshold-scores-6h.svg)
+[CSV](reach/plasma/other_hourly_curves.csv) · `target=v450`
 
-Complete intervals end within 6 h of issue. Argus assumes a 15-minute receipt delay and alerts at P ≥ 0.5. Brier scores use 0/1 probabilities for NOAA’s SWPC Kp and WSA–ENLIL Bt thresholds. ENLIL omits the ejecta’s internal field. [Fast Bt](frozen/2026-11-26-bt-fast-l1-v1/README.md) · [Fast Kp/ap](frozen/2026-11-26-kp-ap-fast-l1-v1/README.md) · [ENLIL cone model](https://doi.org/10.1088/0067-0049/213/2/21)
+![Wind speed ≥ 500 km/s, Brier score against lead hours for 2024, 2025 and 2026](reach/figures/v500.png)
 
-ap MAE by +6 h was 17.03 for Argus and 20.22 for NOAA (58 pairs, 95% CI for the difference includes zero). [Threshold scores](operational-comparison/threshold-horizons.csv)
+[CSV](reach/plasma/other_hourly_curves.csv) · `target=v500`
 
-## F10.7
+![Wind speed ≥ 600 km/s, Brier score against lead hours for 2024, 2025 and 2026](reach/figures/v600.png)
 
-![F10.7 MAE at +24h/+48h](operational-comparison/f107-mae.svg)
+[CSV](reach/plasma/other_hourly_curves.csv) · `target=v600`
 
-The replay uses Penticton measurements from NOAA’s 22:00 UTC bulletin. Paired 95% intervals include zero on both leads. The table shows **Argus / NOAA** MAE in sfu, grouping CME arrivals by UTC date. [NOAA RSGA archive](https://www.ngdc.noaa.gov/stp/space-weather/swpc-products/daily_reports/reports_solar_geophysical_activity/) · [Scores](operational-comparison/f107-scores.csv) · [Provenance](operational-comparison/f107-provenance.json)
+## Geomagnetic activity and magnetic field
 
-| Lead | Background MAE, sfu | Arrival-date MAE, sfu |
-| --- | --- | --- |
-| +24h | 5.50 / 5.95, 121 pairs | 6.94 / 6.81, 16 pairs |
-| +48h | 8.83 / 8.95, 120 pairs | 9.99 / 9.19, 16 pairs |
+NOAA ap is derived from its Kp forecast.
 
-## CME ETA and other outputs
+![Kp index, MAE (Kp points) against lead hours for 2024, 2025 and 2026](reach/figures/kp.png)
 
-- **CME ETA.** Argus uses NASA DONKI/WSA–ENLIL. Historical MAE on matched hits was 10.8 h for NASA M2M, 12.8 h for NOAA and 13.7 h for Met Office. [NASA Scoreboard, Table 3](https://doi.org/10.1029/2024SW003951)
-- **Thermospheric density.** In the 2025 GRACE-FO replay at +24 h, JB2008 / DTM2020 with fixed drivers had MAPE 20.3% / 19.4% in background (902 pairs) and 36.1% / 26.8% in the first 12 h after arrival (254 pairs). [Model and observations](ATMOSPHERIC.md)
-- **S10, M10 and Y10.** No paired operational evaluation by regime. [SET data](https://spacewx.com/current-data/)
+[CSV](reach/geomag/hourly_curves.csv) · `target=kp`
 
-[Scores and replay sources](operational-comparison/scores.csv)
+![ap index, MAE (ap units) against lead hours for 2024, 2025 and 2026](reach/figures/ap.png)
+
+[CSV](reach/geomag/hourly_curves.csv) · `target=ap`
+
+![Dst index, MAE (nT) against lead hours for 2024, 2025 and 2026](reach/figures/dst.png)
+
+[CSV](reach/geomag/hourly_curves.csv) · `target=dst`
+
+![Dst index, MAE (nT) against lead hours for 2024, 2025 and 2026](reach/figures/dst_livedst.png)
+
+[CSV](reach/geomag/livedst_curve.csv)
+
+LiveDst reaches +5 h at the hourly cutoffs. NOAA Geospace forecasts Dst about 30–60 minutes ahead. [NOAA Geospace](https://www.spaceweather.gov/products/geospace-geomagnetic-activity-plot)
+
+![Kp ≥ 5, Brier score against lead hours for 2024, 2025 and 2026](reach/figures/kp5.png)
+
+[CSV](reach/geomag/hourly_curves.csv) · `target=kp5`
+
+![Total field ≥ 10 nT, Brier score against lead hours for 2024, 2025 and 2026](reach/figures/bt10.png)
+
+[CSV](reach/geomag/hourly_curves.csv) · `target=bt10`
+
+![Southward field ≥ 5 nT, Brier score against lead hours for 2024, 2025 and 2026](reach/figures/bs5.png)
+
+[CSV](reach/geomag/hourly_curves.csv) · `target=bs5`
+
+<details>
+<summary>Other Kp, Bt and Bs thresholds</summary>
+
+![Kp ≥ 4, Brier score against lead hours for 2024, 2025 and 2026](reach/figures/kp4.png)
+
+[CSV](reach/geomag/hourly_curves.csv) · `target=kp4`
+
+![Kp ≥ 6, Brier score against lead hours for 2024, 2025 and 2026](reach/figures/kp6.png)
+
+[CSV](reach/geomag/hourly_curves.csv) · `target=kp6`
+
+![Total field ≥ 5 nT, Brier score against lead hours for 2024, 2025 and 2026](reach/figures/bt5.png)
+
+[CSV](reach/geomag/hourly_curves.csv) · `target=bt5`
+
+![Total field ≥ 15 nT, Brier score against lead hours for 2024, 2025 and 2026](reach/figures/bt15.png)
+
+[CSV](reach/geomag/hourly_curves.csv) · `target=bt15`
+
+![Southward field ≥ 10 nT, Brier score against lead hours for 2024, 2025 and 2026](reach/figures/bs10.png)
+
+[CSV](reach/geomag/hourly_curves.csv) · `target=bs10`
+
+![Southward field ≥ 15 nT, Brier score against lead hours for 2024, 2025 and 2026](reach/figures/bs15.png)
+
+[CSV](reach/geomag/hourly_curves.csv) · `target=bs15`
+
+</details>
+
+## Solar flux
+
+![F10.7 solar flux, MAE (sfu) against lead hours for 2024, 2025 and 2026](reach/figures/f107.png)
+
+[CSV](reach/solar/f107_cls_curve.csv)
+
+The 2024 three-way comparison starts with the 31 May target. Each date has one observed flux. [Full Argus–NOAA sample (CSV)](reach/solar/curves.csv) · `target=f107`
+
+## Thermosphere and CME arrivals
+
+![Thermospheric density, MAE (10⁻¹³ kg/m³) against lead hours for 2024, 2025 and 2026](reach/figures/atmos.png)
+
+[CSV](reach/solar/curves.csv) · `target=atmos`
+
+At +43 h there are 8 matched orbital samples in 2024, 1 in 2025 and 0 in 2026. Paired coverage ends there.
+
+![CME arrival time, MAE (hours) against lead hours for 2024, 2025 and 2026](reach/figures/eta.png)
+
+[CSV](reach/cme/hourly_scores.csv)
+
+Lead is measured back from the observed CME arrival. Some long-lead scores cover only one or two arrivals.
+
+## Updates after a detected L1 front
+
+Lead runs from first detection to the start of the target interval. Points mark the upper edge of each one-hour bin.
+
+![L1 update · Wind speed, MAE (km/s) against lead hours for 2024, 2025 and 2026](reach/figures/fast_0_v.png)
+
+[CSV](reach/fast_l1/lead_bands.csv) · `stage=0, target=v, threshold=0`
+
+![L1 update · Kp, MAE (Kp points) against lead hours for 2024, 2025 and 2026](reach/figures/fast_0_kp.png)
+
+[CSV](reach/fast_l1/lead_bands.csv) · `stage=0, target=kp, threshold=0`
+
+![L1 update · ap, MAE (ap units) against lead hours for 2024, 2025 and 2026](reach/figures/fast_0_ap.png)
+
+[CSV](reach/fast_l1/lead_bands.csv) · `stage=0, target=ap, threshold=0`
+
+![L1 update · Total field ≥ 10 nT, Brier score against lead hours for 2024, 2025 and 2026](reach/figures/fast_0_bt10.png)
+
+[CSV](reach/fast_l1/lead_bands.csv) · `stage=0, target=bt, threshold=10`
+
+![L1 update · Southward field ≥ 5 nT, Brier score against lead hours for 2024, 2025 and 2026](reach/figures/fast_0_bs5.png)
+
+[CSV](reach/fast_l1/lead_bands.csv) · `stage=0, target=bs, threshold=5`
+
+### Other thresholds at first detection
+
+![L1 update · Kp ≥ 4, Brier score against lead hours for 2024, 2025 and 2026](reach/figures/fast_0_kp4.png)
+
+[CSV](reach/fast_l1/lead_bands.csv) · `stage=0, target=kp, threshold=4`
+
+![L1 update · Kp ≥ 5, Brier score against lead hours for 2024, 2025 and 2026](reach/figures/fast_0_kp5.png)
+
+[CSV](reach/fast_l1/lead_bands.csv) · `stage=0, target=kp, threshold=5`
+
+![L1 update · Kp ≥ 6, Brier score against lead hours for 2024, 2025 and 2026](reach/figures/fast_0_kp6.png)
+
+[CSV](reach/fast_l1/lead_bands.csv) · `stage=0, target=kp, threshold=6`
+
+![L1 update · Total field ≥ 5 nT, Brier score against lead hours for 2024, 2025 and 2026](reach/figures/fast_0_bt5.png)
+
+[CSV](reach/fast_l1/lead_bands.csv) · `stage=0, target=bt, threshold=5`
+
+![L1 update · Total field ≥ 15 nT, Brier score against lead hours for 2024, 2025 and 2026](reach/figures/fast_0_bt15.png)
+
+[CSV](reach/fast_l1/lead_bands.csv) · `stage=0, target=bt, threshold=15`
+
+![L1 update · Southward field ≥ 10 nT, Brier score against lead hours for 2024, 2025 and 2026](reach/figures/fast_0_bs10.png)
+
+[CSV](reach/fast_l1/lead_bands.csv) · `stage=0, target=bs, threshold=10`
+
+![L1 update · Southward field ≥ 15 nT, Brier score against lead hours for 2024, 2025 and 2026](reach/figures/fast_0_bs15.png)
+
+[CSV](reach/fast_l1/lead_bands.csv) · `stage=0, target=bs, threshold=15`

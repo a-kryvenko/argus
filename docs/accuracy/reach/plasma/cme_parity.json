@@ -1,0 +1,108 @@
+{
+  "runtime": [
+    {
+      "issue": "2026-01-01 13:00:00+00:00",
+      "leads": 8,
+      "runs": 7,
+      "state": "published_hit",
+      "max_abs_error": 5.684341886080802e-14
+    },
+    {
+      "issue": "2026-01-09 07:00:00+00:00",
+      "leads": 8,
+      "runs": 7,
+      "state": "published_hit",
+      "max_abs_error": 5.684341886080802e-14
+    },
+    {
+      "issue": "2026-02-04 04:00:00+00:00",
+      "leads": 8,
+      "runs": 4,
+      "state": "published_hit",
+      "max_abs_error": 5.684341886080802e-14
+    },
+    {
+      "issue": "2026-03-31 03:00:00+00:00",
+      "leads": 8,
+      "runs": 3,
+      "state": "published_hit",
+      "max_abs_error": 1.1368683772161603e-13
+    },
+    {
+      "issue": "2026-04-24 18:00:00+00:00",
+      "leads": 8,
+      "runs": 7,
+      "state": "published_hit",
+      "max_abs_error": 6.821210263296962e-13
+    },
+    {
+      "issue": "2026-05-17 15:00:00+00:00",
+      "leads": 8,
+      "runs": 3,
+      "state": "published_hit",
+      "max_abs_error": 2.2737367544323206e-13
+    },
+    {
+      "issue": "2026-06-04 23:00:00+00:00",
+      "leads": 8,
+      "runs": 10,
+      "state": "published_hit",
+      "max_abs_error": 2.2737367544323206e-13
+    },
+    {
+      "issue": "2026-06-11 17:00:00+00:00",
+      "leads": 8,
+      "runs": 4,
+      "state": "published_hit",
+      "max_abs_error": 3.410605131648481e-13
+    },
+    {
+      "issue": "2026-07-03 11:00:00+00:00",
+      "leads": 8,
+      "runs": 12,
+      "state": "published_hit",
+      "max_abs_error": 1.7053025658242404e-13
+    },
+    {
+      "issue": "2026-08-02 01:00:00+00:00",
+      "leads": 8,
+      "runs": 4,
+      "state": "published_hit",
+      "max_abs_error": 8.526512829121202e-13
+    },
+    {
+      "issue": "2026-09-07 17:00:00+00:00",
+      "leads": 8,
+      "runs": 13,
+      "state": "published_hit",
+      "max_abs_error": 9.094947017729282e-13
+    },
+    {
+      "issue": "2026-11-17 14:00:00+00:00",
+      "leads": 8,
+      "runs": 4,
+      "state": "published_hit",
+      "max_abs_error": 5.684341886080802e-14
+    }
+  ],
+  "refit_2026_register_parity": {
+    "train_groups": 131,
+    "calibration_groups": 10,
+    "selection_groups": 11,
+    "last_train_label": "2024-12-03 20:38:00+00:00",
+    "last_cal_label": "2025-06-22 07:00:00+00:00",
+    "last_select_label": "2025-12-13 20:00:00+00:00",
+    "selected": "ridge_5",
+    "selection_loss": {
+      "ridge_1": 248.5234634399414,
+      "ridge_5": 224.85122833251953,
+      "lightgbm_1": 244.72802178375724,
+      "lightgbm_5": 229.1021405241639
+    },
+    "timing_offsets_hours": [
+      -10.703333333333333,
+      17.499999999999993
+    ],
+    "mode": "without_PROSWIN"
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "vintages": {
+    "2024": {
+      "train_groups": 74,
+      "calibration_groups": 10,
+      "selection_groups": 16,
+      "last_train_label": "2022-12-29 00:33:00+00:00",
+      "last_cal_label": "2023-06-23 19:40:00+00:00",
+      "last_select_label": "2023-12-30 08:26:00+00:00",
+      "selected": "ridge_5",
+      "selection_loss": {
+        "ridge_1": 96.02953147888184,
+        "ridge_5": 95.12399673461914,
+        "lightgbm_1": 95.30443653054996,
+        "lightgbm_5": 102.48299328828716
+      },
+      "timing_offsets_hours": [
+        -18.48833333333333,
+        20.138333333333335
+      ],
+      "mode": "without_PROSWIN"
+    },
+    "2025": {
+      "train_groups": 104,
+      "calibration_groups": 10,
+      "selection_groups": 16,
+      "last_train_label": "2023-12-30 08:26:00+00:00",
+      "last_cal_label": "2024-05-20 16:20:00+00:00",
+      "last_select_label": "2024-12-03 20:38:00+00:00",
+      "selected": "lightgbm_5",
+      "selection_loss": {
+        "ridge_1": 118.48335978190104,
+        "ridge_5": 99.51809692382812,
+        "lightgbm_1": 113.75882713002606,
+        "lightgbm_5": 86.41441634871966
+      },
+      "timing_offsets_hours": [
+        -14.416666666666668,
+        26.233333333333334
+      ],
+      "mode": "without_PROSWIN"
+    },
+    "2026": {
+      "frozen_sha256": "9eee53f8996b044f95d523ac79fc8ca6508a7c6d29ede2fe8d9b923526b48379",
+      "training_audit": {
+        "calibration_2025_h1": {
+          "rows": 27,
+          "groups": 20,
+          "last_issue": "2025-06-16 20:00:00+00:00",
+          "last_label": "2025-06-22 07:00:00+00:00"
+        },
+        "selection_2025_h2": {
+          "rows": 26,
+          "groups": 18,
+          "last_issue": "2025-12-08 19:00:00+00:00",
+          "last_label": "2025-12-13 20:00:00+00:00"
+        },
+        "train": {
+          "rows": 215,
+          "groups": 195,
+          "last_issue": "2024-12-23 19:00:00+00:00",
+          "last_label": "2024-12-30 11:36:00+00:00"
+        }
+      }
+    }
+  },
+  "notification_parse_audit": {
+    "files": 1144,
+    "records": 959,
+    "with_run": 959,
+    "excluded_not_single_cme": 185,
+    "late_or_undated_children": 3
+  },
+  "original_notifications_manifest": "86af649f076c7d94880c0bba66e65bcceb17a49f0175045a9ffd9636015dc840",
+  "extension_manifest": "2a68ff5842a40c4cb64c9c9399dbb5dd695cb4c051e5b0495aba41f6dc57b04d",
+  "training_rows_file": "aca1e8ba220eb26031aa487a06034f7e217773485b71c44a9349ec6594222d07",
+  "arc": "Positive excess above same-issue baseline at target and arrival, circular window to late+12h. Max across timely single-CME hits. Only peak and ETA offsets enter this public integrated curve.",
+  "clock": "Max of historical publication and submission; excludes children made after publication. Archived no-hit retracts previous run. Unknown archive stream leaves operational background intact. Fast-L1 excluded.",
+  "vintages_limits": "2024 and 2025 use vintage missing-PROSWIN CME head because upstream model was trained through June 2024; scientific training features before that use retrospective CV. In 2026 the full registered peak head is used on timely exact native records at arrival, with its released inference fallback otherwise."
+}

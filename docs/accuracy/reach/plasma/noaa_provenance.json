@@ -1,0 +1,13 @@
+{
+  "model": "NOAA/SWPC WSA-ENLIL near-Earth L1 numerical forecast; NOAA single-fluid temperature differs from proton T.",
+  "noaa_source": "https://registry.opendata.aws/noaa-wsa-enlil/",
+  "forecast_ready": "Later of predeclared ENLIL model creation plus publication proxy and S3 archive timestamp; see scripts/accuracy_reach/enlil.py.",
+  "clock": "Exact common Argus issue and target, latest eligible run chosen for complete UTC hour. Argus uses revised OMNI solar-wind observations assumed ready upon hour close.",
+  "regime": "all includes uncatalogued intervals. Background excludes catalogue sheath/ejecta and 24 hours after exit. Arrival counts complete hours in first 6h from disturbance with forecasts issued by disturbance.",
+  "uncertainty": "Paired difference Argus minus NOAA. Calendar-week block resampling (arrival: entire independent catalogue event), 4000 replicates, no CI below 6 groups.",
+  "files": {
+    "data/mnt/accuracy_reach/enlil/hourly.parquet": "7007098f6c0340a0999d10336241071b548600bb3ec7bfc91ed809cd0cfe6498",
+    "data/experiments/ambient-cme-speed-2026-11-26/hourly_phases.parquet": "a7c9f361375a72974f7694cae7e4bcf330d869de9284bf130a6f396c86eecce5",
+    "data/experiments/ambient-cme-speed-2026-11-26/events_richardson_cane.parquet": "5d678cd24b80d46c12d49a3b60947cd29b6fa32a36cf488d411e4fad164a9409"
+  }
+}

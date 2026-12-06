@@ -1,0 +1,3 @@
+- Test hypotheses, compare models and run historical replays. Keep experiment code in `notebooks/`. Follow its [data split](../../notebooks/AGENTS.md) and [execution policies](../../notebooks/WORKFLOWS.md).
+- State the question, data sources and method. For comparisons, identify the baseline, metric and evaluation sample. Report the result, its limitations and the command or saved evidence needed to verify it. An inconclusive result is valid.
+- Hand findings selected for production use to the specialist who owns the affected service or package.

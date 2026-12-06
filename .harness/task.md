@@ -2,7 +2,7 @@
 
 Paste into a chat or an existing issue. The task owner fills the handoff when pausing, switching agents or submitting the result for review.
 
-- **Goal** — [implement, debug or refactor] [observable result].
+- **Goal** — [observable result or research question].
 - **Acceptance** — Given [input or starting state], when [action], expect [result]. Include existing behavior to preserve.
 - **Scope** — [owner, relevant paths or contracts, constraints].
 

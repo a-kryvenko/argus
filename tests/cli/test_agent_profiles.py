@@ -10,8 +10,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_agent_profiles_match_ownership_table() -> None:
-    ownership = (ROOT / ".harness/agents.md").read_text()
-    roles = set(re.findall(r"^\| `([\w-]+)` \|", ownership, re.MULTILINE))
+    ownership = ROOT / ".harness/agents.md"
+    role_row = r"^\| `([\w-]+)` \|[^|]*\| \[[^\]]+\]\(([^)]+)\) \|$"
+    roles = dict(re.findall(role_row, ownership.read_text(), re.MULTILINE))
     assert "reviewer" in roles
     directory = ROOT / ".codex/agents"
     codex = {path.stem: tomllib.loads(path.read_text()) for path in directory.glob("*.toml")}
@@ -21,13 +22,14 @@ def test_agent_profiles_match_ownership_table() -> None:
         assert not start
         claude[path.stem] = {**yaml.safe_load(metadata), "prompt": prompt}
 
-    assert set(codex) == set(claude) == roles
-    for role in roles:
+    assert set(codex) == set(claude) == set(roles)
+    for role, target in roles.items():
         assert codex[role]["name"] == claude[role]["name"] == role
+        guide = ownership.parent / target
+        assert guide.is_file(), f"Missing guide for {role}: {guide}"
         for prompt in (codex[role]["developer_instructions"], claude[role]["prompt"]):
-            assert f"`{role}`" in prompt
-            for guide in (".harness/agents.md", ".harness/workflow.md", "AGENTS.md"):
-                assert guide in prompt and (ROOT / guide).is_file()
+            assert guide.relative_to(ROOT).as_posix() in prompt.split(), role
+    assert codex["reviewer"]["sandbox_mode"] == "read-only"
     assert set(claude["reviewer"]["tools"].split(", ")) == {"Read", "Glob", "Grep"}
 
 

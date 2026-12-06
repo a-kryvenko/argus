@@ -1,5 +1,11 @@
 # Agent instructions
 
+## Development workflow
+
+Every project task requires independent `reviewer` approval before completion, including documentation and investigations. For repository changes, run `./dev check` on the final diff and resolve lint or test failures before requesting review. The agent handling the user request initiates review and reports the verdict with the result.
+
+Choose the [specialist](.harness/agents.md) who owns the behavior and follow the [development workflow](.harness/workflow.md). Derive acceptance criteria from the request. Give each specialist its own edit scope when work spans services.
+
 ## Application scope
 
 Before editing code under `apps/`, read the `AGENTS.md` in each affected app. For changes that cross app boundaries, use the [architecture guide](docs/architecture.md) to identify the owner and consumers of the affected contract.

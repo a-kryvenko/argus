@@ -65,6 +65,32 @@ Workers collect and generate automatically. [Manual commands](docs/commands.md).
 Data mounts follow [service ownership](docs/architecture.md#runtime-ownership).
 Prophet demo caches use `data/demo`;
 
+### Agent-assisted development
+
+Open the repository root in VS Code. Start a task with its [specialist](.harness/agents.md)
+and expected result. The agent submits every task for [independent review](.harness/workflow.md) before reporting completion.
+Keep task state in its issue or handoff using the [task template](.harness/task.md).
+
+> Have clio investigate duplicate observation receipts after a retry.
+> Preserve the original file reference.
+
+Project profiles live in [`.codex/agents/`](.codex/agents/) and [`.claude/agents/`](.claude/agents/).
+Antigravity reads the root `AGENTS.md`.
+
+### Development checks
+
+```bash
+./dev check --explain            # Show affected checks and the files that selected them
+./dev check                      # Run them, stopping on the first failure
+./dev check --base origin/master # Include committed changes on the current branch
+```
+
+The default includes staged, unstaged and untracked files in the main Git repository.
+Before review, `./dev check` runs Ruff on changed Python files, gofmt on changed Go files,
+`go vet` on their packages and ESLint on changed web sources. Changing the web lint configuration
+triggers a full web lint. The first Python lint run uses uv to fetch the pinned Ruff version.
+Files without a matching check are listed. Private checkouts have their own Git history.
+
 ## Production setup
 
 Server: Bash, Python 3.10+, Docker Compose v2, rsync, flock; operator env files in `/var/www`.

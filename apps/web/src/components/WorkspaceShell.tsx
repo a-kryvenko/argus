@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BookOpen, ChevronRight, CircleHelp, Menu, LogOut, ShieldCheck } from 'lucide-react';
+import { BookOpen, ChevronRight, CircleHelp, Menu, LogOut, Play, ShieldCheck } from 'lucide-react';
 import { useDemo } from '../app/demo/_components/DemoContext';
 import { breadcrumbs } from './breadcrumbs';
 import styles from './workspace.module.css';
@@ -64,6 +64,7 @@ export default function WorkspaceShell({ children, section, contentId = 'forecas
       {!demo && <div className={styles.sidebarBottom}>
         <div className={styles.navLabel}>RESOURCES</div>
         <nav className={styles.navigation} aria-label="Resources">
+          {!dashboard && <Link href="/demo" aria-label="Demo mode" title="Demo mode"><Play size={17} strokeWidth={1.5} aria-hidden="true" /><span>Demo mode</span></Link>}
           <Link href="/help" aria-label="Help" title="Help" aria-current={pathname === "/help" ? "page" : undefined}><CircleHelp size={17} strokeWidth={1.5} aria-hidden="true" /><span>Help & methodology</span></Link>
           <a href="/api/v1/docs" aria-label="API documentation" title="API documentation"><BookOpen size={17} strokeWidth={1.5} aria-hidden="true" /><span>API documentation</span></a>
         </nav>
@@ -82,6 +83,7 @@ export default function WorkspaceShell({ children, section, contentId = 'forecas
           <summary><Menu size={13} aria-hidden="true" />Resources</summary>
           <nav aria-label="Mobile resources">
             {navigationGroups.map(group => <div key={group.title}><div className={styles.mobileGroupLabel}>{group.title}</div>{group.items.map(item => <Link key={item.href} href={item.href} aria-current={pathname === item.href ? 'page' : undefined}>{item.title}</Link>)}</div>)}
+            {!dashboard && <Link href="/demo">Demo mode</Link>}
             <Link href="/help" aria-current={pathname === "/help" ? "page" : undefined}>Help & methodology</Link><a href="/api/v1/docs">API documentation</a>
             {account && <Account account={account} />}
           </nav>

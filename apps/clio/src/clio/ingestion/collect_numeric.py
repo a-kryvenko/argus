@@ -5,18 +5,17 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from functools import partial
 
+import pandas as pd
+from requests import RequestException
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError, StatementError
 
-import pandas as pd
-from requests import RequestException
-
-from clio.providers import f107, geomagnetic, goes_flux, kp_minute, solar_wind, usgs_dst
-from clio.ingestion.utils.adapters import wide_to_measurements, clean_records
-from clio.ingestion.utils.products import OBSERVATIONS, PRODUCTS
-from clio.db.session import get_db_session
-from clio.ingestion.utils.measurements import WritePolicy, write_measurements
 from clio.db.models.measurement import INTERVALS
+from clio.db.session import get_db_session
+from clio.ingestion.utils.adapters import clean_records, wide_to_measurements
+from clio.ingestion.utils.measurements import WritePolicy, write_measurements
+from clio.ingestion.utils.products import OBSERVATIONS, PRODUCTS
+from clio.providers import f107, geomagnetic, goes_flux, kp_minute, solar_wind, usgs_dst
 
 logger = logging.getLogger(__name__)
 
@@ -115,8 +114,8 @@ def select_live_samples(frame, seen, first_slots, policies, now, product):
         if (observed > now or slot < first_slots[row.metric] or slot in seen[row.metric]
                 or pd.isna(row.value) or not OBSERVATIONS[row.metric].accepts(row.value)):
             continue
-        rows.append(dict(metric=row.metric, value=row.value, observed_at=observed,
-                         source_product=product, received_at=row.received_at))
+        rows.append({'metric': row.metric, 'value': row.value, 'observed_at': observed,
+                     'source_product': product, 'received_at': row.received_at})
         covered[row.metric].add(slot)
     return rows, covered
 
@@ -180,6 +179,26 @@ async def fetch_live(metrics, policies, fetchers, now, *, lookback_days=6):
                    'source_attempts': attempts}
 
 
+async def _store_live_product(product: str, native: pd.DataFrame) -> int:
+    if native.empty:
+        return 0
+    try:
+        async with product_session(product) as session:
+            if session is None:
+                raise RuntimeError('Another worker is committing this product')
+            records = native.astype(object).where(pd.notna(native), None).to_dict('records')
+            written = await write_measurements(session, records, policy=WritePolicy.LIVE)
+            await session.commit()
+            return written
+    except SQLAlchemyError as exc:
+        # SQLAlchemy appends the entire batch and its parameters to statement errors.
+        cause = exc.orig if isinstance(exc, StatementError) and exc.orig is not None else exc
+        message = str(cause).partition('\n')[0] or type(cause).__name__
+        sqlstate = getattr(cause, 'sqlstate', None)
+        prefix = f'Database write failed ({sqlstate})' if sqlstate else 'Database write failed'
+        raise RuntimeError(f'{prefix}: {message}') from exc
+
+
 async def collect_numeric(config, metrics, *, now=None):
     metrics = list(dict.fromkeys(metrics))
     if not metrics or any(m not in config.observations or OBSERVATIONS[m].kind != 'numeric' for m in metrics):
@@ -198,23 +217,8 @@ async def collect_numeric(config, metrics, *, now=None):
         frame = await asyncio.to_thread(LIVE_LOADERS[product], start, end)
         downloaded += len(frame)
         native = select_native_measurements(frame, product, priorities)
-        if native.empty:
-            return native
-        try:
-            async with product_session(product) as session:
-                if session is None:
-                    raise RuntimeError('Another worker is committing this product')
-                records = native.astype(object).where(pd.notna(native), None).to_dict('records')
-                written = await write_measurements(session, records, policy=WritePolicy.LIVE)
-                await session.commit()
-                stored += written
-        except SQLAlchemyError as exc:
-            # SQLAlchemy appends the entire batch and its parameters to statement errors.
-            cause = exc.orig if isinstance(exc, StatementError) and exc.orig is not None else exc
-            message = str(cause).partition('\n')[0] or type(cause).__name__
-            sqlstate = getattr(cause, 'sqlstate', None)
-            prefix = f'Database write failed ({sqlstate})' if sqlstate else 'Database write failed'
-            raise RuntimeError(f'{prefix}: {message}') from exc
+        written = await _store_live_product(product, native)
+        stored += written
         return native
 
     fetchers = {product: partial(fetch_product, product) for product in LIVE_LOADERS}

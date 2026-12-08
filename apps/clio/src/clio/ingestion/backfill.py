@@ -13,12 +13,7 @@ async def backfill(config, *, now):
         async with get_db_session() as session:
             result = await backfill_numeric(session, config, numeric, now=now, raise_on_failure=False)
     if files:
-        from clio.ingestion.collect_files import collect_files
+        from clio.ingestion.collect_files import collect_files, merge_file_report
         report = await collect_files(config, files, mode='backfill', now=now)
-        result['files'] = report['files']
-        result['failed_metrics'] = sorted(set(result['failed_metrics']) | set(report['failed_metrics']))
-        if report['status'] == 'partial':
-            result['status'] = 'partial'
-        elif report['status'] == 'busy' and result['status'] == 'complete':
-            result['status'] = 'busy'
+        merge_file_report(result, report)
     return result

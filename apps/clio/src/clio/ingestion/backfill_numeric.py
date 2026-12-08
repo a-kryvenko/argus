@@ -8,8 +8,13 @@ from requests import RequestException
 
 from clio.config import ClioObservations
 from clio.ingestion.utils.adapters import historical_adapters
+from clio.ingestion.utils.measurements import (
+    WritePolicy,
+    historical_records,
+    load_measurements,
+    write_measurements,
+)
 from clio.ingestion.utils.products import OBSERVATIONS
-from clio.ingestion.utils.measurements import WritePolicy, historical_records, load_measurements, write_measurements
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +53,39 @@ def request_ranges(hours):
     yield start, previous + timedelta(days=1)
 
 
+def _accept_historical_samples(frame, pending, policies, start, end, *, product, received_at, records):
+    """Append accepted rows and close their slots as each row is processed."""
+    initial_count = len(records)
+    latest = frame.metric.map(lambda m: m in OBSERVATIONS and OBSERVATIONS[m].coverage == 'latest')
+    frame = pd.concat([frame.loc[~latest].sort_values('observed_at'),
+                       frame.loc[latest].sort_values('observed_at', ascending=False)])
+    for row in frame.itertuples(index=False):
+        observed = pd.Timestamp(row.observed_at)
+        if observed.tzinfo is None:
+            raise ValueError('Adapter returned a timezone-naive observation')
+        observed = observed.tz_convert('UTC')
+        if row.metric not in pending:
+            continue
+        definition = OBSERVATIONS[row.metric]
+        slot = observed.floor(f'{policies[row.metric].resolution_minutes}min')
+        # Hourly products must return hourly samples. Daily and
+        # three-hour coverage keeps the original observation time
+        # (for example GFZ noon) instead of relabeling it.
+        if ((policies[row.metric].resolution_minutes == 60 and observed != slot)
+                or not start <= observed < end or slot not in pending[row.metric]
+                or pd.isna(row.value) or not definition.accepts(row.value)):
+            continue
+        records.append({
+            'metric': row.metric, 'value': row.value, 'observed_at': observed,
+            'source_product': product, 'received_at': received_at, 'spacecraft': getattr(row, 'spacecraft', None),
+        })
+        if definition.coverage == 'latest':
+            pending[row.metric].clear()
+        else:
+            pending[row.metric].remove(slot)
+    return len(records) - initial_count
+
+
 def fetch_missing(pending, policies, adapters, *, stored_gaps=None):
     """Each priority round batches metrics sharing a provider request."""
     records, attempts, cache = [], [], {}
@@ -80,35 +118,11 @@ def fetch_missing(pending, policies, adapters, *, stored_gaps=None):
                         attempt['downloaded_measurements'] = len(frame)
                     else:
                         frame, received_at = cached[2:]
-                    accepted = 0
-                    latest = frame.metric.map(lambda m: m in OBSERVATIONS and OBSERVATIONS[m].coverage == 'latest')
-                    frame = pd.concat([frame.loc[~latest].sort_values('observed_at'),
-                                       frame.loc[latest].sort_values('observed_at', ascending=False)])
-                    for row in frame.itertuples(index=False):
-                        observed = pd.Timestamp(row.observed_at)
-                        if observed.tzinfo is None:
-                            raise ValueError('Adapter returned a timezone-naive observation')
-                        observed = observed.tz_convert('UTC')
-                        if row.metric not in metrics:
-                            continue
-                        definition = OBSERVATIONS[row.metric]
-                        slot = observed.floor(f'{policies[row.metric].resolution_minutes}min')
-                        # Hourly products must return hourly samples. Daily and
-                        # three-hour coverage keeps the original observation time
-                        # (for example GFZ noon) instead of relabeling it.
-                        if ((policies[row.metric].resolution_minutes == 60 and observed != slot)
-                                or not start <= observed < end or slot not in pending[row.metric]
-                                or pd.isna(row.value) or not definition.accepts(row.value)):
-                            continue
-                        records.append({'metric': row.metric, 'value': row.value,
-                                        'observed_at': observed, 'source_product': product,
-                                        'received_at': received_at, 'spacecraft': getattr(row, 'spacecraft', None)})
-                        if definition.coverage == 'latest':
-                            pending[row.metric].clear()
-                        else:
-                            pending[row.metric].remove(slot)
-                        accepted += 1
-                    attempt['accepted_measurements'] = accepted
+                    product_gaps = {metric: pending[metric] for metric in metrics}
+                    attempt['accepted_measurements'] = _accept_historical_samples(
+                        frame, product_gaps, policies, start, end, product=product, received_at=received_at,
+                        records=records,
+                    )
                 except (RequestException, OSError, ValueError, KeyError, RuntimeError) as exc:
                     attempt['error'] = str(exc)
                 attempts.append(attempt)

@@ -14,12 +14,7 @@ async def collect(config, metrics=None, *, now):
         from clio.ingestion.collect_numeric import collect_numeric
         result = await collect_numeric(config, numeric, now=now)
     if files:
-        from clio.ingestion.collect_files import collect_files
+        from clio.ingestion.collect_files import collect_files, merge_file_report
         report = await collect_files(config, files, mode='live', now=now)
-        result['files'] = report['files']
-        result['failed_metrics'] = sorted(set(result['failed_metrics']) | set(report['failed_metrics']))
-        if report['status'] == 'partial':
-            result['status'] = 'partial'
-        elif report['status'] == 'busy' and result['status'] == 'complete':
-            result['status'] = 'busy'
+        merge_file_report(result, report)
     return result

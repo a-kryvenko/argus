@@ -7,6 +7,15 @@ from clio.ingestion.utils.file_observations import find
 from clio.ingestion.utils.products import OBSERVATIONS
 
 
+def merge_file_report(result: dict, report: dict) -> None:
+    result['files'] = report['files']
+    result['failed_metrics'] = sorted(set(result['failed_metrics']) | set(report['failed_metrics']))
+    if report['status'] == 'partial':
+        result['status'] = 'partial'
+    elif report['status'] == 'busy' and result['status'] == 'complete':
+        result['status'] = 'busy'
+
+
 async def collect_files(config, observations, *, mode, now):
     selected = list(dict.fromkeys(observations))
     if any(observation not in config.observations or OBSERVATIONS[observation].kind != 'file'
@@ -58,10 +67,9 @@ async def collect_observation(config, observation, *, mode, now):
     return report
 
 
-async def _set_sdo_freshness(observation, policy, sources, report, *, browse, mode, now):
-    rows = await asyncio.to_thread(find, observation)
+def _latest_sdo_time(observation, sources, *, browse, now):
     latest = None
-    for row in rows:
+    for row in find(observation):
         if row['source_product'] not in sources:
             continue
         metadata = row['details'] or {}
@@ -72,6 +80,11 @@ async def _set_sdo_freshness(observation, policy, sources, report, *, browse, mo
         if timestamp.tzinfo is not None and timestamp <= now and (latest is None or timestamp > latest):
             latest = timestamp
 
+    return latest
+
+
+async def _set_sdo_freshness(observation, policy, sources, report, *, browse, mode, now):
+    latest = await asyncio.to_thread(_latest_sdo_time, observation, sources, browse=browse, now=now)
     report['latest_observed_at'] = latest.isoformat() if latest else None
     if latest is None:
         report['freshness'] = 'unknown'

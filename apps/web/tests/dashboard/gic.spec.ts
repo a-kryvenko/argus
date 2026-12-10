@@ -28,10 +28,16 @@ const stations = [
     source, status: 'unavailable', observed_at: null, current_nt_per_min: null, peak_30m_nt_per_min: null,
     peak_30m_at: null, series: [],
   },
+  {
+    code: 'NEW', name: 'Newport', country: 'United States', latitude: 48.2649, longitude: -117.1231,
+    source: { name: 'USGS Newport', url: 'https://www.usgs.gov/programs/geomagnetism/science/newport-new', license: 'Public domain', license_url: 'https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits' },
+    status: 'fresh', observed_at: observed, current_nt_per_min: 4.1, peak_30m_nt_per_min: 7.3,
+    peak_30m_at: observed, series: [{ time: observed, nt_per_min: 4.1 }],
+  },
 ];
 const peakTime = '2026-11-26T11:45:00Z';
 const referenceLine = {
-  station_code: 'NUR', location: 'Nurmijärvi, Finland', length_km: 100, bearing_deg: 90,
+  station_code: 'NEW', location: 'Western Montana, USA', length_km: 100, bearing_deg: 90,
   loop_resistance_ohm: 5, ground_resistivity_ohm_m: 1 / 0.031, history_minutes: 360,
   status: 'fresh', observed_at: observed, eastward_field_v_per_km: -0.018, induced_voltage_v: 1.8,
   current_a: 0.36, peak_30m_current_a: 1.24, peak_30m_at: peakTime,
@@ -67,8 +73,9 @@ test('shows station screening and lets the reader inspect unavailable coverage',
   await mockSession(page);
   await page.route('**/api/v1/dashboard/risk/gic', route => route.fulfill({ json: envelope(snapshot) }));
   await page.goto('/dashboard/risk/gic');
-  await expect(page.getByRole('heading', { name: 'GIC risk for European power lines' })).toBeVisible();
-  const model = page.getByRole('region', { name: 'Nurmijärvi reference line' });
+  await expect(page.getByRole('heading', { name: 'GIC risk for a Montana power line' })).toBeVisible();
+  const model = page.getByRole('region', { name: 'Montana reference line' });
+  await expect(model.getByText('Western Montana, USA · Illustrative transmission corridor')).toBeVisible();
   await expect(model.getByText('Estimate available')).toBeVisible();
   await expect(model.getByText('0.36 A', { exact: true })).toBeVisible();
   await expect(model.getByText('1.24 A', { exact: true })).toBeVisible();
@@ -88,7 +95,8 @@ test('shows station screening and lets the reader inspect unavailable coverage',
   await expect(map.getByRole('button', { name: /Nurmijärvi/ })).toHaveAttribute('aria-pressed', 'true');
   await page.getByText('Method and data sources', { exact: true }).click();
   await expect(page.getByRole('link', { name: source.name })).toHaveAttribute('href', source.url);
-  await expect(page.getByRole('link', { name: 'Nurmijärvi conductivity study' })).toHaveAttribute('href', 'https://doi.org/10.1029/2006SW000229');
+  await expect(page.getByRole('link', { name: 'USGS Newport' })).toHaveAttribute('href', stations[2].source.url);
+  await expect(page.getByText(/Newport, Washington \(NEW\), as a regional proxy for western Montana/)).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   const table = page.getByRole('table');
   await expect(table.getByRole('cell', { name: '123.1', exact: true })).toBeVisible();
@@ -108,7 +116,7 @@ test('keeps history and withdraws current rates when a refresh fails', async ({ 
   await page.goto('/dashboard/risk/gic');
   const outlook = page.getByRole('region', { name: 'GIC risk outlook' });
   await expect(outlook.getByRole('status')).toHaveText('Forecast available');
-  const model = page.getByRole('region', { name: 'Nurmijärvi reference line' });
+  const model = page.getByRole('region', { name: 'Montana reference line' });
   await expect(model.getByText('0.36 A', { exact: true })).toBeVisible();
   const row = page.getByRole('row', { name: /Nurmijärvi/ });
   await expect(row).toContainText('15.2');
@@ -137,9 +145,9 @@ test('shows model assumptions when usable input is unavailable', async ({ page }
     }),
   }));
   await page.goto('/dashboard/risk/gic');
-  const model = page.getByRole('region', { name: 'Nurmijärvi reference line' });
+  const model = page.getByRole('region', { name: 'Montana reference line' });
   await expect(model.getByText('Unavailable', { exact: true })).toBeVisible();
-  await expect(model.getByText(/6 consecutive hours of usable NUR/)).toBeVisible();
+  await expect(model.getByText(/6 consecutive hours of usable NEW/)).toBeVisible();
   await expect(model.getByText('5 Ω', { exact: true })).toBeVisible();
   await expect(model.locator('.recharts-wrapper')).toHaveCount(0);
 });
@@ -158,7 +166,7 @@ test('shows a recent peak while a newer estimate is delayed', async ({ page }) =
   const outlook = page.getByRole('region', { name: 'GIC risk outlook' });
   await expect(outlook.getByRole('status')).toHaveText('Forecast available');
   await expect(outlook.getByRole('region', { name: 'GIC threshold exceedance probability' })).toBeVisible();
-  const model = page.getByRole('region', { name: 'Nurmijärvi reference line' });
+  const model = page.getByRole('region', { name: 'Montana reference line' });
   await expect(model.getByText('Delayed', { exact: true })).toBeVisible();
   await expect(model.getByText('0.36 A', { exact: true })).toHaveCount(0);
   await expect(model.getByText('1.24 A', { exact: true })).toBeVisible();
@@ -172,8 +180,8 @@ test('public GIC shows the dashboard station view without a session', async ({ p
   });
   await page.route('**/api/v1/risk/gic', route => route.fulfill({ json: envelope(snapshot) }));
   await page.goto('/risk/gic');
-  await expect(page.getByRole('heading', { name: 'GIC risk for European power lines' })).toBeVisible();
-  const model = page.getByRole('region', { name: 'Nurmijärvi reference line' });
+  await expect(page.getByRole('heading', { name: 'GIC risk for a Montana power line' })).toBeVisible();
+  const model = page.getByRole('region', { name: 'Montana reference line' });
   await expect(model.getByText('0.36 A', { exact: true })).toBeVisible();
   await expect(model.getByText('1.24 A', { exact: true })).toBeVisible();
   await expect(model.locator('.recharts-wrapper')).toBeVisible();
@@ -206,7 +214,7 @@ test('public GIC keeps history and withdraws current estimates when a refresh fa
   await page.goto('/risk/gic');
   const outlook = page.getByRole('region', { name: 'GIC risk outlook' });
   await expect(outlook.getByRole('status')).toHaveText('Forecast available');
-  const model = page.getByRole('region', { name: 'Nurmijärvi reference line' });
+  const model = page.getByRole('region', { name: 'Montana reference line' });
   await expect(model.getByText('0.36 A', { exact: true })).toBeVisible();
   const row = page.getByRole('row', { name: /Nurmijärvi/ });
   await expect(row).toContainText('15.2');
@@ -238,8 +246,10 @@ test('both GIC pages show the line-current forecast above the reference line', a
   for (const path of ['/risk/gic', '/dashboard/risk/gic']) {
     await page.goto(path);
     const outlook = page.getByRole('region', { name: 'GIC risk outlook' });
-    const model = page.getByRole('region', { name: 'Nurmijärvi reference line' });
+    const model = page.getByRole('region', { name: 'Montana reference line' });
     await expect(outlook.getByRole('status')).toHaveText('Partial forecast');
+    await expect(outlook.getByText('Western Montana reference line · Experimental 24-hour forecast')).toBeVisible();
+    await expect(outlook.getByText(/historical observations from .*Newport/i)).toBeVisible();
     await expect(model).toBeVisible();
     expect(await outlook.evaluate(element => element.getBoundingClientRect().top))
       .toBeLessThan(await model.evaluate(element => element.getBoundingClientRect().top));
@@ -286,7 +296,7 @@ test('a failed geomagnetic forecast keeps the line estimate and stations visible
   const outlook = page.getByRole('region', { name: 'GIC risk outlook' });
   await expect(outlook.getByRole('status')).toHaveText('Forecast unavailable');
   await expect(outlook.getByRole('region', { name: 'GIC threshold exceedance probability' })).toHaveCount(0);
-  const model = page.getByRole('region', { name: 'Nurmijärvi reference line' });
+  const model = page.getByRole('region', { name: 'Montana reference line' });
   await expect(model.getByText('0.36 A', { exact: true })).toBeVisible();
   await expect(page.getByRole('row', { name: /Nurmijärvi/ })).toContainText('15.2');
 });

@@ -10,7 +10,7 @@ import type { Forecast } from '@/forecast/types';
 import { useClock } from '@/hooks/useClock';
 import { cn } from '@/app/dashboard/_lib/classes';
 import GicForecastView from './GicForecastView';
-import GicReferenceLine, { conductivityStudyUrl, referenceLineMethod, type ReferenceLineSnapshot } from './GicReferenceLine';
+import GicReferenceLine, { referenceLineMethod, type ReferenceLineSnapshot } from './GicReferenceLine';
 import HistoryChart, { historyMinutes, utcClock } from './HistoryChart';
 import GicStationMap from './GicStationMap';
 import { buildGicOutlook } from './gicOutlook';
@@ -66,10 +66,10 @@ export default function GicRiskView({ endpoint }: { endpoint: '/risk/gic' | '/da
   const sources = [...new Map(stations.map(station => [station.source.url, station.source])).values()];
 
   return <>
-    <PageHeading title="GIC risk for European power lines"
-      description="Estimate geomagnetically induced current for one reference line and compare geomagnetic conditions at European magnetometers." />
+    <PageHeading title="GIC risk for a Montana power line"
+      description="Explore estimated current in an illustrative western Montana transmission line and compare magnetometer observations." />
     <GicForecastView outlook={buildGicOutlook(now, geomagnetic, referenceRiskModel)} />
-    {loading && <Pending label="Loading European magnetometer observations…" />}
+    {loading && <Pending label="Loading magnetometer observations…" />}
     {failed && <Message>{data ? 'Refresh failed. The last available observation history is shown.' : 'Magnetometer data could not be loaded. Retrying automatically.'}</Message>}
     {!loading && <GicReferenceLine snapshot={data} failed={failed} />}
     {data && <>
@@ -152,7 +152,6 @@ export default function GicRiskView({ endpoint }: { endpoint: '/risk/gic' | '/da
         <p>Station dB/dt is the magnitude of the horizontal magnetic field change between consecutive minutes. The {screeningThreshold} nT/min reference flags rapid changes. The 30-minute peaks use available samples, and gaps in the charts indicate missing values. Reporting windows follow each provider’s publishing cadence.</p>
         <ul className="flex flex-wrap gap-x-4 gap-y-1">
           {sources.map(source => <li key={source.url}><a className="text-primary hover:underline" href={source.url}>{source.name}</a> · <a className="hover:underline" href={source.license_url}>{source.license}</a></li>)}
-          <li><a className="text-primary hover:underline" href={conductivityStudyUrl}>Nurmijärvi conductivity study</a></li>
           <li><a className="text-primary hover:underline" href="https://doi.org/10.1029/2023JA031804">dB/dt threshold study</a></li>
           <li><a className="text-primary hover:underline" href="https://swe.ssa.esa.int/pow_pow">ESA power grid products</a></li>
           <li><a className="text-primary hover:underline" href="https://www.naturalearthdata.com/downloads/50m-physical-vectors/">Natural Earth basemap</a></li>

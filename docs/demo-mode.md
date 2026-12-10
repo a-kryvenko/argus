@@ -4,7 +4,7 @@
 [G4 onset, January 19, 2026, 19:38 UTC](https://swpc-drupal.woc.noaa.gov/news/g4-severe-geomagnetic-storm-levels-reached-19-jan-2026).
 `/demo/forecast/solar-events`: archived ENLIL arrivals and CME speed scenarios.
 `/demo/risk/drag`: JB2008/DTM2020 with fixed or forecast geomagnetic drivers, +1…+48 h.
-`/demo/risk/gic`: 24-hour Nurmijärvi reference-line outlook from the replay Kp forecast.
+`/demo/risk/gic`: 24-hour outlook for an illustrative line in western Montana from the replay Kp forecast.
 
 ```bash
 ./argus demo

@@ -1,6 +1,7 @@
 import { formatForecastTime, formatProbability } from '@/forecast/format';
 import GicForecastChart, { formatForecastInterval } from './GicForecastChart';
 import type { GicOutlook } from './gicOutlook';
+import referenceRiskModel from './gic-reference-line-v1.json';
 import styles from './gicForecast.module.css';
 
 const statusText = {
@@ -21,7 +22,7 @@ export default function GicForecastView({ outlook }: { outlook: GicOutlook }) {
       <header className={styles.heading}>
         <div>
           <h2 id="gic-forecast-title">GIC risk outlook</h2>
-          <p>Nurmijärvi reference line · Experimental 24-hour forecast</p>
+          <p>Western Montana reference line · Experimental 24-hour forecast</p>
         </div>
         <span role="status" className={styles.status} data-status={status}>{statusText[status]}</span>
       </header>
@@ -44,7 +45,7 @@ export default function GicForecastView({ outlook }: { outlook: GicOutlook }) {
         </dl>
         <GicForecastChart rows={rows} />
       </>}
-      <p className={styles.note}>Combines the geomagnetic forecast with historical magnetometer data from Nurmijärvi.</p>
+      <p className={styles.note}>Combines the geomagnetic forecast with historical observations from {referenceRiskModel.provenance.magnetometer.name}.</p>
     </section>
   );
 }

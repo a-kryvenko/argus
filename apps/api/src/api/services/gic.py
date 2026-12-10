@@ -1,4 +1,4 @@
-"""European magnetic-field observations and the Nurmijärvi reference line."""
+"""Magnetic-field observations and the illustrative western Montana reference line."""
 import asyncio
 from collections import deque
 from dataclasses import dataclass
@@ -11,8 +11,13 @@ from zlib import error as InvalidCompression
 import httpx
 
 from api.schemas.gic import (
-    GicSnapshot, MagneticVariation, MagnetometerSource, MagnetometerStation, ReferenceLine,
-    ReferenceLineCurrent, StationVariation,
+    GicSnapshot,
+    MagneticVariation,
+    MagnetometerSource,
+    MagnetometerStation,
+    ReferenceLine,
+    ReferenceLineCurrent,
+    StationVariation,
 )
 from api.services.upstream import UpstreamUnavailable, read_response
 
@@ -20,13 +25,14 @@ MINUTE = timedelta(minutes=1)
 HISTORY = timedelta(hours=6)
 PEAK_WINDOW = timedelta(minutes=30)
 RETAIN = timedelta(days=1)
-FMI_FRESHNESS = timedelta(minutes=10)
+STANDARD_FRESHNESS = timedelta(minutes=10)
 REFRESH_SECONDS = 180
 FMI_BASE = 'https://space.fmi.fi'
 FMI_PATH = '/image/realtime/UT/'
 IGN_BASE = 'https://www.ign.es'
 IGN_PATH = '/web/ign/portal/gmt-observatorios'
 IGN_PORTLET = 'IGNGMTObservatorios_WAR_IGNGMTObservatoriosportlet'
+USGS_BASE = 'https://geomag.usgs.gov'
 LICENSE = 'CC BY 4.0'
 
 FMI_SOURCE = MagnetometerSource(name='Finnish Meteorological Institute (FMI) · IMAGE', url=FMI_BASE + FMI_PATH,
@@ -46,16 +52,21 @@ FMI_STATIONS = tuple(
 )
 SPT = MagnetometerStation(code='SPT', name='San Pablo de los Montes', country='Spain', latitude=39.5472,
                          longitude=-4.3486, source=IGN_SOURCE)
-STATIONS = (*FMI_STATIONS, SPT)
+NEWPORT = MagnetometerStation(
+    code='NEW', name='Newport', country='United States', latitude=48.2649, longitude=-117.1231,
+    source=MagnetometerSource(name='U.S. Geological Survey (USGS)',
+                              url='https://www.usgs.gov/programs/geomagnetism/science/newport-new',
+                              license='Public domain', license_url='https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits'),
+)
+STATIONS = (*FMI_STATIONS, SPT, NEWPORT)
 
 type HorizontalField = tuple[float, float]
 type FieldMinutes = dict[datetime, HorizontalField]
 
-REFERENCE_STATION = 'NUR'
 REFERENCE_LENGTH_KM = 100.0
 REFERENCE_BEARING_DEG = 90.0
 REFERENCE_LOOP_RESISTANCE_OHM = 5.0
-# Effective homogeneous-Earth conductivity used with NUR data by Pulkkinen et al. (2006), §5.
+# Assumed uniform conductivity for the illustrative corridor, in S/m.
 REFERENCE_RESISTIVITY_OHM_M = 1 / 0.031
 REFERENCE_HISTORY_MINUTES = 360
 REFERENCE_PROJECTION_MINUTES = 30
@@ -110,13 +121,13 @@ def reference_line(fields: list[ReferenceField], latest_field_at: datetime | Non
                    baseline: list[ReferenceField] | None = None) -> ReferenceLine:
     recent = [field for field in fields if now - RETAIN < field.time <= now]
     latest = recent[-1] if recent else None
-    fresh = latest is not None and latest.time == latest_field_at and now - latest.time <= FMI_FRESHNESS
+    fresh = latest is not None and latest.time == latest_field_at and now - latest.time <= STANDARD_FRESHNESS
     peak = max((field for field in recent if now - field.time < PEAK_WINDOW),
                key=lambda field: (abs(field.eastward_v_per_km), field.time), default=None)
     voltage = abs(latest.eastward_v_per_km) * REFERENCE_LENGTH_KM if latest and fresh else None
     projection = [line_current(field) for field in baseline or [] if fresh and field.time > now]
     return ReferenceLine(
-        station_code=REFERENCE_STATION, location='Nurmijärvi, Finland', length_km=REFERENCE_LENGTH_KM,
+        station_code=NEWPORT.code, location='Western Montana, USA', length_km=REFERENCE_LENGTH_KM,
         bearing_deg=REFERENCE_BEARING_DEG, loop_resistance_ohm=REFERENCE_LOOP_RESISTANCE_OHM,
         ground_resistivity_ohm_m=REFERENCE_RESISTIVITY_OHM_M, history_minutes=REFERENCE_HISTORY_MINUTES,
         status='fresh' if fresh else 'stale' if latest else 'unavailable', observed_at=latest.time if latest else None,
@@ -127,7 +138,7 @@ def reference_line(fields: list[ReferenceField], latest_field_at: datetime | Non
         peak_30m_at=peak.time if peak else None,
         series=[line_current(field) for field in recent if now - field.time < HISTORY],
         current_projection=projection,
-        projection_expires_at=latest.time + FMI_FRESHNESS if latest and projection else None,
+        projection_expires_at=latest.time + STANDARD_FRESHNESS if latest and projection else None,
     )
 
 
@@ -163,6 +174,22 @@ def fmi_minutes(data: bytes) -> FieldMinutes:
     return minutes
 
 
+def iaga_minutes(payload: bytes) -> FieldMinutes:
+    minutes: FieldMinutes = {}
+    for line in payload.decode('ascii', errors='replace').splitlines():
+        fields = line.split()
+        if len(fields) < 5:
+            continue
+        try:
+            time = datetime.fromisoformat(f'{fields[0]}T{fields[1]}')
+            vector = horizontal_field(*fields[3:5])
+        except ValueError:
+            continue
+        if vector is not None and time.second == time.microsecond == 0 and time.tzinfo is None:
+            minutes[time.replace(tzinfo=UTC)] = vector
+    return minutes
+
+
 def ign_minutes(data: bytes, days: tuple[date, date]) -> FieldMinutes:
     minutes: FieldMinutes = {}
     member_limit = 150 * 1024
@@ -176,17 +203,7 @@ def ign_minutes(data: bytes, days: tuple[date, date]) -> FieldMinutes:
                 payload = member.read(member_limit + 1)
             if len(payload) > member_limit:
                 raise UpstreamUnavailable
-            for line in payload.decode('ascii', errors='replace').splitlines():
-                fields = line.split()
-                if len(fields) < 5:
-                    continue
-                try:
-                    time = datetime.fromisoformat(f'{fields[0]}T{fields[1]}')
-                    vector = horizontal_field(*fields[3:5])
-                except ValueError:
-                    continue
-                if vector is not None and time.date() == day and time.second == time.microsecond == 0 and time.tzinfo is None:
-                    minutes[time.replace(tzinfo=UTC)] = vector
+            minutes.update((time, field) for time, field in iaga_minutes(payload).items() if time.date() == day)
     return minutes
 
 
@@ -207,6 +224,13 @@ async def read_station(client: httpx.AsyncClient, station: MagnetometerStation, 
             response = await read_response(client, 'GET', FMI_BASE, f'{FMI_PATH}{code}/{code}data_24.txt', None,
                                            deadline=6, max_bytes=600 * 1024, accepted=(200,))
             minutes = fmi_minutes(response.content)
+        elif station.code == NEWPORT.code:
+            end = now.replace(second=0, microsecond=0)
+            params = {'id': station.code, 'elements': 'X,Y', 'type': 'adjusted', 'sampling_period': '60',
+                      'format': 'iaga2002', 'starttime': (end - RETAIN).isoformat(), 'endtime': end.isoformat()}
+            response = await read_response(client, 'GET', USGS_BASE, '/ws/data/', None, deadline=10,
+                                           max_bytes=150 * 1024, accepted=(200,), params=params)
+            minutes = iaga_minutes(response.content)
         else:
             days = ((now - RETAIN).date(), now.date())
             params = {'p_p_id': IGN_PORTLET, 'p_p_lifecycle': '2', 'p_p_resource_id': 'uploadFile'}
@@ -224,7 +248,7 @@ async def read_station(client: httpx.AsyncClient, station: MagnetometerStation, 
 def station_variation(station: MagnetometerStation, points: list[MagneticVariation], now: datetime) -> StationVariation:
     recent = [point for point in points if now - RETAIN < point.time <= now]
     latest = recent[-1] if recent else None
-    freshness = timedelta(minutes=40) if station.code == SPT.code else FMI_FRESHNESS
+    freshness = timedelta(minutes=40) if station.code == SPT.code else STANDARD_FRESHNESS
     fresh = latest is not None and now - latest.time <= freshness
     peak = max((point for point in recent if now - point.time < PEAK_WINDOW),
                key=lambda point: (point.nt_per_min, point.time), default=None)
@@ -258,7 +282,7 @@ class MagnetometerMonitor:
                     # Preserve recent observations if the provider drops or serves an older snapshot.
                     if points and (not previous or points[-1].time >= previous[-1].time):
                         self.points[station.code] = points
-                    if station.code == REFERENCE_STATION and minutes:
+                    if station.code == NEWPORT.code and minutes:
                         latest = max(minutes)
                         if self.reference_latest_field_at is None or latest >= self.reference_latest_field_at:
                             self.reference_fields = reference_fields(minutes)

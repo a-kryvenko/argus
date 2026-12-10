@@ -9,7 +9,7 @@ const sections = [
   { href: '/forecast', title: 'Forecast', description: 'Explore model outlooks, prediction intervals and threshold probabilities.', icon: Activity },
   { href: '/metrics', title: 'Model performance', description: 'Inspect forecast quality by lead hour and probability calibration.', icon: ChartNoAxesCombined },
   { href: '/dashboard/risk/leo', title: 'Drag risk', description: 'Monitor atmospheric density risk for your spacecraft.', icon: DragRiskIcon },
-  { href: '/dashboard/risk/gic', title: 'GIC risk', description: 'Track geomagnetic conditions affecting power transmission in Europe.', icon: UtilityPole },
+  { href: '/dashboard/risk/gic', title: 'GIC risk', description: 'Track estimated geomagnetically induced current in a western Montana reference line.', icon: UtilityPole },
 ];
 export default function ClientOverview() {
   return <>

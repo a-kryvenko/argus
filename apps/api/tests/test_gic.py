@@ -8,14 +8,22 @@ from zipfile import ZipFile
 
 import httpx
 import pytest
-
 from api.db.session import get_request_db_session
 from api.main import create_app
 from api.services.authentication import current_user
 from api.services.gic import (
-    FMI_STATIONS, MINUTE, REFERENCE_HISTORY_MINUTES, REFERENCE_PROJECTION_MINUTES, MagnetometerMonitor,
-    baseline_reference_fields, fmi_minutes, ign_minutes, minute_variations, reference_fields,
-    reference_line, station_variation,
+    FMI_STATIONS,
+    MINUTE,
+    REFERENCE_HISTORY_MINUTES,
+    REFERENCE_PROJECTION_MINUTES,
+    MagnetometerMonitor,
+    baseline_reference_fields,
+    fmi_minutes,
+    ign_minutes,
+    minute_variations,
+    reference_fields,
+    reference_line,
+    station_variation,
 )
 
 
@@ -32,13 +40,14 @@ def fmi_file(start):
     return ''.join(rows).encode()
 
 
-def fmi_reference_file(end):
-    start = end - (REFERENCE_HISTORY_MINUTES + 1) * MINUTE
-    return ''.join(
-        fmi_sample(start + index * MINUTE + timedelta(seconds=second), 30 + (index == REFERENCE_HISTORY_MINUTES), 40)
-        for index in range(REFERENCE_HISTORY_MINUTES + 1)
-        for second in range(0, 60, 10)
-    ).encode()
+def usgs_reference_file(end):
+    start = end - REFERENCE_HISTORY_MINUTES * MINUTE
+    rows = []
+    for index in range(REFERENCE_HISTORY_MINUTES + 1):
+        stamp = start + index * MINUTE
+        north = 17565 + (index == REFERENCE_HISTORY_MINUTES)
+        rows.append(f'{stamp:%Y-%m-%d %H:%M:%S}.000 {stamp:%j} {north:.2f} 4430.92 99999.00 99999.00\n')
+    return ''.join(rows).encode()
 
 
 def ign_file(time):
@@ -150,8 +159,12 @@ def test_public_and_authenticated_snapshots_share_cache_when_one_station_fails()
             return httpx.Response(200, content=ign_file(now - MINUTE))
         if '/KEV/' in request.url.path:
             raise httpx.ConnectError('offline', request=request)
-        if '/NUR/' in request.url.path:
-            return httpx.Response(200, content=fmi_reference_file(now - MINUTE))
+        if request.url.host == 'geomag.usgs.gov':
+            params = request.url.params
+            assert request.url.path == '/ws/data/' and params['id'] == 'NEW'
+            assert (params['elements'], params['type'], params['sampling_period']) == ('X,Y', 'adjusted', '60')
+            assert params['format'] == 'iaga2002'
+            return httpx.Response(200, content=usgs_reference_file(now - MINUTE))
         return httpx.Response(200, content=fmi_file(start))
 
     application.dependency_overrides[get_request_db_session] = no_database
@@ -188,7 +201,9 @@ def test_public_and_authenticated_snapshots_share_cache_when_one_station_fails()
             assert {k: v for k, v in line.items() if k != 'current_projection'} == {
                 k: v for k, v in public_line.items() if k != 'current_projection'
             }
-            assert line['station_code'] == 'NUR' and line['status'] == 'fresh'
+            assert rows['NEW']['country'] == 'United States' and rows['NEW']['current_nt_per_min'] == 1
+            assert line['station_code'] == 'NEW' and line['location'] == 'Western Montana, USA'
+            assert line['status'] == 'fresh'
             assert line['current_a'] == line['peak_30m_current_a'] == 0.0148
             assert len(line['series']) == 1 and line['series'][0]['current_a'] == line['current_a']
             for snapshot in (body['data'], public_body['data']):

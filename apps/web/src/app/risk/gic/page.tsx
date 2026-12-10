@@ -5,7 +5,7 @@ import '@/app/dashboard/dashboard.css';
 
 export const metadata: Metadata = {
   title: 'GIC risk',
-  description: 'Geomagnetically induced current for a reference line near Nurmijärvi and live observations from European magnetometers.',
+  description: 'Geomagnetically induced current for a reference line in western Montana and live magnetometer observations.',
 };
 
 export default function GicPublicPage() {

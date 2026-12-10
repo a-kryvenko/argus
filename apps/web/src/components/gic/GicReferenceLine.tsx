@@ -28,8 +28,7 @@ type ReferenceLineModel = {
 
 export type ReferenceLineSnapshot = { generated_at: string; reference_line: ReferenceLineModel };
 
-export const referenceLineMethod = 'The reference model estimates the electric field from one-minute NUR magnetic measurements and a uniform ground model. Positive field values point east. Assuming the field is uniform along the corridor, its magnitude times the line length gives the induced voltage. Dividing voltage by loop resistance gives the current magnitude. The resistivity follows an effective conductivity from a regional event study.';
-export const conductivityStudyUrl = 'https://doi.org/10.1029/2006SW000229';
+export const referenceLineMethod = 'The model uses one-minute magnetic observations from Newport, Washington (NEW), as a regional proxy for western Montana. It assumes uniform ground resistivity and a uniform electric field along the corridor. Positive field values point east. Multiplying the field magnitude by line length gives the induced voltage. Dividing voltage by loop resistance gives the current magnitude.';
 
 const modelFormat = new Intl.NumberFormat('en-GB', { maximumSignificantDigits: 3 });
 const statusLabel = { fresh: 'Estimate available', stale: 'Delayed', unavailable: 'Unavailable' };
@@ -51,8 +50,8 @@ export default function GicReferenceLine({ snapshot, failed }: { snapshot?: Refe
   return <section aria-labelledby="gic-reference-line" className={styles.panel}>
     <div className={styles.heading}>
       <div>
-        <h2 id="gic-reference-line">Nurmijärvi reference line</h2>
-        <p>{model?.location ?? 'Nurmijärvi, Finland'} · Illustrative transmission corridor</p>
+        <h2 id="gic-reference-line">Montana reference line</h2>
+        <p>{model?.location ?? 'Western Montana, USA'} · Illustrative transmission corridor</p>
       </div>
       <span className={styles.status} role="status" data-status={status}>{statusLabel[status]}</span>
     </div>
@@ -71,7 +70,7 @@ export default function GicReferenceLine({ snapshot, failed }: { snapshot?: Refe
       </div>}
     </div>
     {status !== 'fresh' && <p className={styles.note}>
-      {status === 'stale' ? 'Waiting for a recent estimate. Any history shown is from the last available observations.' : `An estimate needs ${model ? model.history_minutes / 60 : 6} consecutive hours of usable NUR magnetometer observations.`}
+      {status === 'stale' ? 'Waiting for a recent estimate. Any history shown is from the last available observations.' : `An estimate needs ${model ? model.history_minutes / 60 : 6} consecutive hours of usable ${model?.station_code ?? 'NEW'} magnetometer observations.`}
     </p>}
     {model && <dl className={styles.parameters}>
       <div><dt>Reference corridor</dt><dd>{model.length_km} km east–west ({model.bearing_deg}°)</dd></div>

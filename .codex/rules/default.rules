@@ -1,4 +1,22 @@
 prefix_rule(
     pattern = ["./dev", "check"],
     decision = "allow",
+    )
+prefix_rule(
+    pattern=["git", ["status", "diff", "log", "show"]],
+    decision="allow"
+    )
+
+prefix_rule(pattern=["docker", "ps"], decision="allow")
+prefix_rule(pattern=["docker", "compose", ["ps", "logs"]], decision="allow")
+
+prefix_rule(pattern=["go", ["test", "build", "vet"]], decision="allow")
+
+prefix_rule(pattern=["rg"], decision="allow")
+prefix_rule(pattern=["cat"], decision="allow")
+prefix_rule(pattern=["sed", "-n"], decision="allow")
+
+prefix_rule(
+    pattern=[["cat", "ls", "pwd", "head", "tail", "wc", "nl", "stat", "file"]],
+    decision="allow",
 )

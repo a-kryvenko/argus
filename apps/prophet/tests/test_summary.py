@@ -21,6 +21,7 @@ from common.schemas.forecast_release import (
 from prophet.config import SummarySettings
 from prophet.schemas.solar_indices import SolarIndices
 from prophet.services import summary as charts
+from prophet.services.releases.artifact_objects import ArtifactObjectReadError
 
 NOW = datetime(2026, 10, 30, 12, 30, tzinfo=UTC)
 ISSUE = NOW.replace(minute=0)
@@ -76,6 +77,24 @@ def install_sources(monkeypatch, tmp_path):
     releases = {p: release(p) for p in charts.PRODUCTS}
     monkeypatch.setattr(charts, 'read_release', AsyncMock(side_effect=releases.__getitem__))
     return current, histories, releases
+
+
+def test_summary_uses_other_products_when_forecast_objects_cannot_be_read(monkeypatch, tmp_path):
+    read_event_forecast = charts.read_event_forecast
+    _, _, releases = install_sources(monkeypatch, tmp_path)
+    monkeypatch.setattr(charts, 'read_event_forecast', read_event_forecast)
+
+    async def read(product):
+        if product in ('dst', 'solar-wind-events'):
+            raise ArtifactObjectReadError('S3 is unavailable')
+        return releases[product]
+
+    monkeypatch.setattr(charts, 'read_release', read)
+    render = Mock(return_value=({}, {}))
+    monkeypatch.setattr(charts, 'render_charts', render)
+    data, _ = asyncio.run(charts.build_summary())
+    assert data['cme_events_available'] is False
+    assert {item.product for item in render.call_args.args[0]} == set(releases) - {'dst'}
 
 
 def test_renders_quantiles_with_the_current_observation(monkeypatch, tmp_path):

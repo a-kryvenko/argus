@@ -9,7 +9,8 @@ import (
 )
 
 type postgres struct {
-	pool *pgxpool.Pool
+	pool      *pgxpool.Pool
+	artifacts artifactObjects
 }
 
 func (db postgres) ready(ctx context.Context) error {

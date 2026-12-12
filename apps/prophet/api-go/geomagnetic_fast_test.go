@@ -138,6 +138,15 @@ func TestFastGeomagneticPreparedProjection(t *testing.T) {
 	}
 	assertGeomagneticPoint(t, forecast.Predictions[0], &issue)
 
+	replacement := fastGeomagneticTestRelease(issue, published, target)
+	replacement.ID = "replacement"
+	source.releases[geomagneticFastProduct] = replacement
+	source.readErr = errArtifactStorageUnavailable
+	cache.refresh(context.Background())
+	assertGeomagneticPoint(t, projectedGeomagnetic(t, cache, published).Predictions[0], &issue)
+	assertGeomagneticPoint(t, projectedGeomagnetic(t, cache, target).Predictions[0], nil)
+	source.readErr = nil
+
 	// A corrupt replacement cannot hide the regular forecast or retain old fast values.
 	invalid := fastGeomagneticTestRelease(issue, published, target)
 	invalid.ID = "bad"
@@ -147,7 +156,7 @@ func TestFastGeomagneticPreparedProjection(t *testing.T) {
 	cache.refresh(context.Background())
 	regular := projectedGeomagnetic(t, cache, published)
 	assertGeomagneticPoint(t, regular.Predictions[0], nil)
-	if source.reads[geomagneticFastProduct] != 2 {
+	if source.reads[geomagneticFastProduct] != 3 {
 		t.Fatalf("invalid release was prepared again: %v", source.reads)
 	}
 }

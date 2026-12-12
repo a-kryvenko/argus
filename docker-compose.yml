@@ -46,6 +46,7 @@ x-prophet-jobs: &prophet-jobs
     OBSERVATIONS_SERVICE_TOKEN: ${OBSERVATIONS_SERVICE_TOKEN:?OBSERVATIONS_SERVICE_TOKEN is required}
     SENTRY_COLLECT_POINT: ${SENTRY_COLLECT_POINT:-}
     S3_PUBLIC_BUCKET: ${S3_PUBLIC_BUCKET:-argus-public}
+    PROPHET_ARTIFACT_STORAGE: ${PROPHET_ARTIFACT_STORAGE:-}
   stop_grace_period: 10m
 
 x-scheduler-healthcheck: &scheduler-healthcheck
@@ -175,6 +176,10 @@ services:
     environment:
       <<: *prophet-environment
       FORECASTS_SERVICE_TOKEN: ${FORECASTS_SERVICE_TOKEN:?FORECASTS_SERVICE_TOKEN is required}
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
+      S3_ACCESS_KEY_ID: ${S3_READ_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_READ_SECRET_ACCESS_KEY:-}
+      S3_REGION: ${S3_REGION:-auto}
     healthcheck:
       test: [CMD, wget, -q, -O, /dev/null, -T, '5', 'http://127.0.0.1:8000/health/ready']
       interval: 30s

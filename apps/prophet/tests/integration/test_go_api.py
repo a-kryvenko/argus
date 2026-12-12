@@ -4,6 +4,7 @@ import os
 import selectors
 import shutil
 import subprocess
+import sys
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from time import monotonic
@@ -19,6 +20,7 @@ from forecast.inputs import ForecastInputs
 from prophet.db.locks import transaction
 from prophet.schemas.forecast_verification import ForecastVerification
 from prophet.services import verification
+from prophet.services.releases.artifact_objects import ArtifactObjectReadError
 from prophet.services.releases.publication import read_release
 from prophet.services.releases.recording import RunRecorder
 from sqlalchemy import bindparam, text
@@ -26,9 +28,15 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 from tests.support.database import ROOT
 
-from .storage import recorder_database, recorder_setup, store_product
+from .storage import (
+    forecast_s3,
+    recorder_database,
+    recorder_setup,
+    store_density,
+    store_product,
+)
 
-__all__ = ['recorder_database', 'recorder_setup']
+__all__ = ['forecast_s3', 'recorder_database', 'recorder_setup']
 
 pytestmark = pytest.mark.anyio
 
@@ -60,6 +68,74 @@ def go_server(workdir):
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait()
+
+
+async def test_go_and_python_read_the_same_density_release_after_storage_move(recorder_setup, forecast_s3, monkeypatch):
+    import asyncio
+
+    _, _, config, writer = recorder_setup
+    monkeypatch.setenv('ARGUS_WORKDIR', str(config.workdir))
+    monkeypatch.setenv('FORECASTS_SERVICE_TOKEN', 'test-token')
+    issue = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)
+    product = 'atmospheric-density'
+    density = await RunRecorder.begin(product, 'manual', config, writer=writer)
+    await store_density(density, issue)
+    published = await density.finish()
+    before = await read_release(product, published.release_id)
+    async with transaction(writer) as session:
+        compressed = await session.scalar(text(
+            'SELECT csv_gzip FROM forecast_artifact WHERE run_id=:run_id',
+        ), {'run_id': density.run_id})
+    key = f'prophet/forecasts/{product}/{density.run_id}/atmospheric_density.csv.gz'
+    bucket = 'argus-private'
+    headers = {'Authorization': 'Bearer test-token'}
+    latest = f'/internal/v1/forecasts/{product}/latest'
+    historical = f'/internal/v1/forecasts/{product}/releases/{published.release_id}'
+    view = f'/internal/v1/public-forecasts/{product}'
+    with go_server(config.workdir) as (_, address):
+        async with httpx.AsyncClient(base_url=address, headers=headers, trust_env=False) as go:
+            baseline = (await go.get(historical)).raise_for_status().content
+            latest_baseline = (await go.get(latest)).raise_for_status()
+            deadline = monotonic() + 8
+            while (public := await go.get(view)).status_code == 503 and monotonic() < deadline:
+                await asyncio.sleep(.05)
+            cached = public.raise_for_status().content
+
+            try:
+                moved = await asyncio.to_thread(
+                    subprocess.run,
+                    [sys.executable, '-m', 'prophet.cli', 'artifacts', 'migrate-storage', '--batch', '1'],
+                    capture_output=True, text=True, timeout=30, check=False,
+                    env={**os.environ, 'PROPHET_ARTIFACT_STORAGE': 's3', 'S3_ACCESS_KEY_ID': 'argus-dev-writer',
+                         'S3_SECRET_ACCESS_KEY': 'argus-dev-writer-secret'},
+                )
+                assert moved.returncode == 0, moved.stderr
+                assert json.loads(moved.stdout)['migrated'] == 1
+                assert json.loads(moved.stdout)['remaining'] == 0
+                with forecast_s3.get_object(Bucket=bucket, Key=key)['Body'] as body:
+                    assert body.read() == compressed
+                assert await read_release(product, published.release_id) == before
+                assert (await go.get(historical)).raise_for_status().content == baseline
+                after = (await go.get(latest)).raise_for_status()
+                assert after.content == latest_baseline.content
+                assert after.headers['etag'] == latest_baseline.headers['etag']
+                forecast_s3.put_object(Bucket=bucket, Key=key, Body=b'not a gzip payload')
+                with pytest.raises(ArtifactObjectReadError):
+                    await read_release(product, published.release_id)
+                invalid = await go.get(historical)
+                assert (invalid.status_code, invalid.json()) == (500, {'detail': 'Internal Server Error'})
+            finally:
+                forecast_s3.delete_object(Bucket=bucket, Key=key)
+
+            with pytest.raises(ArtifactObjectReadError) as failure:
+                await read_release(product, published.release_id)
+            assert isinstance(failure.value.__cause__, FileNotFoundError)
+            missing = await go.get(historical)
+            assert (missing.status_code, missing.json()) == (500, {'detail': 'Internal Server Error'})
+            conditional = await go.get(latest, headers={'If-None-Match': latest_baseline.headers['etag']})
+            assert conditional.status_code == 304 and conditional.content == b''
+            assert conditional.headers['etag'] == latest_baseline.headers['etag']
+            assert (await go.get(view)).raise_for_status().content == cached
 
 
 async def test_go_read_contract_and_prepared_rolling_verification(recorder_setup, monkeypatch):
@@ -461,18 +537,7 @@ async def test_public_forecasts_match_existing_contract_and_refresh(recorder_set
     await dst.finish()
 
     density = await RunRecorder.begin('atmospheric-density', 'manual', config, writer=writer)
-    rows = [{'issue_time': issue.isoformat(), 'valid_time': (issue + timedelta(hours=lead)).isoformat(),
-                 'lead_hours': lead, 'observed_at': (issue-timedelta(days=5)).isoformat(),
-                 'driver_mode': 'observed_persistence', 'background_method': 'trailing_81_daily_values',
-                 'dtc_method': 'causal_dst_ap_v1', 'history_start': (issue-timedelta(days=85)).isoformat(),
-                 'dtc_observed_at': issue.isoformat(), 'altitude_km': 400, 'latitude_deg': 0,
-                 'rho_kg_m3': 1e-12, 'rho_lon_p10_kg_m3': 8e-13, 'rho_lon_p90_kg_m3': 2e-12}
-            for lead in range(49)]
-    stream = StringIO()
-    csv_writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
-    csv_writer.writeheader()
-    csv_writer.writerows(rows)
-    await density.store('atmospheric_density', stream.getvalue().encode(), {}, len(rows), list(rows[0]))
+    await store_density(density, issue)
     await density.finish()
 
     events = await RunRecorder.begin('solar-wind-events', 'manual', config, writer=writer)

@@ -108,19 +108,22 @@ def test_model_configuration_errors_are_explicit(tmp_path, registry):
 
 async def test_recorder_stores_exact_bytes_without_files(monkeypatch):
     pytest.importorskip('psycopg')
-    content = b'issue_time,value\n2026-09-18T12:00:00Z,4\n'
+    columns = ['issue_time', 'valid_time', 'lead_hours', 'dst_q10', 'dst_q50', 'dst_q90']
+    content = (','.join(columns) + '\n2026-09-18T12:00:00Z,2026-09-18T13:00:00Z,1,1,2,3\n').encode()
     connection = Mock(execute=AsyncMock(return_value=Mock()))
     connect = Mock(return_value=nullcontext(connection))
     monkeypatch.setattr(ledger, 'transaction', connect)
     recorder = ledger.RunRecorder('run-id', connection)
-    await recorder.store('test', content, {'sha256': 'model-hash'}, 1, ['issue_time', 'value'])
+    await recorder.store('dst_quantile', content, {'sha256': 'model-hash'}, 1, columns)
     connect.assert_called_once_with(connection)
     values = connection.execute.call_args.args[1]
-    assert (values['run_id'], values['name']) == ('run-id', 'test')
+    assert (values['run_id'], values['name']) == ('run-id', 'dst_quantile')
     assert gzip.decompress(values['csv_gzip']) == content
+    assert values['object_key'] is None
     assert values['sha256'] == hashlib.sha256(content).hexdigest()
     assert values['row_count'] == 1
-    assert values['columns'] == ['issue_time', 'value']
+    assert values['columns'] == columns
+    assert values['issue_time'] == ISSUE
     assert values['model_info'] == {'sha256': 'model-hash'}
 
 

@@ -148,6 +148,7 @@ services:
     image: argus-prophet-api-dev
     user: ${LOCAL_UID:-1000}:${LOCAL_GID:-1000}
     environment:
+      <<: *object-reader
       PROPHET_DB_HOST: postgres
       PROPHET_DB_PORT: '5432'
     ports:

@@ -1,7 +1,16 @@
 """Operational limits; model mathematics and bundle horizons remain in backends."""
-from typing import Annotated
+import os
+from itertools import pairwise
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    FiniteFloat,
+    field_validator,
+    model_validator,
+)
 
 
 class InputPolicy(BaseModel):
@@ -27,8 +36,8 @@ class SummarySettings(BaseModel):
 
     @model_validator(mode='after')
     def ordered_levels(self):
-        if any(not (all(a < b for a, b in zip(levels, levels[1:])) or
-                    all(a > b for a, b in zip(levels, levels[1:])))
+        if any(not (all(a < b for a, b in pairwise(levels)) or
+                    all(a > b for a, b in pairwise(levels)))
                for levels in self.critical_levels.values()):
             raise ValueError('Critical levels must strictly increase or decrease')
         return self
@@ -36,6 +45,7 @@ class SummarySettings(BaseModel):
 
 class ProphetConfig(BaseModel):
     model_config = ConfigDict(extra='forbid')
+    artifact_storage: Literal['database', 's3'] = 'database'
     summary: SummarySettings = Field(default_factory=SummarySettings)
     calculation_timeout_seconds: int = Field(default=540, ge=1)
     shutdown_grace_seconds: int = Field(default=570, ge=1, le=570)
@@ -52,6 +62,12 @@ class ProphetConfig(BaseModel):
         return policies
 
 
-def load_config():
-    from common.config import get_config
-    return ProphetConfig.model_validate(get_config().project_config.get('prophet', {}))
+def load_config(project_config: dict | None = None) -> ProphetConfig:
+    if project_config is None:
+        from common.config import get_config
+
+        project_config = get_config().project_config
+    settings = project_config.get('prophet', {})
+    if artifact_storage := os.getenv('PROPHET_ARTIFACT_STORAGE'):
+        settings = {**settings, 'artifact_storage': artifact_storage}
+    return ProphetConfig.model_validate(settings)

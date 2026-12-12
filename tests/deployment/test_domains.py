@@ -50,7 +50,10 @@ def test_forecast_read_service_is_internal_and_requires_token():
     assert reader['environment']['FORECASTS_SERVICE_TOKEN'].startswith('${FORECASTS_SERVICE_TOKEN:?')
     assert reader['image'] != services['prophet-worker']['image']
     assert reader['healthcheck']['test'][1] == 'wget'
-    assert not any(key.startswith(('S3_', 'OBSERVATIONS_')) for key in reader['environment'])
+    assert not any(key.startswith('OBSERVATIONS_') for key in reader['environment'])
+    for key in ('S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'):
+        assert reader['environment'][key] == services['proswin']['environment'][key]
+        assert reader['environment'][key] != services['prophet-worker']['environment'][key]
     assert services['api']['environment']['FORECASTS_URL'] == 'http://forecasts-router:8102'
 
 
@@ -149,6 +152,14 @@ def test_api_status_does_not_require_a_worker_or_traffic_log(filename):
     assert 'MONITORING_TRAFFIC_LOG' not in services['api']['environment']
 
 
+@pytest.mark.parametrize('filename', ['docker-compose.dev.yml', '.deploy/docker-compose.yml'])
+def test_forecast_write_mode_is_scoped_to_prophet_jobs(filename):
+    services = load_compose(filename)['services']
+    for service in ('prophet', 'prophet-worker'):
+        assert services[service]['environment']['PROPHET_ARTIFACT_STORAGE'] == '${PROPHET_ARTIFACT_STORAGE:-}'
+    assert 'PROPHET_ARTIFACT_STORAGE' not in services['prophet-api']['environment']
+
+
 def test_observation_storage_uses_s3_in_both_environments():
     for filename in ('docker-compose.dev.yml', '.deploy/docker-compose.yml'):
         services = load_compose(filename)['services']
@@ -175,6 +186,7 @@ def test_observation_storage_uses_s3_in_both_environments():
     for name in ('clio-worker', 'prophet', 'prophet-worker', 'proswin'):
         assert dev['services'][name]['depends_on']['storage']['condition'] == 'service_healthy'
     assert 'storage' not in dev['services']['prophet-api']['depends_on']
+    assert dev['services']['prophet-api']['environment']['S3_ACCESS_KEY_ID'] == dev['services']['proswin']['environment']['S3_ACCESS_KEY_ID']
     assert 'storage' not in load_compose('.deploy/docker-compose.yml')['services']
 
 

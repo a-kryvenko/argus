@@ -147,6 +147,9 @@ func (db postgres) latestReleaseIDs(ctx context.Context) (map[string]string, err
 
 func (p *preparedForecasts) refresh(ctx context.Context) {
 	ids, err := p.source.latestReleaseIDs(ctx)
+	if ctx.Err() != nil {
+		return
+	}
 	p.mutex.Lock()
 	p.synced = err == nil
 	p.mutex.Unlock()
@@ -156,14 +159,10 @@ func (p *preparedForecasts) refresh(ctx context.Context) {
 		}
 		return
 	}
-	p.mutex.Lock()
-	for _, spec := range fastForecastSpecs {
-		if p.fast[spec.product].id != ids[spec.product] {
-			delete(p.projections, spec.target)
-		}
-	}
-	p.mutex.Unlock()
 	for _, item := range publicforecast.Releases {
+		if ctx.Err() != nil {
+			return
+		}
 		target := item.Name
 		id := ids[target]
 		previous, _ := p.get(target)
@@ -174,10 +173,15 @@ func (p *preparedForecasts) refresh(ctx context.Context) {
 			p.set(target, preparedForecast{})
 			continue
 		}
-		// Requests must not keep serving the previous release during preparation.
-		p.set(target, preparedForecast{})
 		source, err := p.source.readRelease(ctx, target, id)
+		if ctx.Err() != nil {
+			return
+		}
 		if err != nil {
+			// A temporary S3 outage can delay preparation of a newer release.
+			if !errors.Is(err, errArtifactStorageUnavailable) {
+				p.set(target, preparedForecast{})
+			}
 			if ctx.Err() == nil {
 				log.Printf("read public forecast %s release %s: %v", target, id, err)
 			}
@@ -195,23 +199,31 @@ func (p *preparedForecasts) refresh(ctx context.Context) {
 }
 
 func (p *preparedForecasts) refreshFastProjection(ctx context.Context, spec fastForecastSpec, id string) {
+	if ctx.Err() != nil {
+		return
+	}
 	update := p.fast[spec.product]
-	if update.id != id {
+	switch {
+	case update.id != id && id == "":
 		delete(p.fast, spec.product)
 		update = fastForecastRelease{}
-		if id != "" {
-			source, err := p.source.readRelease(ctx, spec.product, id)
-			if err != nil {
-				if ctx.Err() == nil {
-					log.Printf("read %s release %s: %v", spec.product, id, err)
-				}
-				return
+	case update.id != id:
+		source, err := p.source.readRelease(ctx, spec.product, id)
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			log.Printf("read %s release %s: %v", spec.product, id, err)
+			if !errors.Is(err, errArtifactStorageUnavailable) {
+				delete(p.fast, spec.product)
+				update = fastForecastRelease{}
 			}
-			update, err = spec.prepare(source)
-			p.fast[spec.product] = update
-			if err != nil {
-				log.Printf("prepare %s release %s: %v", spec.product, id, err)
-			}
+			break
+		}
+		update, err = spec.prepare(source)
+		p.fast[spec.product] = update
+		if err != nil {
+			log.Printf("prepare %s release %s: %v", spec.product, id, err)
 		}
 	}
 	base, _ := p.get(spec.target)

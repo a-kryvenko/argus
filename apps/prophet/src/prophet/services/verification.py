@@ -3,6 +3,7 @@ import asyncio
 import hashlib
 import io
 import json
+import logging
 import os
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -24,7 +25,10 @@ from prophet.db.session import get_db_session
 from prophet.execution import before_dispatch, execute
 from prophet.services.generation.products import VERIFIED_PRODUCTS as PRODUCTS
 from prophet.services.inputs.observations import read_hourly_history
+from prophet.services.releases.artifact_objects import ArtifactObjectReadError
 from prophet.services.releases.publication import read_release
+
+logger = logging.getLogger(__name__)
 
 WIND_TARGETS = ('v', 'n', 't', 'bt', 'bz')
 OBSERVED_METRICS = (*WIND_TARGETS, 'kp', 'ap', 'dst')
@@ -102,11 +106,16 @@ async def verify(selection='solar-wind-speed', *, writer, now=None, deadline=Non
     observed = await asyncio.to_thread(read_targets, max(start, retained_from), end,
                                        **({} if deadline is None else {"deadline": deadline}))
     truth = pd.DataFrame(observed['points'], columns=['valid_time', 'metric', 'value', 'sample_count'])
-    summary = {'status': 'ok', 'releases': len(releases), 'from': start.isoformat(),
+    summary = {'status': 'ok', 'releases': len(releases), 'skipped_releases': 0, 'from': start.isoformat(),
                'source': observed['source'], 'products': {}, 'evaluated_at': now.isoformat()}
     for product, release_id in releases:
         check_progress(deadline)
-        release = await read_release(product, release_id)
+        try:
+            release = await read_release(product, release_id)
+        except ArtifactObjectReadError as exc:
+            logger.warning('Skipping verification for %s release %s: %s', product, release_id, exc)
+            summary['skipped_releases'] += 1
+            continue
         for artifact in release.artifacts:
             check_progress(deadline)
             if artifact.name not in TARGETS:

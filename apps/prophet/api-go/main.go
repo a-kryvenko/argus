@@ -81,7 +81,7 @@ func run(args []string) error {
 		return err
 	}
 	log.Printf("Prophet listening on %s", listener.Addr())
-	db := postgres{pool}
+	db := postgres{pool: pool, artifacts: configureArtifactObjects()}
 	prepared := newPreparedForecasts(db)
 	reports := newMetricReports(workdir, models)
 	wake := make(chan struct{}, 1)

@@ -16,7 +16,7 @@ import httpx
 from clio_contracts.sdo_browse import SDOBrowseCatalog
 from common.config import get_config
 from common.data import datamanager
-from common.schemas.forecast_release import PREDICTION_COLUMNS
+from common.schemas.forecast_release import PREDICTION_COLUMNS, ForecastRelease
 from common.schemas.solar_wind_events import SolarWindEventForecast
 
 from prophet.config import load_config
@@ -25,6 +25,7 @@ from prophet.services.inputs.observations import (
     read_hourly_history,
     read_latest_samples,
 )
+from prophet.services.releases.artifact_objects import ArtifactObjectReadError
 from prophet.services.releases.publication import ReleaseNotFound, read_release
 from prophet.services.solar_indices import read_solar_indices
 
@@ -265,10 +266,17 @@ def read_sdo_images():
         return {}
 
 
-async def read_event_forecast():
+async def _read_summary_release(product: str) -> ForecastRelease | None:
     try:
-        release = await read_release('solar-wind-events')
-    except ReleaseNotFound:
+        return await read_release(product)
+    except (ReleaseNotFound, ArtifactObjectReadError) as exc:
+        logger.warning('Summary forecast is unavailable for %s: %s', product, exc)
+        return None
+
+
+async def read_event_forecast():
+    release = await _read_summary_release('solar-wind-events')
+    if release is None:
         return None
     row = next(csv.DictReader(io.StringIO(release.artifacts[0].csv_text)))
     return SolarWindEventForecast.model_validate_json(row['report_json'])
@@ -290,10 +298,8 @@ async def build_summary():
                     current[metric] = point
     releases = []
     for product in PRODUCTS:
-        try:
-            releases.append(await read_release(product))
-        except ReleaseNotFound:
-            logger.warning('Summary forecast is unavailable: %s', product)
+        if (release := await _read_summary_release(product)) is not None:
+            releases.append(release)
     images, outlooks = render_charts(releases, current, histories, config.critical_levels, now)
     groups = {}
     for group, (title, metrics) in GROUPS.items():

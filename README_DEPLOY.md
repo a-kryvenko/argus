@@ -46,8 +46,12 @@ After updating Clio, event reads require one successful DONKI collection to prep
 DONKI keeps current events by source ID; successful polls replace each endpoint's set without accumulating DB snapshots.
 Production `S3_PUBLIC_BASE_URL` defaults to `https://media.argussun.com`. Prophet commands use
 `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY` with read/write access; charts use `argus-public/forecasts/summary/`.
-PROSWIN uses `S3_READ_ACCESS_KEY_ID`/`S3_READ_SECRET_ACCESS_KEY` for private sources.
-The Go Prophet API reads PostgreSQL and the prepared summary from the read-only `data/prophet` mount.
+PROSWIN and the Go Prophet API use `S3_READ_ACCESS_KEY_ID`/`S3_READ_SECRET_ACCESS_KEY`.
+The Go API reads forecast objects from `argus-private` and the prepared summary from
+the read-only `data/prophet` mount.
+Forecast writes default to `prophet.artifact_storage: database`. Set
+`PROPHET_ARTIFACT_STORAGE=s3` for Prophet jobs and the worker after updating all
+readers and checking that verification can read from `argus-private`.
 
 One-time local archive migration (after migrating Clio):
 ```bash

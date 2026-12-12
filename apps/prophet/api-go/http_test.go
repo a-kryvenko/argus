@@ -151,6 +151,32 @@ func TestLatestDensityReleaseETag(t *testing.T) {
 	}
 }
 
+func TestArtifactStorageErrors(t *testing.T) {
+	for _, tt := range []struct {
+		err    error
+		status int
+		body   string
+	}{
+		{errArtifactObjectMissing, http.StatusInternalServerError, "Internal Server Error"},
+		{errArtifactObjectInvalid, http.StatusInternalServerError, "Internal Server Error"},
+		{errArtifactStorageUnavailable, http.StatusServiceUnavailable, "Forecast storage is not ready"},
+	} {
+		t.Run(tt.err.Error(), func(t *testing.T) {
+			store := conditionalReleaseStore{read: func(string, string, string) (release, error) {
+				return release{}, fmt.Errorf("private key: %w", tt.err)
+			}}
+			handler := newHandler(api{db: store}, "token")
+			request := httptest.NewRequest(http.MethodGet, "/internal/v1/forecasts/dst/latest", nil)
+			request.Header.Set("Authorization", "Bearer token")
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != tt.status || response.Body.String() != fmt.Sprintf("{\"detail\":%q}\n", tt.body) {
+				t.Fatalf("unexpected response: %d %s", response.Code, response.Body)
+			}
+		})
+	}
+}
+
 func TestGeomagneticMetricsFromSharedModel(t *testing.T) {
 	workdir := t.TempDir()
 	configs := filepath.Join(workdir, "configs")

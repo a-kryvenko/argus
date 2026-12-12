@@ -1,17 +1,19 @@
 """Writer exclusion, lost connections and atomic publication for one-shot commands."""
 import asyncio
-from datetime import UTC, datetime
 
 import psycopg
 import pytest
+from prophet.db.locks import GenerationBusy, generation_lock, transaction
+from prophet.services.releases.publication import ReleaseNotFound, read_release
+from prophet.services.releases.recording import RunRecorder
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from tests.support.database import database, runtime
+from tests.support.database import runtime
+
 from .storage import recorder_database, store_product
-from prophet.services.releases.recording import RunRecorder
-from prophet.services.releases.publication import read_release, ReleaseNotFound
-from prophet.db.locks import generation_lock, GenerationBusy, transaction
+
+__all__ = ['recorder_database']
 
 pytestmark = pytest.mark.anyio
 
@@ -23,9 +25,8 @@ async def test_independent_sessions_cannot_generate_concurrently(recorder_databa
                 pytest.fail('Competing writer acquired the lock')
         with pytest.raises(GenerationBusy):
             await asyncio.wait_for(asyncio.create_task(contender()), 10)
-    async with generation_lock() as writer:
-        async with transaction(writer) as session:
-            assert await session.scalar(text('SELECT 1')) == 1
+    async with generation_lock() as writer, transaction(writer) as session:
+        assert await session.scalar(text('SELECT 1')) == 1
 
 
 async def test_disconnected_writer_cannot_publish_after_new_owner(recorder_database):
@@ -55,26 +56,28 @@ async def test_disconnected_writer_cannot_publish_after_new_owner(recorder_datab
 
 async def test_publication_and_product_completion_roll_back_together(recorder_database):
     dsn, passwords, config = recorder_database
+    product = 'solar-wind-speed'
+    names = ('plasma_speed_quantile', 'plasma_speed_threshold')
     async with generation_lock() as writer:
-        run = (await RunRecorder.begin('dst', 'manual', config, writer=writer))
-        (await store_product(run))
-        with runtime(dsn, 'prophet', passwords) as conn:
-            conn.execute('UPDATE prophet.forecast_artifact SET sha256=%s', ('0' * 64,))
-        with pytest.raises(ValueError, match='checksum'):
+        run = await RunRecorder.begin(product, 'manual', config, writer=writer)
+        await store_product(run, names=names[:1])
+        await store_product(run, names=names[1:], issue='2026-09-13T01:00:00+00:00')
+        with pytest.raises(ValueError, match='Mixed issue times'):
             (await run.finish())
         with pytest.raises(ReleaseNotFound):
-            (await read_release('dst'))
+            (await read_release(product))
         with runtime(dsn, 'prophet', passwords) as conn:
-            assert conn.execute('SELECT status FROM prophet.forecast_run').fetchone()[0] == 'running'
+            assert conn.execute('SELECT status,finished_at FROM prophet.forecast_run').fetchone() == ('running', None)
     async with generation_lock() as replacement:
-        fresh = await RunRecorder.begin('dst', 'manual', config, writer=replacement)
-        await store_product(fresh)
+        fresh = await RunRecorder.begin(product, 'manual', config, writer=replacement)
+        await store_product(fresh, names=names)
         await fresh.finish()
-    assert (await read_release('dst')).run_id != run.run_id
+    assert (await read_release(product)).run_id == fresh.run_id
 
 
 async def test_verification_excludes_generation_and_cleanup(recorder_database):
-    from prophet.db.locks import verification_lock, retention_lock
+    from prophet.db.locks import retention_lock, verification_lock
+
     acquired, release = asyncio.Event(), asyncio.Event()
     async def verify():
         async with verification_lock() as writer:
@@ -94,13 +97,13 @@ async def test_verification_excludes_generation_and_cleanup(recorder_database):
     finally:
         release.set()
         await task
-    async with retention_lock() as writer:
-        async with transaction(writer) as session:
-            await session.execute(text('SELECT 1'))
+    async with retention_lock() as writer, transaction(writer) as session:
+        await session.execute(text('SELECT 1'))
 
 
 async def test_generation_excludes_verification_and_releases_locks_after_failure(recorder_database):
-    from prophet.db.locks import verification_lock, retention_lock
+    from prophet.db.locks import retention_lock, verification_lock
+
     with pytest.raises(ValueError, match='calculation failed'):
         async with generation_lock():
             with pytest.raises(GenerationBusy):
@@ -113,20 +116,17 @@ async def test_generation_excludes_verification_and_releases_locks_after_failure
                 await session.execute(text('SELECT 1'))
             raise ValueError('verification failed')
     # Neither the failed acquisition nor either task failure leaks a lock.
-    async with generation_lock() as writer:
-        async with transaction(writer) as session:
-            await session.execute(text('SELECT 1'))
-    async with verification_lock() as writer:
-        async with transaction(writer) as session:
-            await session.execute(text('SELECT 1'))
-    async with retention_lock() as writer:
-        async with transaction(writer) as session:
-            await session.execute(text('SELECT 1'))
+    async with generation_lock() as writer, transaction(writer) as session:
+        await session.execute(text('SELECT 1'))
+    async with verification_lock() as writer, transaction(writer) as session:
+        await session.execute(text('SELECT 1'))
+    async with retention_lock() as writer, transaction(writer) as session:
+        await session.execute(text('SELECT 1'))
 
 
 async def test_legacy_batch_is_readable_but_cannot_be_finished_or_republished(recorder_database):
     from prophet.services.releases.publication import publish_run
-    from prophet.db.locks import transaction
+
     dsn, passwords, config = recorder_database
     async with generation_lock() as writer:
         with pytest.raises(ValueError, match='one supported'):

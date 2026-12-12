@@ -8,8 +8,9 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from apscheduler.events import EVENT_JOB_EXECUTED
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-
+from clio.ingestion.report import JobReport
 from clio.scheduler import warmup, worker
+from common import scheduler as shared_scheduler
 
 
 @pytest.fixture
@@ -19,9 +20,9 @@ def state_path(tmp_path):
 
 @pytest.fixture(autouse=True)
 def donki_job(monkeypatch):
-    job = AsyncMock(return_value={"status": "complete"})
+    job = AsyncMock(return_value=JobReport())
     monkeypatch.setattr(worker, "run_donki", job)
-    monkeypatch.setattr(worker, "restore_donki", AsyncMock(return_value={"status": "complete"}))
+    monkeypatch.setattr(worker, "restore_donki", AsyncMock(return_value=JobReport()))
     return job
 
 
@@ -64,27 +65,25 @@ def test_warmup_threshold(monkeypatch, seconds, pending, expected):
 
 
 def test_cold_start_collects_while_archive_is_blocked(monkeypatch, state_path, donki_job):
-    from clio.scheduler.healthcheck import ready
-
     async def check():
         collecting = asyncio.Event()
         backfilling = asyncio.Event()
         completed = asyncio.Event()
-        cancelled = asyncio.Event()
+        release_archive = asyncio.Event()
+        archived = asyncio.Event()
         signals = {}
 
         async def backfill():
-            assert ready(state_path)
+            assert shared_scheduler.ready(state_path, require_started=True)
             backfilling.set()
-            try:
-                await asyncio.Event().wait()
-            finally:
-                cancelled.set()
+            await release_archive.wait()
+            archived.set()
+            return JobReport()
 
         async def collect(metrics):
             assert metrics == ["v"]
             collecting.set()
-            return {"status": "complete"}
+            return JobReport()
 
         def report(event):
             if event.job_id == 'collect:v':
@@ -100,12 +99,16 @@ def test_cold_start_collects_while_archive_is_blocked(monkeypatch, state_path, d
 
         task = asyncio.create_task(worker.main(state_path))
         await asyncio.wait_for(asyncio.gather(collecting.wait(), backfilling.wait(), completed.wait()), timeout=2)
-        assert ready(state_path) and warmup.read_state(state_path)["warmup_pending"]
+        assert shared_scheduler.ready(state_path, require_started=True)
+        assert warmup.read_state(state_path)["warmup_pending"]
         assert donki_job.await_count == 1
         signals[signal.SIGTERM]()
+        await asyncio.sleep(0)
+        assert not task.done()
+        release_archive.set()
         await asyncio.wait_for(task, timeout=2)
-        assert cancelled.is_set()
-        assert not ready(state_path)
+        assert archived.is_set()
+        assert not shared_scheduler.ready(state_path, require_started=True)
         assert warmup.read_state(state_path)["jobs"]["collect:v"]["status"] == "complete"
 
     asyncio.run(check())
@@ -135,50 +138,31 @@ def test_scheduler_sets_initial_run_time_and_recurrence(warmup_required):
 
 
 def test_healthcheck_rejects_recent_heartbeat_before_scheduler_started(state_path):
-    from clio.scheduler.healthcheck import ready
-    assert not ready(state_path)
-    warmup.write_state(state_path, {"scheduler_started": False})
-    assert not ready(state_path)
-    warmup.write_state(state_path, {"scheduler_started": True})
-    assert ready(state_path)
+    assert not shared_scheduler.ready(state_path, require_started=True)
+    shared_scheduler.write_heartbeat(state_path, {"scheduler_started": False})
+    assert not shared_scheduler.ready(state_path, require_started=True)
+    shared_scheduler.write_heartbeat(state_path, {"scheduler_started": True})
+    assert shared_scheduler.ready(state_path, require_started=True)
 
 
-def test_heartbeat_updates_timestamp_and_preserves_pending(monkeypatch, state_path):
+def test_heartbeat_updates_timestamp_and_preserves_pending(state_path):
     old_timestamp = (datetime.now(UTC) - timedelta(minutes=5)).isoformat()
     state = {"last_checked_at": old_timestamp, "warmup_pending": True}
     state_path.write_text(json.dumps(state))
 
-    async def check():
-        updated = asyncio.Event()
-        intervals = []
-
-        async def sleep(seconds):
-            intervals.append(seconds)
-            if len(intervals) == 2:
-                updated.set()
-                await asyncio.Event().wait()
-
-        monkeypatch.setattr(warmup.asyncio, "sleep", sleep)
-        task = asyncio.create_task(warmup.heartbeat(state_path, state))
-        await updated.wait()
-        current = warmup.read_state(state_path)
-        assert current["last_checked_at"] != old_timestamp
-        assert current["warmup_pending"]
-        assert intervals == [10, 10]
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
-
-    asyncio.run(check())
+    shared_scheduler.write_heartbeat(state_path, state)
+    current = warmup.read_state(state_path)
+    assert current["last_checked_at"] != old_timestamp
+    assert current["warmup_pending"]
 
 
 def test_heartbeat_write_failure_stops_worker(monkeypatch, state_path):
-    warmup.write_state(state_path, {"warmup_pending": False})
+    shared_scheduler.write_heartbeat(state_path, {"warmup_pending": False})
 
-    async def broken_heartbeat(path, state):
-        await asyncio.sleep(0)
+    def broken_heartbeat(path, state):
         raise OSError("heartbeat write failed")
 
-    monkeypatch.setattr(warmup, "heartbeat", broken_heartbeat)
+    monkeypatch.setattr(shared_scheduler, "write_heartbeat", broken_heartbeat)
 
     async def check():
         monkeypatch.setattr(asyncio.get_running_loop(), "add_signal_handler", lambda *args: None)

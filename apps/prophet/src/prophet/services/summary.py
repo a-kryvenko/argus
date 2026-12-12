@@ -1,30 +1,34 @@
 """Build the public summary, calculate risks and publish SVGs in S3."""
 import asyncio
-from bisect import bisect_right
 import csv
-from datetime import UTC, datetime, timedelta
-import json
 import io
+import json
 import logging
 import math
 import os
+from bisect import bisect_right
+from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 import httpx
-
+from clio_contracts.sdo_browse import SDOBrowseCatalog
 from common.config import get_config
 from common.data import datamanager
 from common.schemas.forecast_release import PREDICTION_COLUMNS
-from common.schemas.sdo_browse import SDOBrowseCatalog
 from common.schemas.solar_wind_events import SolarWindEventForecast
+
 from prophet.config import load_config
-from prophet.services.inputs.observations import WIND, read_hourly_history, read_latest_samples
-from prophet.services.releases.publication import read_release, ReleaseNotFound
+from prophet.services.inputs.observations import (
+    WIND,
+    read_hourly_history,
+    read_latest_samples,
+)
+from prophet.services.releases.publication import ReleaseNotFound, read_release
 from prophet.services.solar_indices import read_solar_indices
 
 logger = logging.getLogger(__name__)
-BUCKET = 'argus-public'
 PREFIX = 'forecasts/summary'
 PRODUCTS = ('solar-wind-speed', 'solar-wind-density', 'solar-wind-temperature',
             'geomagnetic-activity', 'dst', 'hmf', 'solar-radiation')
@@ -47,13 +51,13 @@ def render_image(before, current, after, critical_levels) -> bytes:
     times = [point['time'] for point in points]
     if not (2 <= len(before) <= 3 and 2 <= len(after) <= 3):
         raise ValueError('Expected two or three points before and after the current observation')
-    if any(time.utcoffset() is None for time in times) or any(a >= b for a, b in zip(times, times[1:])):
+    if any(time.utcoffset() is None for time in times) or any(a >= b for a, b in pairwise(times)):
         raise ValueError('Point times must be aware and strictly increasing')
     if not all(math.isfinite(value) for value in [*values, *critical_levels]):
         raise ValueError('Values and critical levels must be finite')
     if not 1 <= len(critical_levels) <= 4 or not (
-        all(a < b for a, b in zip(critical_levels, critical_levels[1:])) or
-        all(a > b for a, b in zip(critical_levels, critical_levels[1:]))
+        all(a < b for a, b in pairwise(critical_levels)) or
+        all(a > b for a, b in pairwise(critical_levels))
     ):
         raise ValueError('Expected one to four ordered critical levels')
     low, high = min(values), max(values)
@@ -104,7 +108,7 @@ def sample(time, value, now, *, quality=None):
     time = timestamp(time)
     if value is None or not math.isfinite(float(value)) or time > now or quality in ('missing', 'flagged'):
         return None
-    return dict(time=time, value=float(value), quality=None)
+    return {'time': time, 'value': float(value), 'quality': None}
 
 
 def interval_value(index, thresholds):
@@ -122,7 +126,7 @@ def threshold_value(probabilities, thresholds):
     for probability in probabilities:
         survival.append(min(survival[-1], probability))
     survival.append(0.)
-    masses = [a-b for a, b in zip(survival, survival[1:])]
+    masses = [a-b for a, b in pairwise(survival)]
     return interval_value(max(range(len(masses)), key=masses.__getitem__), thresholds)
 
 
@@ -168,7 +172,7 @@ def render_charts(releases, current, histories, levels, now):
         outlooks[metric] = list(after.values())
         if not latest or latest['quality'] in ('missing', 'flagged') or metric not in levels:
             continue
-        def display(value):
+        def display(value, *, thresholds=thresholds, southward=southward):
             if not thresholds:
                 return value
             value = max(-value, 0.) if southward else value
@@ -182,13 +186,13 @@ def render_charts(releases, current, histories, levels, now):
             times = [time for time in history if target-timedelta(hours=24 if daily else 1) < time <= target]
             if times:
                 time = max(times)
-                before.append(dict(time=time, value=display(history[time])))
+                before.append({'time': time, 'value': display(history[time])})
         if len(before) < 2 or len(after) < 2:
             logger.info('Summary chart %s has insufficient history or future points', metric)
             continue
         content = render_image(before,
-            dict(time=latest['time'], value=display(latest['value'])),
-            [dict(time=time, value=value) for time, value in sorted(after.items())], levels[metric])
+            {'time': latest['time'], 'value': display(latest['value'])},
+            [{'time': time, 'value': value} for time, value in sorted(after.items())], levels[metric])
         images[metric] = content
     return images, outlooks
 
@@ -254,7 +258,7 @@ def read_sdo_images():
         payload = response.json()
         if payload.get('success') is not True:
             raise ValueError('Invalid SDO response')
-        return {image.channel: dict(asset_id=image.asset_id, urls=image.urls)
+        return {image.channel: {'asset_id': image.asset_id, 'urls': image.urls}
                 for image in SDOBrowseCatalog.model_validate(payload['data']).images}
     except (httpx.HTTPError, ValueError, KeyError):
         logger.warning('Summary SDO images are unavailable')
@@ -306,15 +310,22 @@ async def build_summary():
             'cme_events_available': events is not None}, images
 
 
+def _put_chart(key: str, content: bytes) -> None:
+    # A same-minute rerun replaces the chart at its existing URL.
+    datamanager.get_s3_client().put_object(
+        Bucket=datamanager.bucket_name('public'), Key=key, Body=content, ContentType='image/svg+xml',
+        CacheControl='public, max-age=86400, immutable',
+    )
+
+
 async def publish_summary():
     data, images = await build_summary()
     base = os.environ['S3_PUBLIC_BASE_URL'].rstrip('/')
     version = datetime.now(UTC).strftime('%Y%m%d%H%M')
     links = {}
     for metric, content in images.items():
-        name = f'{metric}-{version}.svg'
-        key = await asyncio.to_thread(datamanager.upload_file, content, BUCKET, PREFIX+'/images', name,
-                                      content_type='image/svg+xml', cache_control='public, max-age=86400, immutable')
+        key = f'{PREFIX}/images/{metric}-{version}.svg'
+        await asyncio.to_thread(_put_chart, key, content)
         links[metric] = base+'/'+key
     for group, (_, metrics) in GROUPS.items():
         for item, (metric, _, _) in zip(data['observations'][group]['items'], metrics):

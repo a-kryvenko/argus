@@ -6,7 +6,6 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urljoin, urlparse
 
 import pandas as pd
-from clio.providers._contract import dataset
 
 ARCHIVE_URL = 'https://gong.nso.edu/archive/oQR/zqs/'
 LIVE_URL = 'https://services.swpc.noaa.gov/products/gong/zqs/'
@@ -15,7 +14,7 @@ MAX_FITS_BYTES = 32 * 1024 * 1024
 
 
 def observation_time(name):
-    match = re.search(r'[a-z]+(\d{6})t(\d{4})[^/]*\.fits\.gz$', name, re.I)
+    match = re.search(r'[a-z]+(\d{6})t(\d{4})[^/]*\.fits\.gz$', name, re.IGNORECASE)
     if match is None:
         return None
     return datetime.strptime('20' + ''.join(match.groups()), '%Y%m%d%H%M').replace(tzinfo=UTC)
@@ -36,7 +35,7 @@ def candidates(start, end, *, historical=False):
         if response.status_code == 404 and historical:
             continue
         response.raise_for_status()
-        for name in re.findall(r'href=[\"\']([^\"\']+\.fits\.gz)[\"\']', response.text, re.I):
+        for name in re.findall(r'href=[\"\']([^\"\']+\.fits\.gz)[\"\']', response.text, re.IGNORECASE):
             url = urljoin(index_url, name)
             if urlparse(url).netloc != urlparse(index_url).netloc:
                 continue
@@ -44,7 +43,9 @@ def candidates(start, end, *, historical=False):
             if observed is not None and start <= observed < end:
                 # Stable choice when several stations advertise one timestamp.
                 found[observed] = min(url, found.get(observed, url))
-    return dataset(pd.DataFrame([{'timestamp': at, 'gong_url': url} for at, url in found.items()]), ('gong_url',)).sort_values('timestamp', ascending=False).reset_index(drop=True)
+    frame = pd.DataFrame(found.items(), columns=['timestamp', 'gong_url'])
+    frame['timestamp'] = pd.to_datetime(frame.timestamp, utc=True)
+    return frame.sort_values('timestamp', ascending=False, ignore_index=True)
 
 
 def download(url):
@@ -64,9 +65,9 @@ def download(url):
 
 
 def validate_magnetogram(content, expected):
+    import numpy as np
     from astropy.io import fits
     from astropy.io.fits.verify import VerifyError
-    import numpy as np
 
     try:
         with fits.open(io.BytesIO(content)) as picture:

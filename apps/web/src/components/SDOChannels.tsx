@@ -3,11 +3,12 @@
 import { useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { LoaderCircle, Play, X } from 'lucide-react';
+import observationCatalog from '../../../../packages/clio-contracts/src/clio_contracts/observationcatalog/catalog.json';
 import styles from './sdo.module.css';
 
 type ImageAsset = { asset_id: string; urls: Record<string, string> };
 type SolarImage = ImageAsset & { channel: string };
-const channels = ['094', '131', '171', '193', '211', '304', '335', '1600', '1700'];
+const channels = observationCatalog.sdo_channels.filter(channel => channel.browse).map(channel => channel.id);
 const small = [128, 256, 512];
 const large = [1024, 2048, 4096];
 const url = (image: SolarImage, size: number, format: string) => {

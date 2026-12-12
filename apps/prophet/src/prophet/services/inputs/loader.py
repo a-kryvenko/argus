@@ -1,18 +1,25 @@
 """Prepare and reuse each input source independently within a generation cycle."""
 import asyncio
-from datetime import UTC, datetime, timedelta
 import logging
 import os
+from datetime import UTC, datetime, timedelta
 
 import httpx
-
-from common.schemas.observation import Observation
-from common.schemas.solar_wind_events import EventInputs
+from clio_contracts.observation import Observation
+from clio_contracts.solar_wind_events import EventInputs
 from forecast.inputs import ForecastInputs
+
 from prophet.services.generation.products import PRODUCTS
 from prophet.services.inputs.observations import (
-    apply_solar_measurements, clio_timestamp, normalized_hourly, prepare_geomagnetic_history, read_normalized_history,
-    read_observations, read_published_means, read_resource, stored_observations,
+    apply_solar_measurements,
+    clio_timestamp,
+    normalized_hourly,
+    prepare_geomagnetic_history,
+    read_normalized_history,
+    read_observations,
+    read_published_means,
+    read_resource,
+    stored_observations,
 )
 
 logger = logging.getLogger(__name__)
@@ -69,7 +76,7 @@ async def load_product_inputs(product, as_of, cache, *, executor, timeout_second
                 cache[source] = await asyncio.to_thread(
                     executor, read_source, source, as_of, timeout_seconds=timeout_seconds, **options,
                 )
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - optional sources must not stop other inputs.
                 cache[source] = exc
         result = cache[source]
         if isinstance(result, Exception):

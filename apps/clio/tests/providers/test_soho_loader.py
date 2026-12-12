@@ -1,13 +1,12 @@
 from io import BytesIO
-from zipfile import ZipFile
 from unittest.mock import Mock
+from zipfile import ZipFile
 
-import numpy as np
 import pandas as pd
 import pytest
 import requests
-
-from clio.providers.soho import SOHOLoader, parse_soho, TEMPERATURE_FACTOR
+from clio.providers._contract import archive_downloads
+from clio.providers.soho import TEMPERATURE_FACTOR, _year, fetch_history, parse_soho
 
 
 def row(minute, v=400, n=5, thermal=20, hour=9):
@@ -17,18 +16,19 @@ def row(minute, v=400, n=5, thermal=20, hour=9):
 def test_temperature_converted_before_averaging_and_independent_validity():
     text = '\n'.join(row(i*5, n=-1, thermal=20 if i<3 else 40) for i in range(6))
     frame = parse_soho(text, 2026)
-    assert frame.timestamp.iloc[0] == pd.Timestamp('2026-08-04T09:00Z')
-    assert frame.v.iloc[0] == 400
-    assert np.isnan(frame.n.iloc[0])
-    assert frame.t.iloc[0] == pytest.approx(TEMPERATURE_FACTOR * 1000)
+    assert frame.observed_at.unique().tolist() == [pd.Timestamp('2026-08-04T09:00Z')]
+    readings = frame.set_index('metric')
+    assert readings.value['v'] == 400
+    assert readings.quality['n'] == 'flagged'
+    assert readings.value['t'] == pytest.approx(TEMPERATURE_FACTOR * 1000)
 
 
 def test_sparse_hours_and_nonfinite_values_are_not_filled():
     text = '\n'.join([row(i*5, v='nan') for i in range(6)] + [row(0, hour=11)])
     frame = parse_soho(text, 2026)
-    assert frame.v.isna().all()
-    assert frame.n.iloc[0] == 5
-    assert frame.iloc[1:][['v','n','t']].isna().all().all()
+    assert frame.loc[frame.metric.eq('v'), 'value'].isna().all()
+    assert frame.loc[frame.metric.eq('n'), 'value'].dropna().tolist() == [5]
+    assert frame.loc[frame.observed_at.dt.hour.eq(11), 'quality'].tolist() == ['missing'] * 3
 
 
 @pytest.mark.parametrize('text', [row(0)+'\n'+row(0), row(0).replace('216:', '217:'), '<html>error</html>'])
@@ -47,12 +47,12 @@ def test_year_download_reused_only_within_loader(monkeypatch):
     response.iter_content = lambda *_: iter([stream.getvalue()])
     get = Mock(return_value=response)
     monkeypatch.setattr('clio.providers.soho.requests.get', get)
-    loader = SOHOLoader()
     start, end = pd.Timestamp('2026-08-04T09:00Z'), pd.Timestamp('2026-08-04T10:00Z')
-    assert len(loader.load(start, end)) == 1
-    assert len(loader.load(start, end)) == 1
+    with archive_downloads():
+        assert len(fetch_history(start, end)) == 3
+        assert len(fetch_history(start, end)) == 3
     assert get.call_count == 1
-    SOHOLoader().load(start, end)
+    fetch_history(start, end)
     assert get.call_count == 2
 
 
@@ -63,7 +63,7 @@ def test_http_failure_not_treated_as_missing(monkeypatch):
     response.raise_for_status.side_effect = requests.HTTPError('503')
     monkeypatch.setattr('clio.providers.soho.requests.get', Mock(return_value=response))
     with pytest.raises(requests.HTTPError):
-        SOHOLoader()._year(2026)
+        _year(2026)
 
 
 def test_non_zip_response_is_reported_as_adapter_error(monkeypatch):
@@ -73,4 +73,4 @@ def test_non_zip_response_is_reported_as_adapter_error(monkeypatch):
     response.iter_content = lambda *_: iter([b'<html>temporary service error</html>'])
     monkeypatch.setattr('clio.providers.soho.requests.get', Mock(return_value=response))
     with pytest.raises(ValueError, match='Invalid SOHO ZIP'):
-        SOHOLoader()._year(2026)
+        _year(2026)

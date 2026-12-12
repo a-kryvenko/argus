@@ -5,18 +5,25 @@ import signal
 from datetime import UTC, datetime
 from pathlib import Path
 
-from apscheduler.events import EVENT_SCHEDULER_SHUTDOWN
+from apscheduler.events import (
+    EVENT_JOB_ERROR,
+    EVENT_JOB_EXECUTED,
+    EVENT_SCHEDULER_SHUTDOWN,
+)
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 
 class WorkerScheduler:
-    def __init__(self, *, stop=None):
+    def __init__(self, *, stop=None, on_finished=None, heartbeat_state: dict | None = None):
         self.stop = stop if stop is not None else asyncio.Event()
         self.scheduler = AsyncIOScheduler(
             timezone=UTC,
             job_defaults={'misfire_grace_time': None, 'coalesce': True, 'max_instances': 1},
         )
         self.running = set()
+        self.heartbeat_state = heartbeat_state
+        if on_finished is not None:
+            self.scheduler.add_listener(on_finished, EVENT_JOB_ERROR | EVENT_JOB_EXECUTED)
 
     def add_job(self, function, trigger, *, id, args=(), **options):
         async def run():
@@ -25,7 +32,7 @@ class WorkerScheduler:
             task = asyncio.current_task()
             self.running.add(task)
             try:
-                await function(*args)
+                return await function(*args)
             finally:
                 self.running.discard(task)
 
@@ -41,11 +48,13 @@ class WorkerScheduler:
                 previous[sig] = signal.getsignal(sig)
                 loop.add_signal_handler(sig, self.stop.set)
             self.scheduler.start()
+            if self.heartbeat_state is not None:
+                self.heartbeat_state['scheduler_started'] = True
             while not self.stop.is_set():
                 if heartbeat_file is None:
                     await self.stop.wait()
                     break
-                write_heartbeat(heartbeat_file)
+                write_heartbeat(heartbeat_file, self.heartbeat_state)
                 try:
                     await asyncio.wait_for(self.stop.wait(), timeout=10)
                 except TimeoutError:
@@ -62,13 +71,27 @@ class WorkerScheduler:
                 for sig, handler in previous.items():
                     loop.remove_signal_handler(sig)
                     signal.signal(sig, handler)
+                if self.heartbeat_state is not None:
+                    self.heartbeat_state['scheduler_started'] = False
+                    if heartbeat_file is not None:
+                        write_heartbeat(heartbeat_file, self.heartbeat_state)
 
 
-def write_heartbeat(path):
+def write_heartbeat(path: Path, state: dict | None = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix('.tmp')
-    temporary.write_text(json.dumps({'last_checked_at': datetime.now(UTC).isoformat()}))
+    temporary.write_text(json.dumps({**(state or {}), 'last_checked_at': datetime.now(UTC).isoformat()}))
     temporary.replace(path)
+
+
+def ready(path: Path, *, require_started: bool = False) -> bool:
+    try:
+        state = json.loads(path.read_text())
+        checked = datetime.fromisoformat(state['last_checked_at'])
+        age = (datetime.now(UTC) - checked).total_seconds()
+        return 0 <= age < 60 and (not require_started or state.get('scheduler_started') is True)
+    except (OSError, KeyError, ValueError, TypeError):
+        return False
 
 
 def main():
@@ -76,13 +99,9 @@ def main():
 
     parser = argparse.ArgumentParser()
     parser.add_argument('heartbeat_file', type=Path)
-    path = parser.parse_args().heartbeat_file
-    try:
-        checked = datetime.fromisoformat(json.loads(path.read_text())['last_checked_at'])
-        age = (datetime.now(UTC) - checked).total_seconds()
-    except (OSError, KeyError, ValueError, TypeError):
-        raise SystemExit(1) from None
-    raise SystemExit(0 if 0 <= age < 60 else 1)
+    parser.add_argument('--require-started', action='store_true')
+    options = parser.parse_args()
+    raise SystemExit(0 if ready(options.heartbeat_file, require_started=options.require_started) else 1)
 
 
 if __name__ == '__main__':

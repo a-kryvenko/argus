@@ -1,6 +1,11 @@
 project:
   name: argus-sunwatch
 
+storage:
+  buckets:
+    private: {name: argus-private, public: false}
+    public: {name: argus-public, public: true}
+
 prophet:
   calculation_timeout_seconds: 540
   shutdown_grace_seconds: 570

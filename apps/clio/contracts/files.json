@@ -1,0 +1,109 @@
+{
+  "$defs": {
+    "FileReference": {
+      "properties": {
+        "bucket": {
+          "title": "Bucket",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "timestamp",
+        "bucket",
+        "key"
+      ],
+      "title": "FileReference",
+      "type": "object"
+    },
+    "RawObservationFile": {
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/FileReference"
+        },
+        "observation": {
+          "minLength": 1,
+          "title": "Observation",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "source_product": {
+          "title": "Source Product",
+          "type": "string"
+        },
+        "source_updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Updated At"
+        }
+      },
+      "required": [
+        "observation",
+        "observed_at",
+        "sha256",
+        "source_product",
+        "file"
+      ],
+      "title": "RawObservationFile",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "data": {
+      "items": {
+        "$ref": "#/$defs/RawObservationFile"
+      },
+      "title": "Data",
+      "type": "array"
+    },
+    "error": {
+      "title": "Error",
+      "type": "null"
+    },
+    "success": {
+      "const": true,
+      "title": "Success",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "success",
+    "data",
+    "error"
+  ],
+  "title": "Success[list[RawObservationFile]]",
+  "type": "object"
+}

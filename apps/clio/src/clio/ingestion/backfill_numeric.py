@@ -7,14 +7,17 @@ import pandas as pd
 from requests import RequestException
 
 from clio.config import ClioObservations
-from clio.ingestion.utils.adapters import historical_adapters
+from clio.ingestion.report import Attempt, Failure, JobReport, JobStatus
 from clio.ingestion.utils.measurements import (
     WritePolicy,
     historical_records,
     load_measurements,
     write_measurements,
 )
-from clio.ingestion.utils.products import OBSERVATIONS
+from clio.ingestion.utils.products import OBSERVATIONS, PRODUCTS
+from clio.ingestion.utils.samples import clean_records
+from clio.ingestion.utils.slots import slots
+from clio.providers._contract import archive_downloads
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +25,7 @@ def missing_slots(stored, metric, start, end, *, freshness_minutes, resolution_m
     """Raw records close their native slot; normalized rows are never read."""
     resolution = f'{resolution_minutes}min'
     start, end = pd.Timestamp(start).ceil(resolution), pd.Timestamp(end).floor(resolution)
-    clock = set(pd.date_range(start, end, freq=resolution, inclusive='left')) if start < end else set()
+    clock = set(slots(start, end, resolution_minutes))
     rows = stored.loc[stored.metric == metric].copy()
     if sources is not None:
         rows = rows.loc[rows.source_product.isin(sources)] if 'source_product' in rows else rows.iloc[:0]
@@ -41,7 +44,7 @@ def missing_slots(stored, metric, start, end, *, freshness_minutes, resolution_m
 
 def request_ranges(hours):
     """Coalesce provider calendar days, bounded to 31 days per request."""
-    days = sorted({hour.floor('D').to_pydatetime() for hour in hours})
+    days = sorted({pd.Timestamp(hour).floor('D').to_pydatetime() for hour in hours})
     if not days:
         return
     start = previous = days[0]
@@ -55,7 +58,7 @@ def request_ranges(hours):
 
 def _accept_historical_samples(frame, pending, policies, start, end, *, product, received_at, records):
     """Append accepted rows and close their slots as each row is processed."""
-    initial_count = len(records)
+    accepted = 0
     latest = frame.metric.map(lambda m: m in OBSERVATIONS and OBSERVATIONS[m].coverage == 'latest')
     frame = pd.concat([frame.loc[~latest].sort_values('observed_at'),
                        frame.loc[latest].sort_values('observed_at', ascending=False)])
@@ -72,21 +75,32 @@ def _accept_historical_samples(frame, pending, policies, start, end, *, product,
         # three-hour coverage keeps the original observation time
         # (for example GFZ noon) instead of relabeling it.
         if ((policies[row.metric].resolution_minutes == 60 and observed != slot)
-                or not start <= observed < end or slot not in pending[row.metric]
-                or pd.isna(row.value) or not definition.accepts(row.value)):
+                or not start <= observed < end or slot not in pending[row.metric]):
+            continue
+        quality = getattr(row, 'quality', None)
+        usable = pd.notna(row.value) and definition.accepts(row.value) and quality is None
+        if not usable and quality not in ('flagged', 'missing'):
             continue
         records.append({
-            'metric': row.metric, 'value': row.value, 'observed_at': observed,
+            'metric': row.metric, 'value': row.value if usable else None, 'observed_at': observed,
             'source_product': product, 'received_at': received_at, 'spacecraft': getattr(row, 'spacecraft', None),
+            'quality': quality,
         })
+        if not usable:
+            continue
+        accepted += 1
         if definition.coverage == 'latest':
             pending[row.metric].clear()
         else:
             pending[row.metric].remove(slot)
-    return len(records) - initial_count
+    return accepted
 
 
-def fetch_missing(pending, policies, adapters, *, stored_gaps=None):
+def historical_loaders():
+    return {name: product.historical for name, product in PRODUCTS.items() if product.historical}
+
+
+def fetch_missing(pending, policies, loaders, *, stored_gaps=None):
     """Each priority round batches metrics sharing a provider request."""
     records, attempts, cache = [], [], {}
     pending = {metric: set(hours) for metric, hours in pending.items()}
@@ -106,30 +120,31 @@ def fetch_missing(pending, policies, adapters, *, stored_gaps=None):
             for start, end in request_ranges(hours):
                 if not any(start <= slot < end for metric in metrics for slot in pending[metric]):
                     continue
-                attempt = {'product': product, 'metrics': metrics,
-                           'from': start.isoformat(), 'to_exclusive': end.isoformat()}
+                details = {'from': start.isoformat(), 'to_exclusive': end.isoformat()}
+                error = None
                 try:
                     cached = next((entry for entry in cache.get(product, [])
                                    if entry[0] <= start and entry[1] >= end), None)
                     if cached is None:
-                        frame = adapters[product].fetch(start, end)
+                        frame = clean_records(loaders[product](start, end), start, end, PRODUCTS[product].metrics)
                         received_at = datetime.now(UTC)
                         cache.setdefault(product, []).append((start, end, frame, received_at))
-                        attempt['downloaded_measurements'] = len(frame)
+                        details['downloaded_measurements'] = len(frame)
                     else:
                         frame, received_at = cached[2:]
                     product_gaps = {metric: pending[metric] for metric in metrics}
-                    attempt['accepted_measurements'] = _accept_historical_samples(
+                    details['accepted_measurements'] = _accept_historical_samples(
                         frame, product_gaps, policies, start, end, product=product, received_at=received_at,
                         records=records,
                     )
                 except (RequestException, OSError, ValueError, KeyError, RuntimeError) as exc:
-                    attempt['error'] = str(exc)
-                attempts.append(attempt)
-    return pd.DataFrame(records, columns=['metric', 'value', 'observed_at', 'source_product', 'received_at', 'spacecraft']), attempts
+                    error = str(exc)
+                attempts.append(Attempt(product, tuple(metrics), error, details))
+    columns = ['metric', 'value', 'observed_at', 'source_product', 'received_at', 'spacecraft', 'quality']
+    return pd.DataFrame(records, columns=columns), attempts
 
 
-async def backfill_numeric(session, config: ClioObservations, metrics, *, now=None, raise_on_failure=True):
+async def backfill_numeric(session, config: ClioObservations, metrics, *, now=None) -> JobReport:
     metrics = list(dict.fromkeys(metrics))
     if not metrics or any(metric not in config.observations or OBSERVATIONS[metric].kind != 'numeric'
                           or not config.observations[metric].sources.historical for metric in metrics):
@@ -157,13 +172,12 @@ async def backfill_numeric(session, config: ClioObservations, metrics, *, now=No
         m: min(1, len(slots)) if OBSERVATIONS[m].coverage == 'latest' else len(slots)
         for m, slots in pending.items()})
     if any(pending.values()):
-        frame, attempts = await asyncio.to_thread(fetch_missing, pending, config.observations,
-                                                  historical_adapters(), stored_gaps=stored_gaps)
+        with archive_downloads():
+            frame, attempts = await asyncio.to_thread(
+                fetch_missing, pending, config.observations, historical_loaders(), stored_gaps=stored_gaps,
+            )
     else:
         frame, attempts = pd.DataFrame(columns=['metric', 'value', 'observed_at']), []
-    if raise_on_failure and frame.empty and any('error' in attempt for attempt in attempts):
-        raise RuntimeError('No gaps filled; source errors: ' + '; '.join(
-            f"{a['product']}: {a['error']}" for a in attempts if 'error' in a))
     written = await write_measurements(session, historical_records(frame), policy=WritePolicy.REPAIR_INVALID)
     # Reload after an attempted write so the report reflects persisted rows.
     if not frame.empty:
@@ -172,13 +186,19 @@ async def backfill_numeric(session, config: ClioObservations, metrics, *, now=No
     remaining = {m: (min(1, len(slots)) if OBSERVATIONS[m].coverage == 'latest' else len(slots))
                  for m in metrics for slots in [gaps(stored, m, sources[m])]}
     primary = {m: len(gaps(stored, m, [names[0]])) for m, names in sources.items()}
-    failed_metrics = {m for attempt in attempts if 'error' in attempt for m in attempt['metrics'] if remaining[m]}
-    return {'status': 'complete' if not any(remaining.values()) else 'partial',
+    failed_metrics = {m for attempt in attempts if attempt.error is not None for m in attempt.metrics if remaining[m]}
+    return JobReport(
+        JobStatus.PARTIAL if any(remaining.values()) else JobStatus.COMPLETE,
+        [Failure(metric, 'Unable to fill historical gaps') for metric in sorted(failed_metrics)],
+        attempts,
+        {
             'ranges': {m: {'from': starts[m].isoformat(), 'to_exclusive': ends[m].isoformat(),
-                          'resolution_minutes': config.observations[m].resolution_minutes} for m in metrics},
-            'downloaded_measurements': sum(attempt.get('downloaded_measurements', 0) for attempt in attempts),
+                           'resolution_minutes': config.observations[m].resolution_minutes} for m in metrics},
+            'downloaded_measurements': sum(attempt.details.get('downloaded_measurements', 0) for attempt in attempts),
             'selected_measurements': len(frame), 'stored_measurements': written,
             'missing_primary_slots': primary,
             'missing_observed_slots': remaining,
-            'missing_observed_hours': {m: count for m, count in remaining.items() if config.observations[m].resolution_minutes == 60},
-            'failed_metrics': sorted(failed_metrics), 'source_attempts': attempts}
+            'missing_observed_hours': {m: count for m, count in remaining.items()
+                                       if config.observations[m].resolution_minutes == 60},
+        },
+    )

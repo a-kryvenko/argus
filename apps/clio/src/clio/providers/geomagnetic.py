@@ -3,8 +3,7 @@ from datetime import UTC, datetime
 
 import pandas as pd
 import requests
-
-from clio.providers._contract import sample, samples_frame
+from clio.providers._contract import in_range, sample, samples_frame
 
 SOURCES = {
     'kp': 'https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json',
@@ -21,7 +20,7 @@ def parse_records(metric: str, payload: object, received_at: datetime) -> pd.Dat
         if not isinstance(row, dict) or not {'time_tag', field} <= row.keys():
             raise ValueError(f'{metric}: unexpected source schema')
         try:
-            start = datetime.fromisoformat(row['time_tag'].replace('Z', '+00:00'))
+            start = datetime.fromisoformat(row['time_tag'])
             start = start.replace(tzinfo=UTC) if start.tzinfo is None else start.astimezone(UTC)
         except (ValueError, TypeError, AttributeError) as exc:
             raise ValueError(f'{metric}: invalid time_tag') from exc
@@ -44,3 +43,11 @@ def fetch_records(metric: str) -> pd.DataFrame:
     response = requests.get(SOURCES[metric], timeout=(5, 25))
     response.raise_for_status()
     return parse_records(metric, response.json(), datetime.now(UTC))
+
+
+def fetch_kp(start, end) -> pd.DataFrame:
+    return in_range(fetch_records('kp'), start, end)
+
+
+def fetch_dst(start, end) -> pd.DataFrame:
+    return in_range(fetch_records('dst'), start, end)

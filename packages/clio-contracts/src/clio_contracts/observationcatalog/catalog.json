@@ -1,0 +1,40 @@
+{
+  "metrics": [
+    {"id":"bx","label":"Bx","unit":"nT","group":"wind","native_seconds":60,"signed":true,"frame":"GSM","model_input":true},
+    {"id":"by","label":"By","unit":"nT","group":"wind","native_seconds":60,"signed":true,"frame":"GSM","model_input":true},
+    {"id":"bz","label":"Bz","unit":"nT","group":"wind","native_seconds":60,"signed":true,"frame":"GSM","model_input":true},
+    {"id":"bt","label":"Total magnetic field","unit":"nT","group":"wind","native_seconds":60},
+    {"id":"v","label":"Solar wind speed","unit":"km/s","group":"wind","native_seconds":60,"model_input":true},
+    {"id":"n","label":"Proton density","unit":"cm⁻³","group":"wind","native_seconds":60,"model_input":true},
+    {"id":"t","label":"Proton temperature","unit":"K","group":"wind","native_seconds":60,"model_input":true},
+    {"id":"kp","label":"Estimated Kp","unit":"1","group":"index","native_seconds":10800,"max":9,"source_interval":true,"model_input":true},
+    {"id":"dst","label":"Real-time Dst","unit":"nT","group":"index","native_seconds":3600,"signed":true,"source_interval":true,"model_input":true},
+    {"id":"ap","label":"Estimated ap","unit":"nT","group":"background","native_seconds":10800,"source_interval":true,"model_input":true},
+    {"id":"f10_7","label":"10.7 cm solar radio flux","unit":"sfu","group":"background","native_seconds":86400,"model_input":true},
+    {"id":"s10","label":"S10","unit":"sfu","group":"background","native_seconds":86400,"collected":false},
+    {"id":"m10","label":"M10","unit":"sfu","group":"background","native_seconds":86400,"collected":false},
+    {"id":"y10","label":"Y10","unit":"sfu","group":"background","native_seconds":86400,"collected":false},
+    {"id":"xrs_a","label":"XRS-A solar X-ray flux (0.5–4 Å)","unit":"W/m²","group":"xrs","native_seconds":60},
+    {"id":"xrs_b","label":"XRS-B solar X-ray flux (1–8 Å)","unit":"W/m²","group":"xrs","native_seconds":60},
+    {"id":"proton_10mev","label":"Integral proton flux ≥10 MeV","unit":"pfu","group":"protons","native_seconds":300},
+    {"id":"proton_100mev","label":"Integral proton flux ≥100 MeV","unit":"pfu","group":"protons","native_seconds":300},
+    {"id":"f10_7_81mean","label":"F10.7 81-day mean","unit":"sfu","group":"model","native_seconds":86400},
+    {"id":"s10_81mean","label":"S10 81-day mean","unit":"sfu","group":"model","native_seconds":86400},
+    {"id":"m10_81mean","label":"M10 81-day mean","unit":"sfu","group":"model","native_seconds":86400},
+    {"id":"y10_81mean","label":"Y10 81-day mean","unit":"sfu","group":"model","native_seconds":86400}
+  ],
+  "hourly_history_metrics": ["bx", "by", "bz", "bt", "v", "n", "t", "kp", "dst", "ap", "f10_7"],
+  "donki_endpoints": ["CME", "WSAEnlilSimulations", "HSS", "IPS"],
+  "sdo_channels": [
+    {"id":"094","instrument":"AIA","wavelength":94,"nrt":true,"browse":true},
+    {"id":"131","instrument":"AIA","wavelength":131,"nrt":true,"browse":true},
+    {"id":"171","instrument":"AIA","wavelength":171,"nrt":true,"browse":true},
+    {"id":"193","instrument":"AIA","wavelength":193,"nrt":true,"browse":true},
+    {"id":"211","instrument":"AIA","wavelength":211,"nrt":true,"browse":true},
+    {"id":"304","instrument":"AIA","wavelength":304,"nrt":true,"browse":true},
+    {"id":"335","instrument":"AIA","wavelength":335,"nrt":true,"browse":true},
+    {"id":"1600","instrument":"AIA","wavelength":1600,"nrt":true,"browse":true},
+    {"id":"1700","instrument":"AIA","wavelength":1700,"nrt":false,"browse":true},
+    {"id":"hmi_m","instrument":"HMI","wavelength":null,"nrt":true,"browse":false}
+  ]
+}

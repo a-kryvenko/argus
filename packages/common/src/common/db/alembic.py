@@ -1,4 +1,5 @@
 from alembic import context
+from common.db.session import connection_options, schema_search_path
 from sqlalchemy import create_engine, pool, text
 
 
@@ -29,13 +30,13 @@ def run_migrations(schema: str, url, metadata):
         )
         with context.begin_transaction():
             context.execute(f"CREATE SCHEMA IF NOT EXISTS {schema}")
-            context.execute(f"SET search_path TO {schema}, public, pg_catalog, pg_temp")
+            context.execute(f"SET search_path TO {schema_search_path(schema)}")
             context.run_migrations()
     else:
         engine = create_engine(
             url=url,
             poolclass=pool.NullPool,
-            connect_args={'options': f"-csearch_path={schema},public,pg_catalog,pg_temp -clock_timeout=5000 -cstatement_timeout=300000"}
+            connect_args=connection_options(schema, lock_timeout=5000, statement_timeout=300000)
         )
         with engine.connect() as connection:
             connection.execute(text(f"CREATE SCHEMA IF NOT EXISTS {schema}"))

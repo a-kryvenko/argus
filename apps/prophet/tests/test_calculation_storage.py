@@ -1,8 +1,8 @@
 """Calculation and byte storage preserve the published artifact representation."""
-from contextlib import nullcontext
-from datetime import UTC, datetime, timedelta
 import gzip
 import hashlib
+from contextlib import nullcontext
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -10,16 +10,18 @@ import joblib
 import numpy as np
 import pandas as pd
 import pytest
-from forecast.adapters import forecast_to_dataframe
+from clio_contracts.observation import Observation, ObservationPoint
 from common.exceptions import ConfigurationException
-from forecast.inputs import ForecastInputs
 from common.schemas.forecast_release import ForecastArtifact
-from common.schemas.observation import Observation, ObservationPoint
+from forecast.adapters import forecast_to_dataframe
 from forecast.calculation import calculate_snapshot
-from forecast_core.inference.geomagnetic.dst.lightgbm import LightgbmDstQuantileFS as DstFS
+from forecast.inputs import ForecastInputs
+from forecast_core.inference.geomagnetic.dst.lightgbm import (
+    LightgbmDstQuantileFS as DstFS,
+)
 from prophet.services.generation import calculation as generation
-from prophet.services.releases import recording as ledger
 from prophet.services.generation.models import load_model
+from prophet.services.releases import recording as ledger
 
 ISSUE = datetime(2026, 9, 18, 12, tzinfo=UTC)
 
@@ -66,8 +68,8 @@ async def test_loaded_model_and_pure_calculation_match_previous_csv(calculation_
     reference = tmp_path / 'reference.csv'
     expected.to_csv(reference, index=False)
     recorder = Mock(snapshot=AsyncMock(), store=AsyncMock(), finish=AsyncMock())
-    from prophet.services.generation.cycle import ProductRun
     from prophet.config import ProphetConfig
+    from prophet.services.generation.cycle import ProductRun
     run = ProductRun('dst', recorder, config, ProphetConfig())
     from prophet.execution import execute
     await run.complete(execute(generation.calculate_product, await run.prepare_calculation(inputs)))
@@ -89,8 +91,8 @@ async def test_storage_failure_stops_run_without_touching_live_exports(calculati
     recorder = Mock(snapshot=AsyncMock(), store=AsyncMock(), finish=AsyncMock())
     recorder.store.side_effect = RuntimeError('database unavailable')
     with pytest.raises(RuntimeError, match='database unavailable'):
-        from prophet.services.generation.cycle import ProductRun
         from prophet.config import ProphetConfig
+        from prophet.services.generation.cycle import ProductRun
         run = ProductRun('dst', recorder, config, ProphetConfig())
         await run.complete(generation.calculate_product(await run.prepare_calculation(inputs)))
     assert live.read_bytes() == b'previous release'
@@ -132,11 +134,14 @@ async def test_empty_result_is_rejected_before_database_access(monkeypatch):
 
 
 def test_density_returns_same_grid_and_serialization_without_storage(monkeypatch, tmp_path):
-    from common import config
     from importlib import import_module
+
+    from common import config
     density_forecast = import_module("forecast_core.models.AtmosphericDensityForecastService")
     from forecast.calculation import calculate_snapshot
-    from forecast_core.models.AtmosphericDensityForecastService import AtmosphericDensityForecastService
+    from forecast_core.models.AtmosphericDensityForecastService import (
+        AtmosphericDensityForecastService,
+    )
 
     drivers = pd.DataFrame([{
         'valid_time': ISSUE + timedelta(hours=lead), 'observed_at': ISSUE,
@@ -180,7 +185,9 @@ def test_density_returns_same_grid_and_serialization_without_storage(monkeypatch
 
 @pytest.mark.parametrize('model', ['DTM2020', 'JB2008'])
 def test_density_generation_passes_registry_and_records_actual_model(tmp_path, monkeypatch, model):
-    from forecast_core.models.AtmosphericDensityForecastService import AtmosphericDensityForecastService
+    from forecast_core.models.AtmosphericDensityForecastService import (
+        AtmosphericDensityForecastService,
+    )
     inputs = ForecastInputs(as_of=ISSUE, read_at=ISSUE, observations=Observation(points=[]))
     registry = {'atmospheric_density': {'model': model, 'runtime_path': 'data/models/licensed-dtm'}}
     def snapshot(service, inputs, *, issue_time):

@@ -4,9 +4,8 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
-
-from common.schemas.solar_wind_events import EventInputs, SourcePoll
 from clio.ingestion.extras.solar_wind_events import normalize_event_inputs
+from clio_contracts.solar_wind_events import EventInputs, SourcePoll
 
 NOW = datetime(2026, 10, 13, 12, 5, tzinfo=UTC)
 
@@ -18,9 +17,9 @@ def poll(endpoint, rows, received=NOW):
 
 
 def simulation(ids=('cme1',), arrival='2026-10-14T12:00Z', completed='2026-10-13T10:00Z', link='run1'):
-    return dict(cmeInputs=[{'CMEID': i} for i in ids], link=link,
-                modelCompletionTime=completed, estimatedShockArrivalTime=arrival,
-                estimatedDuration=20, isEarthGB=True, isEarthMinorImpact=False)
+    return {'cmeInputs': [{'CMEID': i} for i in ids], 'link': link,
+                'modelCompletionTime': completed, 'estimatedShockArrivalTime': arrival,
+                'estimatedDuration': 20, 'isEarthGB': True, 'isEarthMinorImpact': False}
 
 
 def source(*polls):
@@ -50,8 +49,8 @@ def test_nested_simulations_restore_missing_standalone_ids_without_order_depende
     nested = simulation()
     nested.pop('cmeInputs')
     nested['cmeIDs'] = ['cme1']
-    cme = dict(activityID='cme1', startTime='2026-10-12T00:00Z',
-               cmeAnalyses=[dict(enlilList=[nested])])
+    cme = {'activityID': 'cme1', 'startTime': '2026-10-12T00:00Z',
+               'cmeAnalyses': [{'enlilList': [nested]}]}
     observations, predictions = normalize_event_inputs(source(poll('WSAEnlilSimulations', [simulation(ids=())]), poll('CME', [cme])))
     assert len(observations) == 1 and observations[0].status == 'detected'
     assert predictions[0].cme_ids == ['cme1'] and len(predictions[0].receipts) == 2
@@ -78,8 +77,8 @@ def test_future_or_invalid_information_is_not_used(change):
 
 
 def test_hss_and_ips_are_observations_only_and_other_targets_are_excluded():
-    hss = dict(hssID='hss1', eventTime='2026-10-13T01:00Z', instruments=[{'displayName': 'ACE: SWEPAM'}])
-    ips = dict(activityID='ips1', eventTime='2026-10-13T01:00Z', location='STEREO A')
+    hss = {'hssID': 'hss1', 'eventTime': '2026-10-13T01:00Z', 'instruments': [{'displayName': 'ACE: SWEPAM'}]}
+    ips = {'activityID': 'ips1', 'eventTime': '2026-10-13T01:00Z', 'location': 'STEREO A'}
     result, predictions = normalize_event_inputs(source(poll('HSS', [hss]), poll('IPS', [ips])))
     assert predictions == []
     assert len(result) == 1 and result[0].kind == 'hss' and result[0].status == 'observed'
@@ -90,9 +89,9 @@ def test_hss_and_ips_are_observations_only_and_other_targets_are_excluded():
 
 def test_initial_speed_uses_causal_analysis_and_merged_receipt_time():
     received = NOW-timedelta(minutes=5)
-    cme = dict(activityID='cme1', startTime='2026-10-12T00:00Z', cmeAnalyses=[
-        dict(speed=800, isMostAccurate=False), dict(speed=900, isMostAccurate=True),
-        dict(speed=1900, isMostAccurate=True, submissionTime='2026-10-14T00:00Z')])
+    cme = {'activityID': 'cme1', 'startTime': '2026-10-12T00:00Z', 'cmeAnalyses': [
+        {'speed': 800, 'isMostAccurate': False}, {'speed': 900, 'isMostAccurate': True},
+        {'speed': 1900, 'isMostAccurate': True, 'submissionTime': '2026-10-14T00:00Z'}]}
     observations, predictions = normalize_event_inputs(source(poll('CME', [cme]), poll('WSAEnlilSimulations', [simulation()], received)))
     assert observations[0].initial_speed_km_s == 900 and observations[0].available_at == NOW
     assert predictions[0].simulation_id == 'run1' and predictions[0].available_at == received

@@ -9,13 +9,13 @@ import (
 	"slices"
 	"time"
 
+	"github.com/a-kryvenko/argus/observationcatalog"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var corruptEvents = errors.New("Normalized DONKI observations are unavailable or corrupt")
-var donkiEndpoints = []string{"CME", "WSAEnlilSimulations", "HSS", "IPS"}
-var donkiObservations = []string{"donki.CME", "donki.WSAEnlilSimulations", "donki.HSS", "donki.IPS"}
+var donkiEndpoints = observationcatalog.DonkiEndpoints()
 
 type eventInputs struct {
 	SchemaVersion  int                    `json:"schema_version"`
@@ -27,17 +27,13 @@ type eventInputs struct {
 }
 
 type sourcePoll struct {
-	Endpoint   string  `json:"endpoint"`
-	ReceivedAt apiTime `json:"received_at"`
-	SHA256     string  `json:"sha256"`
-	pollDetails
-}
-
-type pollDetails struct {
+	Endpoint     string      `json:"endpoint"`
+	ReceivedAt   apiTime     `json:"received_at"`
+	SHA256       string      `json:"sha256"`
 	PollID       pgtype.UUID `json:"poll_id"`
-	RequestStart *apiTime    `json:"request_start"`
-	RequestEnd   *apiTime    `json:"request_end"`
-	RecordCount  *int        `json:"record_count"`
+	RequestStart apiTime     `json:"request_start"`
+	RequestEnd   apiTime     `json:"request_end"`
+	RecordCount  int         `json:"record_count"`
 }
 
 type pollAttempt struct {
@@ -123,16 +119,12 @@ func (db postgres) eventInputs(ctx context.Context, now time.Time) (eventInputs,
 	if err != nil {
 		return eventInputs{}, err
 	}
-	const eventsQuery = `SELECT details -> 'data' FROM clio.file_observation
-		WHERE observation = ANY($1::varchar[]) AND details ->> 'kind' = 'event'
-		ORDER BY observed_at, source_id`
-	inputs.Events, err = readEventRows(ctx, tx, eventsQuery, parseSolarWindEvent, donkiObservations)
+	const eventsQuery = `SELECT data FROM clio.solar_wind_event ORDER BY observed_at, event_id`
+	inputs.Events, err = readEventRows(ctx, tx, eventsQuery, parseSolarWindEvent)
 	if err != nil {
 		return eventInputs{}, err
 	}
-	const arrivalsQuery = `SELECT details -> 'data' FROM clio.file_observation
-		WHERE observation = 'donki.WSAEnlilSimulations' AND details ->> 'kind' = 'arrival'
-		ORDER BY source_id`
+	const arrivalsQuery = `SELECT data FROM clio.enlil_arrival ORDER BY simulation_id`
 	inputs.EnlilArrivals, err = readEventRows(ctx, tx, arrivalsQuery, parseEnlilArrival)
 	return inputs, err
 }
@@ -173,43 +165,32 @@ func readPollAttempts(ctx context.Context, tx pgx.Tx, polls []sourcePoll) (map[s
 
 func readPolls(ctx context.Context, tx pgx.Tx) ([]sourcePoll, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT source_product, observed_at, sha256, details
-		FROM clio.file_observation
-		WHERE observation = ANY($1::varchar[]) AND source_id = ''
-		ORDER BY source_product
-	`, donkiObservations)
+		SELECT endpoint, received_at, sha256, poll_id, request_start, request_end, record_count
+		FROM clio.donki_poll
+		ORDER BY endpoint
+	`)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (sourcePoll, error) {
 		var poll sourcePoll
-		var details []byte
-		if err := row.Scan(&poll.Endpoint, &poll.ReceivedAt.Time, &poll.SHA256, &details); err != nil {
+		if err := row.Scan(&poll.Endpoint, &poll.ReceivedAt.Time, &poll.SHA256,
+			&poll.PollID, &poll.RequestStart.Time, &poll.RequestEnd.Time, &poll.RecordCount); err != nil {
 			return poll, err
 		}
 		poll.ReceivedAt.Time = poll.ReceivedAt.UTC()
-		var metadata struct {
-			pollDetails
-			Count json.RawMessage `json:"record_count"`
-		}
-		if err := json.Unmarshal(details, &metadata); err != nil {
-			return poll, fmt.Errorf("%w: %v", corruptEvents, err)
-		}
-		poll.pollDetails = metadata.pollDetails
+		poll.RequestStart.Time = poll.RequestStart.UTC()
+		poll.RequestEnd.Time = poll.RequestEnd.UTC()
 		if !slices.Contains(donkiEndpoints, poll.Endpoint) || !sha256Pattern.MatchString(poll.SHA256) ||
-			!poll.PollID.Valid || poll.RequestStart == nil || poll.RequestEnd == nil || len(metadata.Count) == 0 {
-			return poll, corruptEvents
-		}
-		if err := json.Unmarshal(metadata.Count, &poll.RecordCount); err != nil ||
-			(poll.RecordCount != nil && *poll.RecordCount < 0) {
+			!poll.PollID.Valid || poll.RecordCount < 0 {
 			return poll, corruptEvents
 		}
 		return poll, nil
 	})
 }
 
-func readEventRows[T any](ctx context.Context, tx pgx.Tx, query string, parse func([]byte) (T, error), args ...any) ([]T, error) {
-	rows, err := tx.Query(ctx, query, args...)
+func readEventRows[T any](ctx context.Context, tx pgx.Tx, query string, parse func([]byte) (T, error)) ([]T, error) {
+	rows, err := tx.Query(ctx, query)
 	if err != nil {
 		return nil, err
 	}

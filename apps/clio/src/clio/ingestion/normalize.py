@@ -3,21 +3,20 @@ from datetime import UTC, datetime, timedelta
 
 import numpy as np
 import pandas as pd
+from clio_contracts.observationcatalog import MODEL_INPUT_METRICS
 from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from clio.config import ClioObservations
-from clio.db.models.measurement import OBSERVATION_METRICS, REQUIRED_METRICS
 from clio.db.models.normalized_observation import NormalizedObservation
 from clio.db.session import get_db_session
-from clio.ingestion.utils.products import PRODUCTS, WIND_METRICS
+from clio.ingestion.report import Failure, JobReport, JobStatus
 from clio.ingestion.utils.measurements import load_measurements
+from clio.ingestion.utils.products import PRODUCTS, WIND_METRICS
 
-
-NATIVE_WIND_PRODUCTS = ('swpc.rtsw_plasma', 'swpc.rtsw_mag')
 DRIVER_TOLERANCE = {'kp': '2h', 'ap': '2h', 'dst': '0h', 'f10_7': '48h'}
-OUTPUT_COLUMNS = ['observed_at', *OBSERVATION_METRICS, 'wind_time_basis']
+OUTPUT_COLUMNS = ['observed_at', *MODEL_INPUT_METRICS, 'wind_time_basis']
 
 
 def _wind_hours(frame, basis):
@@ -47,7 +46,7 @@ def _daily_driver(samples, hours, products, tolerance):
 def normalize_measurements(measurements: pd.DataFrame, *, now=None, priorities=None) -> pd.DataFrame:
     """Assemble closed wind hours and use only previous or current driver values."""
 
-    required_columns = {"metric", "value", "observed_at"}
+    required_columns = {"metric", "value", "observed_at", "source_product"}
     missing_columns = required_columns.difference(measurements.columns)
     if missing_columns:
         missing = ", ".join(sorted(missing_columns))
@@ -58,7 +57,7 @@ def normalize_measurements(measurements: pd.DataFrame, *, now=None, priorities=N
     frame = measurements.copy()
     frame["observed_at"] = pd.to_datetime(frame["observed_at"], utc=True)
     frame["value"] = pd.to_numeric(frame["value"], errors="coerce")
-    frame = frame[frame["metric"].isin(REQUIRED_METRICS)]
+    frame = frame[frame["metric"].isin(MODEL_INPUT_METRICS)]
     frame = frame.replace([np.inf, -np.inf], np.nan).dropna(
         subset=["observed_at", "value"]
     )
@@ -74,21 +73,19 @@ def normalize_measurements(measurements: pd.DataFrame, *, now=None, priorities=N
         return pd.DataFrame(columns=OUTPUT_COLUMNS)
 
     wind_rows = frame.loc[frame.metric.isin(WIND_METRICS)]
-    if 'source_product' in frame:
-        native = _wind_hours(wind_rows.loc[wind_rows.source_product.isin(NATIVE_WIND_PRODUCTS)], 'l1')
-        archive = _wind_hours(wind_rows.loc[wind_rows.source_product.eq('omni.hourly')], 'near_earth')
-        archive = archive.loc[~archive.index.isin(native.index)]
-        sources = [rows for rows in (native, archive) if not rows.empty]
-        wind = pd.concat(sources) if sources else native
-    else:
-        wind = _wind_hours(wind_rows, 'l1')
+    basis = wind_rows.source_product.map({name: product.wind_basis for name, product in PRODUCTS.items()})
+    native = _wind_hours(wind_rows.loc[basis.eq('l1')], 'l1')
+    archive = _wind_hours(wind_rows.loc[basis.eq('near_earth')], 'near_earth')
+    archive = archive.loc[~archive.index.isin(native.index)]
+    sources = [rows for rows in (native, archive) if not rows.empty]
+    wind = pd.concat(sources) if sources else native
     if wind.empty:
         return pd.DataFrame(columns=OUTPUT_COLUMNS)
     wind = wind.sort_index()
     for metric, duration in DRIVER_TOLERANCE.items():
         samples = frame.loc[frame.metric.eq(metric)]
         tolerance = pd.Timedelta(duration)
-        if priorities and metric in priorities and 'source_product' in samples:
+        if priorities and metric in priorities:
             ranks = {product: rank for rank, product in enumerate(priorities[metric])}
             samples = samples.loc[samples.source_product.isin(ranks)]
             if metric == 'f10_7':
@@ -97,14 +94,14 @@ def normalize_measurements(measurements: pd.DataFrame, *, now=None, priorities=N
             samples = samples.assign(rank=samples.source_product.map(ranks)).sort_values('rank', kind='stable')
         series = samples.drop_duplicates('observed_at').set_index('observed_at').value.sort_index()
         wind[metric] = series.reindex(wind.index, method='ffill', tolerance=tolerance)
-    wind = wind.dropna(subset=REQUIRED_METRICS)
+    wind = wind.dropna(subset=MODEL_INPUT_METRICS)
     return wind.rename_axis('observed_at').reset_index().reindex(columns=OUTPUT_COLUMNS)
 
 
 async def refresh_normalized_observations(
     config: ClioObservations,
     now: datetime | None = None,
-) -> dict[str, str | int]:
+) -> JobReport:
     """Write normalized observations and report the number of hours processed."""
 
     now = now or datetime.now(UTC)
@@ -113,44 +110,41 @@ async def refresh_normalized_observations(
     
     since = now - timedelta(days=config.retention.normalized_days)
     priorities = {metric: [*policy.sources.live, *policy.sources.historical]
-                  for metric, policy in config.observations.items() if metric in REQUIRED_METRICS}
-    products = [name for name, product in PRODUCTS.items() if product.metrics.intersection(REQUIRED_METRICS)]
+                  for metric, policy in config.observations.items() if metric in MODEL_INPUT_METRICS}
+    products = [name for name, product in PRODUCTS.items() if product.metrics.intersection(MODEL_INPUT_METRICS)]
     async with get_db_session() as session:
         measurements = await load_measurements(
             session,
             since - timedelta(days=2),
             until=now + timedelta(microseconds=1),
             source_products=products,
-            metrics=REQUIRED_METRICS,
+            metrics=MODEL_INPUT_METRICS,
         )
         normalized = normalize_measurements(measurements, now=now, priorities=priorities)
         normalized = normalized.loc[normalized.observed_at >= since]
-        if 'source_product' in measurements:
-            # Within native retention the raw series is authoritative. Removing
-            # invalidated rows here allows an independently prepared archive to
-            # fill the hour while keeping completed L1 history beyond retention.
-            native = normalized.loc[normalized.wind_time_basis.eq('l1'), 'observed_at']
-            await session.execute(delete(NormalizedObservation).where(
-                NormalizedObservation.wind_time_basis == 'l1',
-                NormalizedObservation.observed_at >= pd.Timestamp(now - timedelta(days=config.retention.live_days)).ceil('h'),
-                NormalizedObservation.observed_at < pd.Timestamp(now).floor('h'),
-                NormalizedObservation.observed_at.not_in(native.tolist()),
-            ))
-        if normalized.empty:
-            if 'source_product' in measurements:
-                await session.commit()
-            raise RuntimeError("No complete normalized observations could be built; run collect first")
-
+        # Within native retention, raw inputs control whether a stored L1 hour is still valid.
+        native = normalized.loc[normalized.wind_time_basis.eq('l1'), 'observed_at']
+        await session.execute(delete(NormalizedObservation).where(
+            NormalizedObservation.wind_time_basis == 'l1',
+            NormalizedObservation.observed_at >= pd.Timestamp(now - timedelta(days=config.retention.live_days)).ceil('h'),
+            NormalizedObservation.observed_at < pd.Timestamp(now).floor('h'),
+            NormalizedObservation.observed_at.not_in(native.tolist()),
+        ))
         await upsert_normalized_observations(session, normalized)
         await session.commit()
 
-    return {'status': 'complete', 'processed_hours': len(normalized)}
+    if normalized.empty:
+        return JobReport(
+            JobStatus.PARTIAL,
+            failures=[Failure('normalize', 'No complete normalized observations could be built')],
+            details={'processed_hours': 0},
+        )
+    return JobReport(details={'processed_hours': len(normalized)})
 
 
 async def upsert_normalized_observations(
     session: AsyncSession,
     observations: pd.DataFrame,
-    *, replace_existing: bool = True,
 ) -> None:
     if observations.empty:
         return
@@ -160,19 +154,16 @@ async def upsert_normalized_observations(
         record = {"observed_at": row.observed_at.to_pydatetime(), "wind_time_basis": row.wind_time_basis}
         record.update({
             metric: float(value) if pd.notna(value) else None
-            for metric in OBSERVATION_METRICS
+            for metric in MODEL_INPUT_METRICS
             for value in [getattr(row, metric)]
         })
         records.append(record)
 
     statement = insert(NormalizedObservation).values(records)
-    if replace_existing:
-        statement = statement.on_conflict_do_update(
-            index_elements=[NormalizedObservation.observed_at],
-            set_={name: getattr(statement.excluded, name) for name in (*OBSERVATION_METRICS, 'wind_time_basis')},
-            where=(statement.excluded.wind_time_basis == 'l1')
-                  | NormalizedObservation.wind_time_basis.is_distinct_from('l1'),
-        )
-    else:
-        statement = statement.on_conflict_do_nothing(index_elements=[NormalizedObservation.observed_at])
+    statement = statement.on_conflict_do_update(
+        index_elements=[NormalizedObservation.observed_at],
+        set_={name: getattr(statement.excluded, name) for name in (*MODEL_INPUT_METRICS, 'wind_time_basis')},
+        where=(statement.excluded.wind_time_basis == 'l1')
+              | NormalizedObservation.wind_time_basis.is_distinct_from('l1'),
+    )
     await session.execute(statement)

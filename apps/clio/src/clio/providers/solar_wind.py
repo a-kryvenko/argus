@@ -5,8 +5,7 @@ from datetime import UTC, datetime
 
 import pandas as pd
 import requests
-
-from clio.providers._contract import sample, samples_frame
+from clio.providers._contract import in_range, sample, samples_frame
 
 SOURCES = {
     "mag": "https://services.swpc.noaa.gov/json/rtsw/rtsw_mag_1m.json",
@@ -26,7 +25,7 @@ def parse_records(kind: str, payload: object, received_at: datetime) -> pd.DataF
         if not isinstance(row, dict) or not {"time_tag", "source", "active", *FIELDS[kind].values()} <= row.keys():
             raise ValueError(f"NOAA {kind}: unexpected record schema")
         try:
-            observed_at = datetime.fromisoformat(row["time_tag"].replace("Z", "+00:00"))
+            observed_at = datetime.fromisoformat(row["time_tag"])
             observed_at = observed_at.replace(tzinfo=UTC) if observed_at.tzinfo is None else observed_at.astimezone(UTC)
         except (TypeError, ValueError, AttributeError) as exc:
             raise ValueError(f"NOAA {kind}: invalid time_tag") from exc
@@ -58,3 +57,11 @@ def fetch_records(kind: str) -> pd.DataFrame:
     response = requests.get(SOURCES[kind], timeout=(5, 25))
     response.raise_for_status()
     return parse_records(kind, response.json(), datetime.now(UTC))
+
+
+def fetch_magnetic(start, end) -> pd.DataFrame:
+    return in_range(fetch_records('mag'), start, end)
+
+
+def fetch_plasma(start, end) -> pd.DataFrame:
+    return in_range(fetch_records('plasma'), start, end)

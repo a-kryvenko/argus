@@ -29,8 +29,54 @@ def test_storage_configuration(monkeypatch, tmp_path):
         'S3_SECRET_ACCESS_KEY': 'dev-secret', 'S3_REGION': 'us-east-1',
     }.items():
         monkeypatch.setenv(key, value)
-    assert config.get_config().s3 == {
+    assert config.get_config().s3.model_dump() == {
         'endpoint': 'https://s3.example.com', 'key': 'dev-key',
         'secret': 'dev-secret', 'region': 'us-east-1',
     }
     assert not hasattr(config.get_config(), 'data_storage')
+
+
+def test_unset_yaml_variable_names_the_missing_environment_setting(monkeypatch, tmp_path):
+    import pytest
+    from common.config import _load_yml_config
+
+    config_path = tmp_path / 'project.yaml'
+    config_path.write_text('project: ${ARGUS_TEST_MISSING}')
+    monkeypatch.delenv('ARGUS_TEST_MISSING', raising=False)
+    with pytest.raises(ValueError, match='ARGUS_TEST_MISSING'):
+        _load_yml_config(config_path)
+
+
+def test_project_config_requires_a_mapping(monkeypatch, tmp_path):
+    import pytest
+    from common import config
+
+    monkeypatch.setattr(config, '_config', None)
+    monkeypatch.setenv('ARGUS_WORKDIR', str(tmp_path))
+    (tmp_path / 'configs').mkdir()
+    (tmp_path / 'configs/project.yaml').write_text('[]')
+    with pytest.raises(ValueError, match='valid dictionary'):
+        config.get_config()
+
+
+def test_debug_retains_explicit_true_environment_behavior(monkeypatch):
+    from common.config import _Environment
+
+    for raw, enabled in [('TRUE', True), ('false', False), ('release', False)]:
+        monkeypatch.setenv('DEBUG', raw)
+        assert _Environment().debug is enabled
+
+
+def test_process_bucket_matches_go_reader_configuration(monkeypatch, tmp_path):
+    from common import config
+
+    monkeypatch.setattr(config, '_config', None)
+    monkeypatch.setenv('ARGUS_WORKDIR', str(tmp_path))
+    monkeypatch.setenv('S3_PUBLIC_BUCKET', 'different-bucket')
+    (tmp_path / 'configs').mkdir()
+    (tmp_path / 'configs/project.yaml').write_text('storage: {buckets: {public: {name: original, public: true}}}')
+    (tmp_path / 'configs/models_registry.yaml').write_text('{}')
+    settings = config.get_config()
+    assert settings.storage.buckets['public'].name == 'different-bucket'
+    assert settings.project_config['storage'] == settings.project_config.get('storage')
+    assert settings.project_config['storage']['buckets']['public']['name'] == 'original'

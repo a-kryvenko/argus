@@ -1,11 +1,12 @@
 """Diagnostic evidence only: no inferred scientific freshness thresholds."""
 import math
 from datetime import UTC
+from itertools import pairwise
 
+from clio_contracts.observationcatalog import MODEL_INPUT_METRICS
 from forecast.observation_inputs import DENSITY_METRICS
 
-
-NORMALIZED_FIELDS = ('bx', 'by', 'bz', 'v', 'n', 't', 'kp', 'dst', 'ap', 'f10_7', 's10', 'm10', 'y10')
+NORMALIZED_FIELDS = (*MODEL_INPUT_METRICS, 's10', 'm10', 'y10')
 
 
 def input_diagnostics(inputs):
@@ -44,7 +45,7 @@ def input_diagnostics(inputs):
         issues.append('duplicate_normalized_timestamps')
     if any(time > as_of for time in timestamps):
         issues.append('future_normalized_timestamps')
-    if any(invalid_values[name] for name in NORMALIZED_FIELDS[:10]):
+    if any(invalid_values[name] for name in MODEL_INPUT_METRICS):
         issues.append('missing_or_nonfinite_required_values')
     if any(row['future_count'] for row in sources.values()):
         issues.append('future_source_measurements')
@@ -58,7 +59,7 @@ def input_diagnostics(inputs):
             'age_hours': (as_of - latest).total_seconds() / 3600 if latest else None,
             'naive_timestamp_count': invalid_timestamps,
             'duplicate_timestamp_count': len(timestamps) - len(unique),
-            'max_gap_hours': max(((b - a).total_seconds() / 3600 for a, b in zip(unique, unique[1:])), default=None),
+            'max_gap_hours': max(((b - a).total_seconds() / 3600 for a, b in pairwise(unique)), default=None),
             'invalid_value_counts': invalid_values,
             'source_freshness_known': False,
         },

@@ -9,15 +9,13 @@ from pathlib import Path
 import pandas as pd
 import pytest
 import yaml
-
+from clio_contracts.observation import Observation
 from common.schemas.forecast_release import ForecastArtifact
-from common.schemas.observation import Observation
 from forecast.inputs import ForecastInputs
 from forecast.observation_inputs import SourceMeasurement
 from prophet.services.generation import calculation, models
 from prophet.services.generation.f107 import DailyF107Forecaster
 from prophet.services.generation.products import PRODUCTS
-
 
 ISSUE = datetime(2026, 11, 26, 22, tzinfo=UTC)
 ARTIFACT = 'f10_7_quantile'
@@ -92,8 +90,8 @@ def test_missing_available_daily_history_keeps_the_legacy_forecast(runtime, monk
         registry_name = ARTIFACT
 
         def forecast_snapshot(self, inputs, *, issue_time):
-            return pd.DataFrame([dict(issue_time=issue_time, lead_hours=1, valid_time=issue_time+timedelta(hours=1),
-                                      f107_q10=98, f107_q50=100, f107_q90=105)])
+            return pd.DataFrame([{'issue_time': issue_time, 'lead_hours': 1, 'valid_time': issue_time+timedelta(hours=1),
+                                      'f107_q10': 98, 'f107_q50': 100, 'f107_q90': 105}])
 
     def load(service, **kwargs):
         if service is DailyF107Forecaster:

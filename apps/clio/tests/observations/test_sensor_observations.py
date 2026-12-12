@@ -1,24 +1,21 @@
-from datetime import UTC, datetime, timedelta
 import asyncio
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pandas as pd
 import pytest
-
-
+from clio.config import ClioObservations
 from clio.db.models.measurement import Measurement
 from clio.db.models.normalized_observation import NormalizedObservation
-from clio.config import ClioObservations
-from clio.db.models.measurement import (
-    OBSERVATION_METRICS,
-    REQUIRED_METRICS,
-    SOLAR_INDEX_METRICS,
-)
 from clio.ingestion import normalize as service
-from clio.ingestion import normalize as processing
-from clio.ingestion.normalize import normalize_measurements
-from clio.ingestion.normalize import upsert_normalized_observations
+from clio.ingestion.normalize import (
+    normalize_measurements,
+    upsert_normalized_observations,
+)
+from clio_contracts.observationcatalog import MODEL_INPUT_METRICS
+
+RETIRED_INDICES = {'s10', 'm10', 'y10'}
 
 
 @pytest.fixture
@@ -36,8 +33,9 @@ def _measurement_rows(timestamp: datetime, offset: float = 0) -> list[dict]:
             "observed_at": timestamp,
             "metric": metric,
             "value": index + offset,
+            "source_product": "swpc.rtsw_plasma" if metric in ('v', 'n', 't') else "swpc.rtsw_mag",
         }
-        for index, metric in enumerate(OBSERVATION_METRICS)
+        for index, metric in enumerate(MODEL_INPUT_METRICS)
     ]
 
 
@@ -50,7 +48,7 @@ def test_normalize_measurements_builds_hourly_wide_rows() -> None:
 
     result = normalize_measurements(measurements)
 
-    assert list(result.columns) == ["observed_at", *OBSERVATION_METRICS, "wind_time_basis"]
+    assert list(result.columns) == ["observed_at", *MODEL_INPUT_METRICS, "wind_time_basis"]
     assert list(result["observed_at"]) == [start, start + timedelta(hours=2)]
     assert result.bx.tolist() == [0, 2]
 
@@ -74,7 +72,8 @@ def test_model_preparation_uses_closed_mean_and_carries_only_previous_indices():
         for row in _measurement_rows(start + timedelta(hours=1))
         if row['metric'] not in ('kp', 'ap', 'f10_7')
     ]
-    rows += [{'metric': 'v', 'observed_at': start + timedelta(minutes=30), 'value': 404.}]
+    rows += [{'metric': 'v', 'observed_at': start + timedelta(minutes=30), 'value': 404.,
+              'source_product': 'swpc.rtsw_plasma'}]
     rows += _measurement_rows(later, offset=50.)
     result = normalize_measurements(pd.DataFrame(rows), now=later + timedelta(minutes=5))
     assert result.observed_at.tolist() == [start, start + timedelta(hours=1)]
@@ -111,7 +110,7 @@ def test_database_models_match_narrow_and_wide_storage_contracts() -> None:
     }
     assert set(NormalizedObservation.__table__.columns.keys()) == {
         "observed_at",
-        *OBSERVATION_METRICS,
+        *MODEL_INPUT_METRICS,
         "wind_time_basis",
     }
 
@@ -119,20 +118,17 @@ def test_database_models_match_narrow_and_wide_storage_contracts() -> None:
 def test_legacy_calibrated_indices_are_not_published_as_observations():
     start = datetime(2026, 9, 5, tzinfo=UTC)
     rows = [*_measurement_rows(start), *_measurement_rows(start + timedelta(hours=2))]
-    frame = pd.DataFrame(rows)
-    frame = frame.loc[
-        frame["metric"].isin(REQUIRED_METRICS) | (frame["observed_at"] == start)
-    ]
-    result = normalize_measurements(frame)
+    rows.extend({'metric': name, 'observed_at': start, 'value': 100, 'source_product': 'legacy'}
+                for name in RETIRED_INDICES)
+    result = normalize_measurements(pd.DataFrame(rows))
     assert len(result) == 2
-    assert result.loc[0, list(SOLAR_INDEX_METRICS)].isna().all()
-    assert result.loc[1:, list(SOLAR_INDEX_METRICS)].isna().all().all()
-    assert result.loc[:, list(REQUIRED_METRICS)].notna().all().all()
+    assert RETIRED_INDICES.isdisjoint(result.columns)
+    assert result.loc[:, list(MODEL_INPUT_METRICS)].notna().all().all()
 
 
 def test_solar_only_measurements_do_not_create_core_observations():
     frame = pd.DataFrame([{
-        "observed_at": datetime(2026, 9, 5, tzinfo=UTC), "metric": "s10", "value": 100,
+        "observed_at": datetime(2026, 9, 5, tzinfo=UTC), "metric": "s10", "value": 100, "source_product": "legacy",
     }])
     assert normalize_measurements(frame).empty
 
@@ -152,45 +148,54 @@ def test_refresh_writes_hours_and_returns_count_without_rereading_history(monkey
     load.assert_awaited_once_with(session, now - timedelta(days=62), until=now + timedelta(microseconds=1),
         source_products=['omni.hourly', 'soho.plasma_hourly', 'ace.plasma_hourly', 'swpc.rtsw_plasma',
                          'swpc.rtsw_mag', 'swpc.kp_1m', 'usgs.dst3_1m', 'swpc.kp', 'swpc.dst', 'swpc.f107', 'gfz.f107',
-                         'celestrak.f107', 'celestrak.f107_archive'], metrics=REQUIRED_METRICS)
-    assert result == {'status': 'complete', 'processed_hours': 2}
-    session.execute.assert_awaited_once()
-    assert session.execute.await_args.args[0].is_insert
+                         'celestrak.f107', 'celestrak.f107_archive'], metrics=MODEL_INPUT_METRICS)
+    assert result.status == 'complete'
+    assert result.details['processed_hours'] == 2
+    repair, write = session.execute.await_args_list
+    assert repair.args[0].is_delete
+    assert write.args[0].is_insert
     fetch.assert_not_called()
     session.commit.assert_awaited_once()
     context.__aenter__.assert_awaited_once()
     context.__aexit__.assert_awaited_once()
 
 
-def test_empty_refresh_fails_without_bootstrap_or_raw_writes(monkeypatch, storage):
+def test_empty_refresh_reports_partial_after_reconciling_invalid_hours(monkeypatch, storage):
     monkeypatch.setattr(service, 'load_measurements', AsyncMock(return_value=pd.DataFrame(
-        columns=['metric', 'value', 'observed_at'])))
+        columns=['metric', 'value', 'observed_at', 'source_product'])))
     session, context = storage
     config = ClioObservations(observations={})
-    with pytest.raises(RuntimeError, match='collect first'):
-        asyncio.run(service.refresh_normalized_observations(config))
-    session.execute.assert_not_called()
-    session.commit.assert_not_called()
+    report = asyncio.run(service.refresh_normalized_observations(config))
+    assert report.status == 'partial'
+    assert report.details['processed_hours'] == 0
+    session.execute.assert_awaited_once()
+    assert session.execute.await_args.args[0].is_delete
+    session.commit.assert_awaited_once()
     context.__aexit__.assert_awaited_once()
 
 
-def test_normalized_upsert_writes_sql_null_for_missing_indices():
+def test_normalized_upsert_writes_only_current_model_inputs():
     frame = pd.DataFrame(_measurement_rows(datetime(2026, 9, 5, tzinfo=UTC)))
-    frame = frame[frame["metric"].isin(REQUIRED_METRICS)]
     normalized = normalize_measurements(frame)
     session = SimpleNamespace(execute=AsyncMock())
     asyncio.run(upsert_normalized_observations(session, normalized))
     statement = session.execute.call_args.args[0]
     parameters = statement.compile().params
-    assert all(parameters[f"{name}_m0"] is None for name in SOLAR_INDEX_METRICS)
+    assert all(f"{name}_m0" in parameters for name in MODEL_INPUT_METRICS)
+    assert all(f"{name}_m0" not in parameters for name in RETIRED_INDICES)
 
 
 def test_model_preparation_uses_configured_retention(monkeypatch, storage):
     now = datetime(2026, 10, 27, tzinfo=UTC)
     config = ClioObservations(observations={}, retention={'normalized_days': 8})
-    load = AsyncMock(return_value=pd.DataFrame(columns=['metric', 'value', 'observed_at']))
+    load = AsyncMock(return_value=pd.DataFrame(columns=['metric', 'value', 'observed_at', 'source_product']))
     monkeypatch.setattr(service, 'load_measurements', load)
-    with pytest.raises(RuntimeError, match='collect first'):
-        asyncio.run(service.refresh_normalized_observations(config, now))
+    assert asyncio.run(service.refresh_normalized_observations(config, now)).status == 'partial'
     assert load.call_args.args[1] == now - timedelta(days=10)
     assert 'omni.hourly' in load.call_args.kwargs['source_products']
+
+
+def test_normalization_requires_source_provenance():
+    frame = pd.DataFrame(columns=['metric', 'value', 'observed_at'])
+    with pytest.raises(ValueError, match='source_product'):
+        normalize_measurements(frame)

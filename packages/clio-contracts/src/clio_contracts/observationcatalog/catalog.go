@@ -4,6 +4,7 @@ package observationcatalog
 import (
 	_ "embed"
 	"encoding/json"
+	"slices"
 	"time"
 )
 
@@ -11,26 +12,33 @@ import (
 var definition []byte
 
 type Metric struct {
-	ID              string   `json:"id"`
-	Label           string   `json:"label"`
-	Unit            string   `json:"unit"`
-	Group           string   `json:"group"`
-	NativeSeconds   int      `json:"native_seconds"`
-	SourceInterval  bool     `json:"source_interval,omitempty"`
-	Signed          bool     `json:"signed,omitempty"`
-	Max             *float64 `json:"max,omitempty"`
-	Frame           string   `json:"frame,omitempty"`
-	Products        []string `json:"products,omitempty"`
-	ArchiveProducts []string `json:"archive_products,omitempty"`
+	ID             string   `json:"id"`
+	Label          string   `json:"label"`
+	Unit           string   `json:"unit"`
+	Group          string   `json:"group"`
+	NativeSeconds  int      `json:"native_seconds"`
+	SourceInterval bool     `json:"source_interval,omitempty"`
+	Signed         bool     `json:"signed,omitempty"`
+	Max            *float64 `json:"max,omitempty"`
+	Frame          string   `json:"frame,omitempty"`
 }
 
 type Catalog struct {
-	Metrics     []Metric          `json:"metrics"`
-	ProductURLs map[string]string `json:"product_urls"`
+	Metrics []Metric `json:"metrics"`
 }
 
-var catalog = func() Catalog {
-	var result Catalog
+type catalogDefinition struct {
+	DonkiEndpoints []string `json:"donki_endpoints"`
+	Catalog
+	HourlyHistoryMetrics []string `json:"hourly_history_metrics"`
+	SDOChannels          []struct {
+		ID     string `json:"id"`
+		Browse bool   `json:"browse"`
+	} `json:"sdo_channels"`
+}
+
+var catalog = func() catalogDefinition {
+	var result catalogDefinition
 	if err := json.Unmarshal(definition, &result); err != nil {
 		panic(err)
 	}
@@ -38,7 +46,6 @@ var catalog = func() Catalog {
 }()
 
 var Metrics = catalog.Metrics
-var ProductURLs = catalog.ProductURLs
 var byID = func() map[string]Metric {
 	result := make(map[string]Metric, len(Metrics))
 	for _, metric := range Metrics {
@@ -47,11 +54,29 @@ var byID = func() map[string]Metric {
 	return result
 }()
 
-func IDs(group string) []string {
+func IDs(groups ...string) []string {
 	var ids []string
 	for _, metric := range Metrics {
-		if metric.Group == group {
+		if len(groups) == 0 || slices.Contains(groups, metric.Group) {
 			ids = append(ids, metric.ID)
+		}
+	}
+	return ids
+}
+
+func HourlyHistoryIDs() []string {
+	return slices.Clone(catalog.HourlyHistoryMetrics)
+}
+
+func DonkiEndpoints() []string {
+	return slices.Clone(catalog.DonkiEndpoints)
+}
+
+func SDOBrowseIDs() []string {
+	var ids []string
+	for _, channel := range catalog.SDOChannels {
+		if channel.Browse {
+			ids = append(ids, channel.ID)
 		}
 	}
 	return ids

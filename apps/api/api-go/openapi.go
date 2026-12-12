@@ -106,7 +106,7 @@ func (a *api) publicRoutes(mux *http.ServeMux, spec *huma.OpenAPI) {
 		Description: "Normalized hourly observations. Times must include a timezone and ranges are limited to 366 days. Missing hours remain gaps. Kp and Dst windows represent normalized hours. The limit parameter applies to the background index points array."}, a.observationHistory)
 	publicRoute(mux, spec, huma.Operation{Method: http.MethodGet, Path: "/observations/catalog", OperationID: "observationCatalog",
 		Tags: []string{"observations"}, Summary: "Observation catalog",
-		Description: "Metric identifiers, units, native cadence and live products for current observations. The history endpoint lists its hourly metrics separately."},
+		Description: "Metric identifiers, units and native cadence for current observations. The history endpoint lists its hourly metrics separately."},
 		func(w http.ResponseWriter, _ *http.Request, respond func(observationcatalog.Catalog)) {
 			w.Header().Set("Cache-Control", "public, max-age=3600")
 			metrics := make([]observationcatalog.Metric, 0, len(allMetrics))
@@ -115,7 +115,7 @@ func (a *api) publicRoutes(mux *http.ServeMux, spec *huma.OpenAPI) {
 					metrics = append(metrics, metric)
 				}
 			}
-			respond(observationcatalog.Catalog{Metrics: metrics, ProductURLs: observationcatalog.ProductURLs})
+			respond(observationcatalog.Catalog{Metrics: metrics})
 		})
 	publicRoute(mux, spec, huma.Operation{Method: http.MethodGet, Path: "/summary", OperationID: "summary",
 		Tags: []string{"summary"}, Summary: "Get the latest published summary", Errors: []int{503},

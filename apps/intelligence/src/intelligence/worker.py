@@ -6,11 +6,13 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from apscheduler.triggers.interval import IntervalTrigger
+from common.config import load_project_config
 from common.db.session import dispose_engine
 from common.scheduler import WorkerScheduler
-from intelligence.db import session as db
 from sqlalchemy import bindparam, text
 from sqlalchemy.dialects.postgresql import JSONB
+
+from intelligence.db import session as db
 
 LOCK = (736218, 3)
 
@@ -87,7 +89,7 @@ async def status(product='solar-wind-speed'):
 async def refresh_cycle(product, stop):
     try:
         outcome = await process_once(product)
-    except Exception:
+    except Exception:  # noqa: BLE001 - the worker retries after a failed processing cycle.
         outcome = {'status': 'error', 'product': product, 'error': 'Processing failed; retry scheduled'}
     print(json.dumps(outcome), flush=True)
     if not stop.is_set() and os.getenv('INTELLIGENCE_EXPERIMENTAL_DRAG_MONITOR', 'false').lower() in ('true', '1'):
@@ -96,7 +98,7 @@ async def refresh_cycle(product, stop):
             monitoring = await refresh_profiles(stop=stop)
             if monitoring['profiles']:
                 print(json.dumps({'drag_monitor': monitoring}), flush=True)
-        except Exception:
+        except Exception:  # noqa: BLE001 - the density advisory still runs after a drag monitoring failure.
             print(json.dumps({'drag_monitor': {'error': 'Monitoring unavailable; retry scheduled'}}), flush=True)
     if not stop.is_set():
         try:
@@ -104,11 +106,12 @@ async def refresh_cycle(product, stop):
             screening = await refresh_density(stop=stop)
             if screening['profiles']:
                 print(json.dumps({'density_advisory': screening}), flush=True)
-        except Exception:
+        except Exception:  # noqa: BLE001 - the scheduler retries density advisories on the next cycle.
             print(json.dumps({'density_advisory': {'error': 'Monitoring unavailable; retry scheduled'}}), flush=True)
 
 
 async def _worker(product='solar-wind-speed', *, interval=60, stop=None, heartbeat_file=None):
+    load_project_config()
     scheduler = WorkerScheduler(stop=stop)
     scheduler.add_job(refresh_cycle, IntervalTrigger(seconds=interval, timezone=UTC),
                       id='refresh', args=(product, scheduler.stop), next_run_time=datetime.now(UTC))

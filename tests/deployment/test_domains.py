@@ -1,6 +1,8 @@
 """Deployment must not hand administrator or migration credentials to runtimes."""
 from pathlib import Path
+
 import pytest
+
 from .compose import load_compose
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -153,7 +155,7 @@ def test_observation_storage_uses_s3_in_both_environments():
         assert not {'minio', 'minio-init'} & services.keys()
         clio = services['clio']
         assert clio['environment']['S3_PUBLIC_BASE_URL']
-        assert {key for key in clio['environment'] if key.startswith('S3_')} == {'S3_PUBLIC_BASE_URL'}
+        assert {key for key in clio['environment'] if key.startswith('S3_')} == {'S3_PUBLIC_BASE_URL', 'S3_PUBLIC_BUCKET'}
         assert clio['healthcheck']['test'][1] == 'wget'
         assert clio['image'] != services['clio-worker']['image']
         for name in ('clio-worker', 'prophet', 'prophet-worker', 'proswin'):

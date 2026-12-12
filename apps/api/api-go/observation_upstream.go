@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -11,6 +12,8 @@ import (
 )
 
 type sample = observationcatalog.Point
+
+var clioHourlyHistoryMetrics = observationcatalog.HourlyHistoryIDs()
 
 type observationRow struct {
 	at            time.Time
@@ -67,8 +70,21 @@ func (a *api) hourlyObservations(ctx context.Context, metrics []string, from, to
 	if !from.Before(to) {
 		return nil, nil
 	}
+	var activeMetrics, retiredMetrics []string
+	for _, metric := range metrics {
+		if slices.Contains(clioHourlyHistoryMetrics, metric) {
+			activeMetrics = append(activeMetrics, metric)
+		} else {
+			retiredMetrics = append(retiredMetrics, metric)
+		}
+	}
+	upstreamMetrics := activeMetrics
+	if len(upstreamMetrics) == 0 {
+		// Clio returns the same hourly rows for any supported metric selection.
+		upstreamMetrics = clioHourlyHistoryMetrics[:1]
+	}
 	query := url.Values{
-		"metrics": {strings.Join(metrics, ",")},
+		"metrics": {strings.Join(upstreamMetrics, ",")},
 		"from":    {from.UTC().Format(time.RFC3339Nano)},
 		"to":      {to.UTC().Format(time.RFC3339Nano)},
 	}
@@ -102,7 +118,7 @@ func (a *api) hourlyObservations(ctx context.Context, metrics []string, from, to
 		if row.windTimeBasis != l1TimeBasis && row.windTimeBasis != nearEarthTimeBasis && row.windTimeBasis != "legacy" {
 			return nil, invalidResponse
 		}
-		for _, metric := range metrics {
+		for _, metric := range activeMetrics {
 			raw, present := point[metric]
 			if !present {
 				continue
@@ -112,6 +128,9 @@ func (a *api) hourlyObservations(ctx context.Context, metrics []string, from, to
 				return nil, invalidResponse
 			}
 			row.values[metric] = value
+		}
+		for _, metric := range retiredMetrics {
+			row.values[metric] = nil
 		}
 		if !row.at.Before(from) && row.at.Before(to) {
 			rows = append(rows, row)

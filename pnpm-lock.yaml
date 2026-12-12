@@ -24,8 +24,6 @@ importers:
 
   apps/api-public: {}
 
-  apps/clio: {}
-
   apps/prophet: {}
 
   apps/web:

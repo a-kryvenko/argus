@@ -3,17 +3,20 @@ from datetime import UTC, datetime
 
 import pandas as pd
 import requests
-
-from clio.ingestion.utils.products import PRODUCTS
-from clio.providers._contract import sample, samples_frame
-
+from clio.ingestion.utils.products import (
+    GOES_PROTONS,
+    GOES_STANDBY_PROTONS,
+    GOES_XRS,
+    PRODUCTS,
+)
+from clio.providers._contract import download_once, in_range, sample, samples_frame
 
 BASE_URL = 'https://services.swpc.noaa.gov/json/goes'
 PROTON_BANDS = {'>=10 MeV': 'proton_10mev', '>=100 MeV': 'proton_100mev'}
 FEEDS = {
-    'goes.xrs': ('primary/xrays', {'0.05-0.4nm': 'xrs_a', '0.1-0.8nm': 'xrs_b'}),
-    'goes.protons': ('primary/integral-protons', PROTON_BANDS),
-    'goes.protons_secondary': ('secondary/integral-protons', PROTON_BANDS),
+    GOES_XRS: ('primary/xrays', {'0.05-0.4nm': 'xrs_a', '0.1-0.8nm': 'xrs_b'}),
+    GOES_PROTONS: ('primary/integral-protons', PROTON_BANDS),
+    GOES_STANDBY_PROTONS: ('secondary/integral-protons', PROTON_BANDS),
 }
 
 
@@ -46,9 +49,29 @@ def parse_records(product: str, payload: object, received_at: datetime) -> pd.Da
     return samples_frame(rows)
 
 
-def fetch_records(product: str, *, historical: bool = False) -> pd.DataFrame:
+def fetch_records(product: str, historical: bool = False) -> pd.DataFrame:
     feed, _ = FEEDS[product]
     window = '7-day' if historical else '6-hour'
     response = requests.get(f'{BASE_URL}/{feed}-{window}.json', timeout=(5, 25))
     response.raise_for_status()
     return parse_records(product, response.json(), datetime.now(UTC))
+
+
+def fetch_xrs(start, end) -> pd.DataFrame:
+    return in_range(fetch_records(GOES_XRS), start, end)
+
+
+def fetch_xrs_history(start, end) -> pd.DataFrame:
+    return in_range(download_once(fetch_records, GOES_XRS, True), start, end)
+
+
+def fetch_protons(start, end) -> pd.DataFrame:
+    return in_range(fetch_records(GOES_PROTONS), start, end)
+
+
+def fetch_proton_history(start, end) -> pd.DataFrame:
+    return in_range(download_once(fetch_records, GOES_PROTONS, True), start, end)
+
+
+def fetch_standby_protons(start, end) -> pd.DataFrame:
+    return in_range(fetch_records(GOES_STANDBY_PROTONS), start, end)

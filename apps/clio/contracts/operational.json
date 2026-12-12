@@ -1,0 +1,141 @@
+{
+  "$defs": {
+    "MeasurementPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "quality": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quality"
+        },
+        "received_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Received At"
+        },
+        "source_product": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Product"
+        },
+        "spacecraft": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Spacecraft"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "observed_at",
+        "value"
+      ],
+      "title": "MeasurementPoint",
+      "type": "object"
+    },
+    "OperationalSeries": {
+      "additionalProperties": false,
+      "properties": {
+        "aggregation": {
+          "const": "source",
+          "title": "Aggregation",
+          "type": "string"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/$defs/MeasurementPoint"
+          },
+          "title": "Points",
+          "type": "array"
+        },
+        "resolution_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Resolution Seconds",
+          "type": "integer"
+        },
+        "time_basis": {
+          "const": "measurement",
+          "title": "Time Basis",
+          "type": "string"
+        }
+      },
+      "required": [
+        "points",
+        "resolution_seconds",
+        "time_basis",
+        "aggregation"
+      ],
+      "title": "OperationalSeries",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "data": {
+      "additionalProperties": {
+        "$ref": "#/$defs/OperationalSeries"
+      },
+      "title": "Data",
+      "type": "object"
+    },
+    "error": {
+      "title": "Error",
+      "type": "null"
+    },
+    "success": {
+      "const": true,
+      "title": "Success",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "success",
+    "data",
+    "error"
+  ],
+  "title": "Success[dict[str, OperationalSeries]]",
+  "type": "object"
+}

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/a-kryvenko/argus/observationcatalog"
 )
 
 type testTransport func(*http.Request) *http.Response
@@ -159,6 +161,54 @@ func TestObservationHistoryRejectsInvalidHourlyPayload(t *testing.T) {
 			})}}
 			if _, err := app.hourlyObservations(context.Background(), []string{"bz"}, from, from.Add(2*time.Hour)); err == nil {
 				t.Fatal("invalid history accepted")
+			}
+		})
+	}
+}
+
+func TestObservationHistoryKeepsRetiredMetricsAsMissing(t *testing.T) {
+	from := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
+	to := from.Add(2 * time.Hour)
+	supported := observationcatalog.HourlyHistoryIDs()
+	for _, tc := range []struct {
+		name, selection string
+		forward         []string
+		wantMetricCount int
+	}{
+		{"default", "", supported, len(historyDefaults)},
+		{"retired only", "&observations=s10,m10,y10", supported[:1], 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			payload := observationReply(t, "1h", []document{{"time": from, "bx": -5.0, "f10_7": 103.0}})
+			app := &api{clio: upstream{"http://clio", "token"}, client: &http.Client{Transport: testTransport(func(r *http.Request) *http.Response {
+				if got := r.URL.Query().Get("metrics"); got != strings.Join(tc.forward, ",") {
+					return &http.Response{StatusCode: http.StatusUnprocessableEntity, Body: http.NoBody}
+				}
+				return upstreamReply(payload)
+			})}}
+			w := httptest.NewRecorder()
+			app.routes().ServeHTTP(w, httptest.NewRequest("GET", prefix+"/observations/history"+
+				"?from="+from.Format(time.RFC3339)+"&to="+to.Format(time.RFC3339)+tc.selection, nil))
+			if w.Code != http.StatusOK {
+				t.Fatalf("hourly history failed: %d %s", w.Code, w.Body)
+			}
+			data := responseData[struct {
+				Series map[string]SolarHistorySeries `json:"series"`
+				Points []map[string]any              `json:"points"`
+			}](t, w)
+			if len(data.Series) != tc.wantMetricCount || len(data.Points) != 1 {
+				t.Fatalf("history changed its metric or row count: %s", w.Body)
+			}
+			for _, metric := range []string{"s10", "m10", "y10"} {
+				series := data.Series[metric]
+				if len(series.Points) != 1 || series.Points[0].Value != nil || series.Points[0].Quality == nil ||
+					*series.Points[0].Quality != "missing" || !series.Points[0].ObservedAt.Equal(from) ||
+					series.Coverage.MissingSlots != 2 {
+					t.Errorf("retired %s series changed: %+v", metric, series)
+				}
+				if value, present := data.Points[0][metric]; !present || value != nil {
+					t.Errorf("retired %s point changed: %v", metric, data.Points[0])
+				}
 			}
 		})
 	}

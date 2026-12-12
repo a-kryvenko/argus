@@ -1,19 +1,18 @@
 """CLI error reporting shared by services that install sentry-sdk."""
-import os
 
 from common.config import get_config
 
 
 def setup_sentry(*, include_request_data: bool = True):
     import sentry_sdk
-    from sentry_sdk.integrations.logging import LoggingIntegration
     from sentry_sdk.integrations.excepthook import ExcepthookIntegration
+    from sentry_sdk.integrations.logging import LoggingIntegration
     config = get_config()
     if not config.debug and not sentry_sdk.is_initialized():
         # The command boundary (or a continuing worker loop) reports failures.
         # Logging and the final traceback must not report the same failure again.
         sentry_sdk.init(
-            dsn=os.getenv('SENTRY_COLLECT_POINT'),
+            dsn=config.sentry_collect_point,
             send_default_pii=include_request_data,
             max_request_body_size='medium' if include_request_data else 'never',
             include_local_variables=include_request_data,

@@ -13,13 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-var measurementMetrics = []string{
-	"bx", "by", "bz", "bt", "v", "n", "t",
-	"kp", "dst", "ap",
-	"f10_7", "s10", "m10", "y10",
-	"f10_7_81mean", "s10_81mean", "m10_81mean", "y10_81mean",
-	"xrs_a", "xrs_b", "proton_10mev", "proton_100mev",
-}
+var measurementMetrics = observationcatalog.IDs()
 
 const maxOperationalAgeMinutes = int(maxObservationRange / time.Minute)
 

@@ -2,8 +2,7 @@
 
 import pandas as pd
 import requests
-
-from clio.providers._contract import sample, samples_frame
+from clio.providers._contract import in_range, sample, samples_frame
 
 URL = 'https://services.swpc.noaa.gov/json/planetary_k_index_1m.json'
 # GFZ standard ap equivalents indexed by thirds of Kp (Matzka et al., 2021, Table 3).
@@ -28,7 +27,7 @@ def parse_records(payload: object) -> pd.DataFrame:
     return samples_frame(records)
 
 
-def fetch_records() -> pd.DataFrame:
+def fetch_records(start, end) -> pd.DataFrame:
     response = requests.get(URL, timeout=(5, 25))
     response.raise_for_status()
-    return parse_records(response.json())
+    return in_range(parse_records(response.json()), start, end)

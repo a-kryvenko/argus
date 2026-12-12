@@ -8,6 +8,7 @@ from pathlib import Path
 Check = tuple[str, str, list[tuple[str, ...]]]
 APPS = ("apps/api", "apps/clio", "apps/intelligence", "apps/prophet")
 COMMON = "packages/common"
+CLIO_CONTRACTS = "packages/clio-contracts"
 FORECAST = "packages/forecast"
 CONSUMERS = {
     COMMON: (*APPS, FORECAST, "packages/forecast-core", "packages/intelligence-core"),
@@ -43,6 +44,12 @@ def _pytest_targets(path: str, root: Path) -> Iterator[tuple[str, str]]:
         if fnmatchcase(path, pattern):
             yield RUNTIME, target
             return
+
+    if path.startswith(CLIO_CONTRACTS + "/") and not path.endswith((".go", "/go.mod", "/go.sum")):
+        for project in (*APPS, COMMON, FORECAST):
+            yield project, project + "/tests"
+        yield RUNTIME, BOUNDARIES
+        return
 
     owner = "/".join(path.split("/")[:2])
     if path.startswith("tests/"):
@@ -86,8 +93,6 @@ def _pytest_targets(path: str, root: Path) -> Iterator[tuple[str, str]]:
     yield owner, owner + "/tests"
     yield RUNTIME, BOUNDARIES
     consumers = CONSUMERS.get(owner, ())
-    if path.startswith(COMMON + "/src/common/observationcatalog/"):
-        consumers = ("apps/clio", "apps/api", "apps/prophet")
     for consumer in consumers:
         if consumer.endswith("-core") and not (root / consumer / "pyproject.toml").is_file():
             continue

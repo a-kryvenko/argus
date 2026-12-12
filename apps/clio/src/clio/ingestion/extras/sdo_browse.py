@@ -1,63 +1,77 @@
-"""Prepare public AIA images in tmp and store only completed uploads."""
+"""Prepare public AIA browse images and their responsive variants."""
+
+import asyncio
 import hashlib
-import logging
-from pathlib import Path
-from tempfile import TemporaryDirectory
 
+from clio_contracts.sdo_browse import SIZES
+from common.data.datamanager import bucket_name
 from PIL import Image
-import requests
-from botocore.exceptions import BotoCoreError, ClientError
-from sqlalchemy.exc import SQLAlchemyError
 
-from common.schemas.sdo_browse import SIZES
-from clio.db.locks import ingestion_lock, FILE_LOCKS
-from clio.ingestion.utils.file_observations import find, save
+from clio.ingestion.file_batch import (
+    Candidate,
+    FileContent,
+    FileReport,
+    collect_file_slots,
+)
+from clio.ingestion.report import JobStatus
+from clio.ingestion.utils.file_observations import find
 
-logger = logging.getLogger(__name__)
 
-
-def snapshot(channel, now, *, source=None):
+def _download(channel, path):
     from clio.providers.sdo import download_browse_file
-    observation = f'aia_{channel}_browse'
-    with TemporaryDirectory(prefix='clio-browse-') as temporary:
-        root = Path(temporary)
-        path = root / 'original.jpg'
-        updated = download_browse_file(channel, path)
-        with path.open('rb') as stream:
-            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-        previous = find(observation)
-        if previous and previous[0]['sha256'] == digest:
-            return False
-        variants = []
-        with Image.open(path) as image:
-            if image.format != 'JPEG' or image.size != (4096, 4096):
-                raise ValueError('Expected NASA 4096x4096 JPEG')
-            original = image.convert('RGB')
-            for size in SIZES:
-                resized = original if size == 4096 else original.resize((size, size), Image.Resampling.LANCZOS)
-                for format in ('jpg', 'webp'):
-                    if (size, format) == (4096, 'jpg'):
-                        continue
-                    variant = root / f'{size}.{format}'
-                    resized.save(variant, format='JPEG' if format == 'jpg' else 'WEBP', quality=85 if size <= 512 else 90)
-                    variants.append(variant)
-        published = updated if updated and updated.tzinfo and updated <= now else None
-        received = (published or now).replace(second=0, microsecond=0)
-        save(path, observation=observation, observed_at=received,
-            source_product=source or 'nasa.aia_browse', bucket='argus-public', variants=variants,
-            details=dict(channel=channel, captured_at=None,
-                asset_id=f'{received:%Y%m%d%H}_{channel}_{digest}',
-                source_updated_at=published.isoformat() if published else None))
-        return True
+
+    updated = download_browse_file(channel, path)
+    with path.open('rb') as stream:
+        return updated, hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
-def collect(policy, *, channel, source, mode, now):
-    with ingestion_lock('sdo-browse', FILE_LOCKS['sdo-browse']) as acquired:
-        if not acquired:
-            return {'status': 'busy', 'failed': 0}
-        try:
-            received = snapshot(str(int(channel[3:])).zfill(3), now, source=source)
-        except (requests.RequestException, OSError, ValueError, BotoCoreError, ClientError, SQLAlchemyError):
-            logger.exception('SDO browse collection failed for %s', channel)
-            return {'status': 'partial', 'failed': 1}
-        return {'status': 'complete', 'received': int(received), 'retained': int(not received), 'failed': 0}
+def _variants(path):
+    root = path.parent
+    variants = []
+    with Image.open(path) as image:
+        if image.format != 'JPEG' or image.size != (4096, 4096):
+            raise ValueError('Expected NASA 4096x4096 JPEG')
+        original = image.convert('RGB')
+        for size in SIZES:
+            resized = original if size == 4096 else original.resize((size, size), Image.Resampling.LANCZOS)
+            for format in ('jpg', 'webp'):
+                if (size, format) == (4096, 'jpg'):
+                    continue
+                variant = root / f'{size}.{format}'
+                resized.save(variant, format='JPEG' if format == 'jpg' else 'WEBP', quality=85 if size <= 512 else 90)
+                variants.append(variant)
+    return tuple(variants)
+
+
+async def download(candidate, path):
+    channel = candidate.payload
+    now = candidate.slot
+    updated, digest = await asyncio.to_thread(_download, channel, path)
+    bucket = bucket_name('public')
+    previous = await find(f'aia_{channel}_browse', bucket=bucket, limit=1)
+    if previous and previous[0]['sha256'] == digest:
+        return None
+    variants = await asyncio.to_thread(_variants, path)
+    published = updated if updated and updated.tzinfo and updated <= now else None
+    received = (published or now).replace(second=0, microsecond=0)
+    return FileContent(
+        received, {'channel': channel, 'captured_at': None,
+                   'asset_id': f'{received:%Y%m%d%H}_{channel}_{digest}',
+                   'source_updated_at': published.isoformat() if published else None},
+        bucket=bucket, variants=variants,
+    )
+
+
+async def collect(policy, *, channel, source, mode, now) -> FileReport:
+    async def retained():
+        return []
+
+    result = await collect_file_slots(
+        observation=f'aia_{channel}_browse', source=source, historical=False, required=[now],
+        find_retained=retained, slot_for=lambda observed: observed,
+        candidates=lambda pending: [Candidate(now, channel)], download=download, extension='.jpg',
+    )
+    if result.status == JobStatus.BUSY or result.errors:
+        return result.summary(source)
+    received = len(result.receipts)
+    return FileReport(received=received, retained=1-received)

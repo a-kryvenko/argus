@@ -1,10 +1,37 @@
 import asyncio
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock
+from pathlib import Path
+from unittest.mock import AsyncMock, Mock
 
+import pytest
+from common import config
 from common.scheduler import WorkerScheduler
 from prophet import scheduler
+from prophet.config import ProphetConfig
 from prophet.services.generation.products import PRODUCTS
+from pydantic import ValidationError
+
+
+def test_repository_project_configuration_matches_prophet_schema():
+    path = Path(__file__).resolve().parents[3] / 'configs/project.yaml'
+    project = config.load_project_config(path)
+    ProphetConfig.model_validate(project['prophet'])
+
+
+def test_scheduler_rejects_invalid_prophet_config_before_starting(monkeypatch, tmp_path):
+    configs = tmp_path / 'configs'
+    configs.mkdir()
+    (configs / 'project.yaml').write_text('prophet: {verification_days: 0}')
+    (configs / 'models_registry.yaml').write_text('models: {}')
+    monkeypatch.setenv('ARGUS_WORKDIR', str(tmp_path))
+    monkeypatch.setattr(config, '_config', None)
+    worker = Mock()
+    monkeypatch.setattr(scheduler, 'WorkerScheduler', worker)
+
+    with pytest.raises(ValidationError, match=r'verification_days'):
+        asyncio.run(scheduler.main(tmp_path / 'heartbeat.json'))
+
+    worker.assert_not_called()
 
 
 def test_prophet_scheduler_preserves_products_and_cadences(monkeypatch):

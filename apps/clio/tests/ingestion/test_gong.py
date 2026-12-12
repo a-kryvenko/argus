@@ -1,27 +1,22 @@
-import asyncio
-from datetime import UTC, datetime, timedelta
 import gzip
 import hashlib
 import io
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
 import subprocess
 import sys
+from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock, Mock
 
-import pytest
 import pandas as pd
-from sqlalchemy.dialects import postgresql
-
+import pytest
 from clio.ingestion.extras import gong
 from clio.providers import gong as provider
-from contextlib import asynccontextmanager
 
 NOW = datetime(2026, 9, 29, 12, tzinfo=UTC)
 
 
 def magnetogram(at):
-    from astropy.io import fits
     import numpy as np
+    from astropy.io import fits
 
     buffer = io.BytesIO()
     hdu = fits.PrimaryHDU(np.zeros((180, 360), dtype='float32'))
@@ -41,7 +36,7 @@ def test_provider_candidates_use_observed_time_and_bound_range(monkeypatch):
         <a href="mrzqs260928t1154c.fits.gz">old</a>''')
     monkeypatch.setattr('requests.get', Mock(return_value=response))
     result = provider.candidates(NOW-timedelta(hours=3), NOW)
-    assert result.to_dict('records') == [dict(timestamp=NOW-timedelta(minutes=6), gong_url=provider.LIVE_URL+'mrzqs260929t1154c.fits.gz')]
+    assert result.to_dict('records') == [{'timestamp': NOW-timedelta(minutes=6), 'gong_url': provider.LIVE_URL+'mrzqs260929t1154c.fits.gz'}]
 
 
 def test_archive_404_is_an_unpublished_gap(monkeypatch):
@@ -69,44 +64,48 @@ import clio.ingestion.extras.gong
 assert not any(name.startswith('forecast_core') for name in sys.modules)
 assert 'clio.providers.gong' not in sys.modules
 assert 'astropy' not in sys.modules
-'''], capture_output=True, text=True, timeout=30)
+'''], capture_output=True, text=True, timeout=30, check=False)
     assert result.returncode == 0, result.stderr
 
 
-def test_original_is_uploaded_and_recorded(storage, monkeypatch):
+@pytest.mark.anyio
+async def test_original_is_uploaded_and_recorded(storage, monkeypatch):
     from clio.ingestion.utils.file_observations import find
     content = magnetogram(NOW)
     monkeypatch.setattr(provider, 'download', Mock(return_value=content))
-    row = gong.snapshot_values(NOW, 'https://example.test/gong.fits', 'gong.live')
+    row = (await gong.snapshot_values(NOW, 'https://example.test/gong.fits', 'gong.live'))
     assert row['sha256'] == hashlib.sha256(content).hexdigest()
-    assert find('gong')[0]['details']['source_url'] == 'https://example.test/gong.fits'
+    assert (await find('gong'))[0]['details']['source_url'] == 'https://example.test/gong.fits'
 
 
 @pytest.mark.parametrize('invalid', ['bytes', 'time'])
-def test_gong_rejects_bad_format_or_time(storage, monkeypatch, invalid):
+@pytest.mark.anyio
+async def test_gong_rejects_bad_format_or_time(storage, monkeypatch, invalid):
     from clio.ingestion.utils.file_observations import find
 
     content = b'not a magnetogram' if invalid == 'bytes' else magnetogram(NOW - timedelta(hours=1))
     monkeypatch.setattr(provider, 'download', Mock(return_value=content))
     with pytest.raises(ValueError):
-        gong.snapshot_values(NOW, 'https://example.test/gong.fits', 'gong.live')
-    assert find('gong') == [] and storage.objects == {}
+        (await gong.snapshot_values(NOW, 'https://example.test/gong.fits', 'gong.live'))
+    assert (await find('gong')) == [] and storage.objects == {}
 
 
-def test_complete_backfill_uses_db_references_without_source_download(storage, monkeypatch):
+@pytest.mark.anyio
+async def test_complete_backfill_uses_db_references_without_source_download(storage, monkeypatch):
     from clio.config import load_observation_config
-    config = load_observation_config()
-    start = NOW-timedelta(hours=2)
-    rows = [dict(observed_at=start+timedelta(hours=i), source_product='gong.archive') for i in range(2)]
-    monkeypatch.setattr(gong, 'find', lambda *args, **kwargs: rows)
+    policy = load_observation_config().observations['gong'].model_copy(update={'backfill_days': 1})
+    start = NOW - timedelta(days=1)
+    rows = [{'observed_at': start+timedelta(hours=i), 'source_product': 'gong.archive'} for i in range(24)]
+    monkeypatch.setattr(gong, 'find', AsyncMock(return_value=rows))
     monkeypatch.setattr(provider, 'candidates', Mock(side_effect=AssertionError('No provider listing')))
-    report = asyncio.run(gong.collect(
-        config.observations['gong'], source='gong.archive', mode='backfill', now=NOW, start=start, end=NOW,
-    ))
-    assert report['status'] == 'complete' and report['retained'] == 2
+    report = (await (gong.collect(
+        policy, source='gong.archive', mode='backfill', now=NOW,
+    )))
+    assert report.status == 'complete' and report.retained == 24
 
 
-def test_gong_reports_success_and_observation_time_after_saving(storage, monkeypatch):
+@pytest.mark.anyio
+async def test_gong_reports_success_and_observation_time_after_saving(storage, monkeypatch):
     from clio.config import load_observation_config
 
     policy = load_observation_config().observations['gong'].model_copy(update={'freshness_minutes': 60})
@@ -115,11 +114,11 @@ def test_gong_reports_success_and_observation_time_after_saving(storage, monkeyp
         {'timestamp': observed, 'gong_url': 'https://example.test/gong.fits'},
     ])))
     monkeypatch.setattr(provider, 'download', Mock(return_value=magnetogram(observed)))
-    report = asyncio.run(gong.collect(policy, source='gong.live', mode='live', now=NOW))
+    report = (await (gong.collect(policy, source='gong.live', mode='live', now=NOW)))
 
-    assert report['status'] == 'complete'
-    assert report['received'] == 1 and report['failed'] == 0
-    assert report['latest_observed_at'] == observed.isoformat()
+    assert report.status == 'complete'
+    assert report.received == 1 and report.failed == 0
+    assert report.latest_observed_at == observed.isoformat()
 
 
 @pytest.mark.parametrize('listing, status, missing, failed', [
@@ -127,7 +126,8 @@ def test_gong_reports_success_and_observation_time_after_saving(storage, monkeyp
     ('empty', 'partial', 3, 0),
     ('invalid', 'partial', 2, 1),
 ])
-def test_gong_live_checks_freshness_despite_hourly_gaps(storage, monkeypatch, listing, status, missing, failed):
+@pytest.mark.anyio
+async def test_gong_live_checks_freshness_despite_hourly_gaps(storage, monkeypatch, listing, status, missing, failed):
     from clio.config import load_observation_config
 
     policy = load_observation_config().observations['gong'].model_copy(update={'freshness_minutes': 180})
@@ -141,7 +141,27 @@ def test_gong_live_checks_freshness_despite_hourly_gaps(storage, monkeypatch, li
     monkeypatch.setattr(provider, 'candidates', Mock(return_value=frame))
     monkeypatch.setattr(provider, 'download', Mock(side_effect=[magnetogram(observed), b'invalid FITS']))
 
-    report = asyncio.run(gong.collect(policy, source='gong.live', mode='live', now=NOW))
+    report = (await (gong.collect(policy, source='gong.live', mode='live', now=NOW)))
 
-    assert report['status'] == status
-    assert report['missing'] == missing and report['failed'] == failed
+    assert report.status == status
+    assert report.missing == missing and report.failed == failed
+
+
+@pytest.mark.anyio
+async def test_live_uses_configured_slot_width_for_discovery_and_retention(storage, monkeypatch):
+    from clio.config import load_observation_config
+    from clio.ingestion.extras import gong
+
+    observed = NOW - timedelta(hours=1)
+    policy = load_observation_config().observations['gong'].model_copy(
+        update={'live_resolution_minutes': 120, 'freshness_minutes': 120},
+    )
+    monkeypatch.setattr(provider, 'candidates', Mock(return_value=pd.DataFrame([
+        {'timestamp': observed, 'gong_url': 'https://example.test/gong.fits'},
+    ])))
+    download = Mock(return_value=magnetogram(observed))
+    monkeypatch.setattr(provider, 'download', download)
+    first = await gong.collect(policy, source='gong.live', mode='live', now=NOW)
+    replay = await gong.collect(policy, source='gong.live', mode='live', now=NOW)
+    assert first.received == replay.retained == 1
+    download.assert_called_once()

@@ -133,6 +133,7 @@ Intelligence reads. No inference runs. Models/metrics use verified artifact bund
 configs are versioned. Demo data remains worker-owned; old frontend assets are retained.
 
 Rolling is the default. Use `--maintenance` if a migration requires downtime.
+Clio migration `20261127_split_file_observations` requires `--maintenance` because the previous Clio release uses the removed `source_id` column.
 Each deployment runs `alembic upgrade head` for all four databases. In rolling
 mode, workers pause while HTTP stays online. Migrations use a 5s lock timeout
 and 5min statement timeout.

@@ -48,20 +48,23 @@ def historical_records(measurements: pd.DataFrame) -> list[dict]:
     frame["observed_at"] = pd.to_datetime(frame["observed_at"], utc=True)
     frame["value"] = pd.to_numeric(frame["value"], errors="coerce")
     frame = frame[frame["metric"].isin(OBSERVATIONS)]
-    frame = frame.replace([np.inf, -np.inf], np.nan).dropna(
-        subset=["observed_at", "value"]
-    )
+    frame = frame.replace([np.inf, -np.inf], np.nan).dropna(subset=["observed_at"])
+    if 'quality' not in frame:
+        frame['quality'] = None
+    usable = frame.value.notna() & frame.quality.isna()
+    rejected = frame.value.isna() & frame.quality.isin(('flagged', 'missing'))
+    frame = frame.loc[usable | rejected]
     if 'source_product' not in frame:
         frame['source_product'] = None
     frame = frame.drop_duplicates(["metric", "observed_at", "source_product"], keep="last")
     return [
         {
             "metric": row.metric,
-            "value": float(row.value),
+            "value": float(row.value) if pd.notna(row.value) else None,
             "observed_at": row.observed_at.to_pydatetime(),
             **{
                 name: None if pd.isna(value) else value
-                for name in ('source_product', 'received_at', 'spacecraft')
+                for name in ('source_product', 'received_at', 'spacecraft', 'quality')
                 for value in (getattr(row, name, None),)
             },
         }
@@ -79,12 +82,14 @@ def _live_update(excluded):
 
 
 def _invalid_stored_value():
-    nonnegative = [name for name, definition in OBSERVATIONS.items()
-                   if definition.kind == 'numeric' and not definition.signed]
+    definitions = [(name, definition) for name, definition in OBSERVATIONS.items() if definition.kind == 'numeric']
+    nonnegative = [name for name, definition in definitions if not definition.signed]
+    above_maximum = [and_(Measurement.metric == name, Measurement.value > definition.max_value)
+                     for name, definition in definitions if definition.max_value is not None]
     return or_(Measurement.value.is_(None), Measurement.value <= float('-inf'),
                Measurement.value >= float('inf'),
                and_(Measurement.metric.in_(nonnegative), Measurement.value < 0),
-               and_(Measurement.metric == 'kp', Measurement.value > 9))
+               *above_maximum)
 
 
 async def write_measurements(

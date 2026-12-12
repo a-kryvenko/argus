@@ -8,6 +8,7 @@ dependencies = [
   "numpy>=1.26",
   "pandas>=2.2,<3",
   "common",
+  "clio-contracts",
 ]
 
 [project.optional-dependencies]
@@ -17,6 +18,7 @@ evaluation = ["scikit-learn>=1.5"]
 "" = "src"
 
 [tool.uv.sources]
+clio-contracts = { path = "../clio-contracts", editable = true }
 common = { path = "../common", editable = true }
 
 [tool.uv.workspace]

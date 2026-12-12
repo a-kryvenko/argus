@@ -11,8 +11,8 @@ from pathlib import Path
 from apscheduler.triggers.cron import CronTrigger
 from common.scheduler import WorkerScheduler
 
+from prophet.config import load_config
 from prophet.services.generation.products import PRODUCTS
-
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +75,7 @@ async def run_command(job_id, command, stop):
 
 
 async def main(heartbeat_file):
+    load_config()
     worker = WorkerScheduler()
     register_jobs(worker)
     await worker.serve(heartbeat_file)

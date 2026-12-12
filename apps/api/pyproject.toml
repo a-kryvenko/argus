@@ -8,7 +8,7 @@ dependencies = [
   "fastapi>=0.115",
   "uvicorn>=0.30",
   "httpx>=0.28,<1",
-  "common",
+  "common", "clio-contracts",
   "sentry-sdk>=2.61.1",
   "pydantic>=2.13.4",
   "sqlalchemy[asyncio]>=2.0,<3",
@@ -19,6 +19,7 @@ dependencies = [
 api = "api.cli:main"
 
 [tool.uv.sources]
+clio-contracts = { path = "../../packages/clio-contracts", editable = true }
 common = { path = "../../packages/common", editable = true }
 
 [tool.uv.workspace]

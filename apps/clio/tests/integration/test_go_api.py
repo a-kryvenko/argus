@@ -1,12 +1,15 @@
-from datetime import UTC, datetime, timedelta
+import json
 import shutil
 import sys
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import httpx
 import psycopg
-from psycopg.types.json import Jsonb
 import pytest
+from clio.contracts import DIRECTORY
+from jsonschema import Draft202012Validator, FormatChecker
+from psycopg.types.json import Jsonb
 
 from tests.support.clio import clio_server, migrate_clio
 
@@ -18,14 +21,32 @@ SDO = '/internal/v1/observations/sdo'
 EVENTS = '/internal/v1/observations/solar-wind-events/inputs'
 TOKEN = 'test-token'
 PUBLIC_BASE = 'https://media.example.test/bucket/'
+CUSTOM_PUBLIC_BUCKET = 'test-public-images'
+
+
+def load_contracts():
+    return {
+        route: Draft202012Validator(
+            json.loads((DIRECTORY / f'{name}.json').read_text()), format_checker=FormatChecker(),
+        )
+        for route, name in {
+            FILES: 'files', EVENTS: 'solar-wind-events', SDO: 'sdo', HISTORY: 'history',
+            LATEST: 'latest', OPERATIONAL: 'operational', 'error': 'error',
+        }.items()
+    }
 
 
 @pytest.fixture
-def go_api(database, tmp_path):
+def go_api(database, project_config, tmp_path, request):
     _, urls, environment = database
     if shutil.which('go') is None:
         pytest.skip('Go is required')
-    environment.update(OBSERVATIONS_SERVICE_TOKEN=TOKEN, S3_PUBLIC_BASE_URL=PUBLIC_BASE)
+    if getattr(request, 'param', None):
+        (tmp_path / 'configs/project.yaml').write_text('prophet: {external: ${PROPHET_ONLY_VALUE}}')
+    environment.update(
+        OBSERVATIONS_SERVICE_TOKEN=TOKEN, S3_PUBLIC_BASE_URL=PUBLIC_BASE,
+        S3_PUBLIC_BUCKET=getattr(request, 'param', 'argus-public'),
+    )
     with clio_server(tmp_path, environment) as base_url:
         yield base_url, urls['clio'], environment
 
@@ -35,6 +56,7 @@ def test_go_api_contract(go_api):
     now = datetime(2026, 11, 24, 12, tzinfo=UTC)
     recent = now + timedelta(minutes=1, microseconds=120000)
     headers = {'Authorization': f'Bearer {TOKEN}'}
+    contracts = load_contracts()
 
     with httpx.Client(base_url=base_url, trust_env=False) as client:
         def check(path, status, **kwargs):
@@ -45,6 +67,8 @@ def test_go_api_contract(go_api):
             expect_no_store = status == 200 and not path.startswith('/health/')
             assert response.headers.get('cache-control') == ('no-store' if expect_no_store else None)
             if status == 200:
+                if path in contracts:
+                    contracts[path].validate(body)
                 if path == EVENTS:
                     assert before <= datetime.fromisoformat(body.pop('read_at')) <= datetime.now(UTC)
                 elif path.startswith('/health/'):
@@ -52,9 +76,8 @@ def test_go_api_contract(go_api):
                 else:
                     assert body.keys() == {'success', 'data', 'error'}
                     assert body['success'] is True and body['error'] is None
-            elif status == 422 and 'detail' in body:
-                assert body['detail']
             else:
+                contracts['error'].validate(body)
                 assert body['success'] is False
                 assert body['error']['code'] == ('NOT_READY' if status == 503 else 'HTTP_ERROR')
                 assert body['error']['message']
@@ -141,7 +164,7 @@ def check_latest_model_means(check, connection, now, headers):
 def check_history(check, connection, now, headers):
     start = now - timedelta(hours=2)
     end = start + timedelta(hours=2)
-    params = {'from': start.isoformat(), 'to': end.isoformat(), 'metrics': 'bz,v,ap,bt,s10,m10,y10'}
+    params = {'from': start.isoformat(), 'to': end.isoformat(), 'metrics': 'bz,v,ap,bt'}
     check(HISTORY, 422, headers=headers)
     check(HISTORY, 422, headers=headers, params={**params, 'from': params['to']})
     with connection.cursor() as cursor:
@@ -153,13 +176,13 @@ def check_history(check, connection, now, headers):
     assert check(HISTORY, 200, headers=headers, params=params)['data'] == {'interval': '1h', 'points': []}
     with connection.cursor() as cursor:
         cursor.executemany('''INSERT INTO clio.normalized_observation
-            (observed_at, bx, by, bz, v, n, t, kp, dst, ap, f10_7, s10, m10, y10, wind_time_basis)
-            VALUES (%s, -3.0, 4.0, 0.0, 400.5, 1.0, 3000.0, 1.9, -12.5, 2.9, 110.0, 112.5, NULL, 116.0, %s)
+            (observed_at, bx, by, bz, v, n, t, kp, dst, ap, f10_7, wind_time_basis)
+            VALUES (%s, -3.0, 4.0, 0.0, 400.5, 1.0, 3000.0, 1.9, -12.5, 2.9, 110.0, %s)
         ''', [(start, 'l1'), (start + timedelta(hours=1), 'near_earth'), (end, None)])
 
     expected = [
         {'time': (start + timedelta(hours=offset)).isoformat().replace('+00:00', 'Z'),
-         'bz': 0., 'v': 400.5, 'ap': 2.9, 'bt': 5., 's10': 112.5, 'm10': None, 'y10': 116.0, 'wind_time_basis': basis}
+         'bz': 0., 'v': 400.5, 'ap': 2.9, 'bt': 5., 'wind_time_basis': basis}
         for offset, basis in enumerate(('l1', 'near_earth'))
     ]
     assert check(HISTORY, 200, headers=headers, params=params)['data'] == {
@@ -252,15 +275,20 @@ def check_operational(check, connection: psycopg.Connection, headers: dict[str, 
     ]
 
 
-def add_file_observation(connection, observation, at, key, *, product='test', source_id=None, details=None,
-                         bucket='argus-test'):
+def add_file(connection, at, key, bucket='argus-test'):
     file_id = uuid4()
     connection.execute('INSERT INTO clio.files (id, timestamp, bucket, key) VALUES (%s, %s, %s, %s)',
                        (file_id, at + timedelta(seconds=1), bucket, key))
+    return file_id
+
+
+def add_file_observation(connection, observation, at, key, *, product='test', state='ready', details=None,
+                         bucket='argus-test'):
+    file_id = add_file(connection, at, key, bucket)
     connection.execute('''INSERT INTO clio.file_observation
-        (id, observation, observed_at, source_product, source_id, file_id, sha256, details)
+        (id, observation, observed_at, source_product, state, file_id, sha256, details)
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s)''',
-                       (uuid4(), observation, at, product, source_id, file_id, 'a'*64, Jsonb(details)))
+                       (uuid4(), observation, at, product, state, file_id, 'a'*64, Jsonb(details)))
     return file_id
 
 
@@ -273,8 +301,8 @@ def check_file_routes(check, connection, now, headers):
     add_file_observation(connection, 'goes', now, 'goes/z', product='goes.live')
     file_id = add_file_observation(connection, 'goes', now, 'goes/a', product='goes.live',
                                    details={'source_metadata': 'irrelevant'})
-    add_file_observation(connection, 'goes', now, 'goes/excluded', source_id='source-event')
-    add_file_observation(connection, 'goes', now, 'goes/deleting', details={'file_state': 'deleting'})
+    add_file_observation(connection, 'goes', now, 'goes/uploading', state='uploading')
+    add_file_observation(connection, 'goes', now, 'goes/deleting', state='deleting')
     add_file_observation(connection, 'goes', now + timedelta(hours=1), 'goes/excluded-end')
     data = (check(FILES, 200, headers=headers, params=params))['data']
     assert [row['file']['key'] for row in data] == ['goes/a', 'goes/z']
@@ -321,27 +349,50 @@ def check_file_routes(check, connection, now, headers):
 def check_events(check, connection, now, headers):
     empty = check(EVENTS, 200, headers=headers)
     assert empty == {'schema_version': 2, 'polls': [], 'events': [], 'enlil_arrivals': [], 'latest_attempts': {}}
-    poll_id = str(uuid4())
+    poll_id = uuid4()
     stamp = now.isoformat()
-    receipt = {'poll_id': poll_id, 'sha256': 'a'*64, 'received_at': stamp}
-    add_file_observation(connection, 'donki.CME', now, 'donki/poll', product='CME', source_id='', details={
-        'poll_id': poll_id, 'request_start': (now - timedelta(days=30)).isoformat(),
-        'request_end': stamp, 'record_count': 1,
-    })
-    add_file_observation(connection, 'donki.CME', now, 'donki/cme1', product='CME', source_id='cme1', details={
-        'kind': 'event', 'data': {'event_id': 'cme1', 'kind': 'cme', 'status': 'detected', 'source': 'DONKI',
-                                  'available_at': stamp, 'arrival_receipts': [receipt], 'optional': 'future field'},
-    })
-    add_file_observation(connection, 'donki.WSAEnlilSimulations', now, 'donki/run1', product='WSAEnlilSimulations',
-                         source_id='run1', details={'kind': 'arrival', 'data': {
-                             'simulation_id': 'run1', 'available_at': stamp, 'model_completed_at': stamp,
-                             'cme_ids': ['cme1'], 'receipts': [receipt],
-                         }})
+    receipt = {'poll_id': str(poll_id), 'sha256': 'a'*64, 'received_at': stamp}
+    file_id = add_file(connection, now, 'donki/poll')
+    connection.execute('''INSERT INTO clio.donki_poll
+        (endpoint, poll_id, received_at, request_start, request_end, record_count, file_id, sha256)
+        VALUES ('CME', %s, %s, %s, %s, 1, %s, %s)''',
+        (poll_id, now, now - timedelta(days=30), now, file_id, 'a'*64))
+    connection.execute('''INSERT INTO clio.solar_wind_event (endpoint, event_id, observed_at, data)
+        VALUES ('CME', 'cme1', %s, %s)''', (now, Jsonb({
+            'event_id': 'cme1', 'kind': 'cme', 'status': 'detected', 'source': 'DONKI',
+            'available_at': stamp, 'arrival_receipts': [receipt], 'optional': 'future field',
+        })))
+    arrival = {'simulation_id': 'run1', 'available_at': stamp, 'model_completed_at': stamp,
+               'cme_ids': ['cme1'], 'receipts': [receipt]}
+    connection.execute('''INSERT INTO clio.enlil_arrival (simulation_id, cme_poll_id, sources, data)
+        VALUES ('run1', %s, %s, %s)''', (poll_id, Jsonb({'CME': arrival}), Jsonb(arrival)))
     data = check(EVENTS, 200, headers=headers)
-    assert data['polls'][0]['poll_id'] == poll_id
+    assert data['polls'][0]['poll_id'] == str(poll_id)
     assert data['latest_attempts']['CME'] == {
         'received_at': '2026-11-24T12:00:00Z', 'last_success_at': '2026-11-24T12:00:00Z', 'error': None,
     }
     assert data['events'][0]['event_id'] == 'cme1' and data['enlil_arrivals'][0]['simulation_id'] == 'run1'
-    connection.execute("UPDATE clio.file_observation SET details = '{\"kind\":\"event\",\"data\":{}}' WHERE source_id = 'cme1'")
+    files = check(FILES, 200, headers=headers, params={'observation': 'donki.CME'})['data']
+    assert [row['file']['key'] for row in files] == ['donki/poll']
+    connection.execute("UPDATE clio.solar_wind_event SET data = '{}' WHERE event_id = 'cme1'")
     check(EVENTS, 503, headers=headers)
+
+@pytest.mark.parametrize('go_api', [CUSTOM_PUBLIC_BUCKET], indirect=True)
+def test_sdo_catalog_uses_the_configured_public_bucket(go_api):
+    base_url, dsn, environment = go_api
+    migrate_clio(sys.executable, environment)
+    now = datetime(2026, 11, 24, 12, tzinfo=UTC)
+    with psycopg.connect(dsn, autocommit=True) as connection:
+        for index, bucket in enumerate((CUSTOM_PUBLIC_BUCKET, 'argus-public', 'argus-private')):
+            add_file_observation(
+                connection, 'aia_193_browse', now + timedelta(minutes=index), f'{bucket}/original.jpg',
+                bucket=bucket, details={'channel': '193', 'asset_id': f'2026112412_193_{"a" * 64}', 'captured_at': None},
+            )
+    with httpx.Client(base_url=base_url, trust_env=False) as client:
+        response = client.get(SDO, headers={'Authorization': f'Bearer {TOKEN}'})
+    assert response.status_code == 200, response.text
+    data = response.json()
+    load_contracts()[SDO].validate(data)
+    assert [image['urls'] for image in data['data']['images']] == [
+        {'jpg.original': f'{PUBLIC_BASE}{CUSTOM_PUBLIC_BUCKET}/original.jpg'},
+    ]

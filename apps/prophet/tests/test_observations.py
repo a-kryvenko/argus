@@ -3,11 +3,12 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock
 
 import httpx
-import pytest
 import pandas as pd
+import pytest
+from clio_contracts.observation import Observation, ObservationPoint
+from clio_contracts.observationcatalog import MODEL_INPUT_METRICS
 from forecast.calculation import ForecastResult
 from forecast.inputs import ForecastInputs
-from common.schemas.observation import Observation, ObservationPoint
 from prophet.services.inputs import loader as observations
 
 NOW = datetime(2026, 9, 12, 12, tzinfo=UTC)
@@ -68,7 +69,7 @@ def test_reads_generic_resources_and_owns_history_windows(monkeypatch):
     assert calls[0].url.params['from'] == f'{NOW-timedelta(days=60):%Y-%m-%dT%H:%M:%SZ}'
     assert calls[0].url.params['to'] == '2026-09-12T12:00:00.000001Z'
     assert calls[0].url.path.endswith('/history')
-    assert set(calls[0].url.params['metrics'].split(',')) == {'bx', 'by', 'bz', 'v', 'n', 't', 'kp', 'dst', 'ap', 'f10_7'}
+    assert calls[0].url.params['metrics'] == ','.join(MODEL_INPUT_METRICS)
     geomagnetic = load_inputs('geomagnetic-activity', shared)
     assert geomagnetic.geomagnetic_history.prior[0].kp == 3.67
     for product in ('solar-wind-density', 'solar-wind-temperature', 'hmf'):
@@ -80,6 +81,7 @@ def test_reads_generic_resources_and_owns_history_windows(monkeypatch):
     assert calls[1].url.params['from'] == f'{NOW-timedelta(days=29):%Y-%m-%dT%H:%M:%SZ}'
     assert calls[1].url.params['to'] == '2026-09-12T12:00:00Z'
     assert set(calls[1].url.params) == {'from', 'to', 'metrics'}
+    assert calls[1].url.params['metrics'] == ','.join(MODEL_INPUT_METRICS)
     radiation = load_inputs('solar-radiation', shared)
     assert radiation.as_of == NOW
     assert calls[2].url.params['observation'] == 'goes'
@@ -92,8 +94,12 @@ def test_reads_generic_resources_and_owns_history_windows(monkeypatch):
 def test_density_forecast_uses_stored_hours_without_minute_metadata(monkeypatch):
     import io
     from pathlib import Path
+
     import yaml
-    from prophet.services.generation.calculation import CalculationRequest, calculate_product
+    from prophet.services.generation.calculation import (
+        CalculationRequest,
+        calculate_product,
+    )
 
     configure(monkeypatch, lambda _: httpx.Response(200, json={'success': True, 'data': {
         'interval': '1h', 'points': [
@@ -156,13 +162,21 @@ def test_rejects_incompatible_contract(monkeypatch):
     assert isinstance(error.value.__cause__, ValueError)
 
 
-def test_fractional_inputs_are_converted_only_for_legacy_model_schema(monkeypatch):
+@pytest.mark.parametrize(('raw', 'expected'), [
+    ({'kp': 2.67, 'dst': -4.5, 'ap': 5.5, 'f10_7': 150.5},
+     {'kp': 3, 'dst': -5, 'ap': 6, 'f10_7': 151}),
+    ({'kp': 2.33, 'dst': -4.4, 'ap': 5.4, 'f10_7': 112.75},
+     {'kp': 2, 'dst': -4, 'ap': 5, 'f10_7': 113}),
+])
+def test_fractional_inputs_are_rounded_only_for_integer_model_fields(monkeypatch, raw, expected):
     payload = stored_inputs().model_dump(mode='json')
-    payload['observations']['points'][0]['f10_7'] = 112.75
+    payload['observations']['points'][0].update(raw)
     configure(monkeypatch, lambda request: resource_response(request, payload))
     result = load_inputs()
-    assert result.observations.points[0].f10_7 == 112
-    assert next(row.value for row in result.measurements if row.metric == 'f10_7') == 112.75
+    assert result.observations.points[0].model_dump(include=set(expected)) == expected
+    assert {row.metric: row.value for row in result.measurements} == {
+        metric: raw[metric] for metric in ('dst', 'ap', 'f10_7')
+    }
 
 
 def test_verification_reads_normalized_hours_and_excludes_end(monkeypatch):
@@ -177,12 +191,12 @@ def test_verification_reads_normalized_hours_and_excludes_end(monkeypatch):
         assert request.url.params['from'] == '2026-01-01T00:00:00Z'
         assert request.url.params['to'] == '2026-01-01T03:00:00Z'
         return httpx.Response(200, json={'success': True, 'data': {'interval': '1h', 'points': [
-            dict(time=time.isoformat(), v=400., wind_time_basis='l1') for time in times]}})
+            {'time': time.isoformat(), 'v': 400., 'wind_time_basis': 'l1'} for time in times]}})
     configure(monkeypatch, handler)
     result = read_targets(times[0], times[-1])
     assert len(calls) == 1
     assert result['source'] == 'clio-normalized-hourly-v1'
-    assert result['points'] == [dict(valid_time=time.isoformat(), metric='v', value=400., sample_count=None)
+    assert result['points'] == [{'valid_time': time.isoformat(), 'metric': 'v', 'value': 400., 'sample_count': None}
                                 for time in times[:-1]]
 
 
@@ -221,11 +235,11 @@ def test_verification_empty_observations(monkeypatch):
 def test_verification_targets_preserve_hourly_values_and_gaps():
     from prophet.services.verification import targets
     points = [
-        dict(time='2026-01-01T00:00:00Z', bz=-12., bt=13., v=400., wind_time_basis='l1'),
-        dict(time='2026-01-01T00:30:00Z', v=500., wind_time_basis='l1'),
-        dict(time='2026-01-01T01:00:00Z', v=200., kp=5., wind_time_basis='near_earth'),
-        dict(time='2026-01-01T02:00:00Z', v=600., wind_time_basis='l1'),
-        dict(time='2026-01-01T03:00:00Z', v=1000., wind_time_basis='l1'),
+        {'time': '2026-01-01T00:00:00Z', 'bz': -12., 'bt': 13., 'v': 400., 'wind_time_basis': 'l1'},
+        {'time': '2026-01-01T00:30:00Z', 'v': 500., 'wind_time_basis': 'l1'},
+        {'time': '2026-01-01T01:00:00Z', 'v': 200., 'kp': 5., 'wind_time_basis': 'near_earth'},
+        {'time': '2026-01-01T02:00:00Z', 'v': 600., 'wind_time_basis': 'l1'},
+        {'time': '2026-01-01T03:00:00Z', 'v': 1000., 'wind_time_basis': 'l1'},
     ]
     result = targets(points, datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 1, 1, 3, tzinfo=UTC))
     assert [row['value'] for row in result if row['metric'] == 'v'] == [400., 600.]
@@ -241,8 +255,8 @@ def mock_models(monkeypatch):
     ))
     compute = Mock(side_effect=lambda service, *args, **kwargs:
                    ForecastResult(service.registry_name, pd.DataFrame({'value': [1]}), {}))
-    from prophet.services.generation import models
     from forecast import calculation
+    from prophet.services.generation import models
     monkeypatch.setattr(models, 'load_model', load)
     monkeypatch.setattr(calculation, 'calculate_snapshot', compute)
     return compute
@@ -270,8 +284,8 @@ def test_selected_product_uses_one_snapshot(monkeypatch, selection, artifacts):
 
 
 def test_catalog_matches_public_contract():
-    from prophet.services.generation.products import PRODUCTS
     from common.schemas.forecast_release import PRODUCT_ARTIFACTS
+    from prophet.services.generation.products import PRODUCTS
     assert set(PRODUCTS) == set(PRODUCT_ARTIFACTS)
     for name, product in PRODUCTS.items():
         assert product.artifacts == PRODUCT_ARTIFACTS[name]
@@ -279,16 +293,16 @@ def test_catalog_matches_public_contract():
 
 def test_temperature_verification_uses_hourly_observations():
     from prophet.services.verification import targets
-    points = [dict(time=NOW.isoformat(), t=100000., wind_time_basis='l1'),
-              dict(time=(NOW+timedelta(minutes=30)).isoformat(), t=200000., wind_time_basis='l1')]
+    points = [{'time': NOW.isoformat(), 't': 100000., 'wind_time_basis': 'l1'},
+              {'time': (NOW+timedelta(minutes=30)).isoformat(), 't': 200000., 'wind_time_basis': 'l1'}]
     assert targets(points, NOW, NOW+timedelta(hours=1)) == [
         {'valid_time': NOW.isoformat(), 'metric': 't', 'value': 100000., 'sample_count': None}]
 
 
 def test_runtime_catalog_selects_explicit_services():
-    from prophet.services.generation.products import PRODUCTS
-    from forecast.inference.quantile import QuantileFS
     from forecast.inference.probability import ProbabilityFS
+    from forecast.inference.quantile import QuantileFS
+    from prophet.services.generation.products import PRODUCTS
     for product, spec in PRODUCTS.items():
         if product in {'solar-wind-events', 'atmospheric-density'}:
             continue

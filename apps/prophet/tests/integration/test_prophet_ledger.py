@@ -1,19 +1,22 @@
-from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
-import asyncio
+
+
 """Uses the explicitly configured disposable PostgreSQL server, never production."""
-from tests.support.database import ROOT, database, runtime
-from .storage import recorder_database, recorder_setup, store_product
 import gzip
 import hashlib
 from datetime import UTC, datetime, timedelta
 
 import psycopg
 import pytest
+from clio_contracts.observation import Observation
 from forecast.inputs import ForecastInputs
-from common.schemas.observation import Observation
+from prophet.services.releases.publication import ReleaseNotFound, read_release
 from prophet.services.releases.recording import RunRecorder
-from prophet.services.releases.publication import read_release, ReleaseNotFound
+
+from tests.support.database import ROOT, database, runtime
+
+from .storage import recorder_database, recorder_setup, store_product
+
+__all__ = ['database', 'recorder_database', 'recorder_setup']
 
 
 @pytest.mark.parametrize(('speed_available', 'speed_integrated'), [(True, None), (True, 650), (False, None)])
@@ -22,20 +25,22 @@ async def test_cme_arrival_and_speed_snapshot_release_roundtrip(recorder_setup, 
     import io
     import json
     from uuid import uuid4
-    from common.schemas.solar_wind_events import EventInputs, SourcePoll, SolarWindEvent, SolarWindEventForecast
+
+    from clio_contracts.solar_wind_events import EventInputs, SolarWindEvent, SourcePoll
+    from common.schemas.solar_wind_events import SolarWindEventForecast
     from prophet.services.events.calculation import calculate
     dsn, passwords, config, writer = recorder_setup
     now = datetime(2026, 10, 13, 12, tzinfo=UTC)
-    rows = [dict(activityID='cme1', startTime='2026-10-13T00:00Z', cmeAnalyses=[dict(
-        isMostAccurate=True, featureCode='LE', time21_5='2026-10-13T03:00Z', speed=900,
-        latitude=0, longitude=5, halfAngle=45, submissionTime='2026-10-13T04:00Z')])]
+    rows = [{'activityID': 'cme1', 'startTime': '2026-10-13T00:00Z', 'cmeAnalyses': [{
+        'isMostAccurate': True, 'featureCode': 'LE', 'time21_5': '2026-10-13T03:00Z', 'speed': 900,
+        'latitude': 0, 'longitude': 5, 'halfAngle': 45, 'submissionTime': '2026-10-13T04:00Z'}]}]
     poll = SourcePoll(endpoint='CME', poll_id=uuid4(), received_at=now,
         sha256=hashlib.sha256(json.dumps(rows).encode()).hexdigest(), request_start=now-timedelta(days=30),
         request_end=now, records=rows)
     arrival = now + timedelta(hours=24)
-    simulations = [dict(cmeInputs=[dict(CMEID='cme1')], link='enlil-run1',
-        modelCompletionTime=(now-timedelta(hours=1)).isoformat(),
-        estimatedShockArrivalTime=arrival.isoformat())]
+    simulations = [{'cmeInputs': [{'CMEID': 'cme1'}], 'link': 'enlil-run1',
+        'modelCompletionTime': (now-timedelta(hours=1)).isoformat(),
+        'estimatedShockArrivalTime': arrival.isoformat()}]
     enlil_poll = SourcePoll(endpoint='WSAEnlilSimulations', poll_id=uuid4(), received_at=now,
         sha256=hashlib.sha256(json.dumps(simulations).encode()).hexdigest(),
         request_start=now-timedelta(days=30), request_end=now, records=simulations)
@@ -43,9 +48,9 @@ async def test_cme_arrival_and_speed_snapshot_release_roundtrip(recorder_setup, 
         solar_wind_events=EventInputs(read_at=now, polls=[poll, enlil_poll], events=[SolarWindEvent(event_id='cme1', kind='cme', status='predicted_hit', source='DONKI/WSA-ENLIL', source_ids=['cme1'], available_at=now, arrival_at=arrival, arrival_target='Earth', model_completed_at=now-timedelta(hours=1), initial_speed_km_s=900, simulation_id='enlil-run1')]))
     run = (await RunRecorder.begin('solar-wind-events', 'manual', config, writer=writer))
     (await run.snapshot(inputs))
-    speed = dict(model_version='cme-speed-v2', state='available', model_sha256='a'*64,
-        points=[dict(valid_time=arrival, speed_background=400, speed_nominal=800,
-            speed_early=600, speed_late=400, scenario_lower=400, scenario_upper=1000)])
+    speed = {'model_version': 'cme-speed-v2', 'state': 'available', 'model_sha256': 'a'*64,
+        'points': [{'valid_time': arrival, 'speed_background': 400, 'speed_nominal': 800,
+            'speed_early': 600, 'speed_late': 400, 'scenario_lower': 400, 'scenario_upper': 1000}]}
     if speed_integrated is not None:
         speed['points'][0]['speed_integrated'] = speed_integrated
 
@@ -104,9 +109,8 @@ async def test_snapshot_bytes_publication_and_role_boundary(recorder_setup):
             with pytest.raises(psycopg.errors.UndefinedTable):
                 conn.execute(f'SELECT * FROM {table}')
     for domain in ('api', 'clio'):
-        with runtime(dsn, domain, passwords) as conn:
-            with pytest.raises(psycopg.errors.UndefinedTable):
-                conn.execute('SELECT * FROM prophet.forecast_run')
+        with runtime(dsn, domain, passwords) as conn, pytest.raises(psycopg.errors.UndefinedTable):
+            conn.execute('SELECT * FROM prophet.forecast_run')
     with runtime(dsn, 'prophet', passwords) as conn:
         assert conn.execute('SELECT count(*) FROM prophet.forecast_release WHERE run_id=%s',
                             (run.run_id,)).fetchone()[0] == 1
@@ -296,10 +300,11 @@ async def test_publication_failure_does_not_roll_back_another_product(recorder_s
 
 async def test_export_migration_preserves_release_bytes_on_upgrade_and_downgrade(recorder_setup):
     import importlib.util
+
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
-    from sqlalchemy import create_engine
     from common.db.session import get_database_url
+    from sqlalchemy import create_engine
     _, _, config, writer = recorder_setup
     run = (await RunRecorder.begin('dst', 'manual', config, writer=writer))
     expected = (await store_product(run))
@@ -311,11 +316,10 @@ async def test_export_migration_preserves_release_bytes_on_upgrade_and_downgrade
     spec.loader.exec_module(migration)
     engine = create_engine(get_database_url('PROPHET'), connect_args={'options': '-csearch_path=prophet,pg_catalog,pg_temp'})
     try:
-        with engine.begin() as conn:
-            with Operations.context(MigrationContext.configure(conn)):
-                migration.downgrade()
-                assert conn.exec_driver_sql('SELECT count(*) FROM forecast_export').scalar() == 1
-                migration.upgrade()
+        with engine.begin() as conn, Operations.context(MigrationContext.configure(conn)):
+            migration.downgrade()
+            assert conn.exec_driver_sql('SELECT count(*) FROM forecast_export').scalar() == 1
+            migration.upgrade()
     finally:
         engine.dispose()
     assert (await read_release('dst')) == release

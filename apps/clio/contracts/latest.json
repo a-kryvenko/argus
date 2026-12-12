@@ -1,0 +1,119 @@
+{
+  "$defs": {
+    "Latest": {
+      "additionalProperties": false,
+      "properties": {
+        "samples": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MeasurementPoint"
+          },
+          "title": "Samples",
+          "type": "object"
+        }
+      },
+      "required": [
+        "samples"
+      ],
+      "title": "Latest",
+      "type": "object"
+    },
+    "MeasurementPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "quality": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quality"
+        },
+        "received_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Received At"
+        },
+        "source_product": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Product"
+        },
+        "spacecraft": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Spacecraft"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "observed_at",
+        "value"
+      ],
+      "title": "MeasurementPoint",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "data": {
+      "$ref": "#/$defs/Latest"
+    },
+    "error": {
+      "title": "Error",
+      "type": "null"
+    },
+    "success": {
+      "const": true,
+      "title": "Success",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "success",
+    "data",
+    "error"
+  ],
+  "title": "Success[Latest]",
+  "type": "object"
+}

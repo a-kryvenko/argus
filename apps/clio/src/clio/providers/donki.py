@@ -1,10 +1,12 @@
 """Official public DONKI API; bounded responses, no credentials or HTML scraping."""
 import json
 from datetime import datetime
+
 import requests
+from clio_contracts.observationcatalog import DONKI_ENDPOINTS
 
 BASE_URL = 'https://ccmc.gsfc.nasa.gov/DONKI-API/get/'
-ENDPOINTS = ('CME', 'WSAEnlilSimulations', 'HSS', 'IPS')
+ENDPOINTS = DONKI_ENDPOINTS
 MAX_BYTES = 8 * 1024 * 1024
 
 
@@ -33,8 +35,8 @@ def validate(endpoint, payload):
             raise ValueError('DONKI record identity is missing')
         value = row.get(time_field)
         if not isinstance(value, str):
-            raise ValueError('DONKI record time is missing')
-        time = datetime.fromisoformat(value.replace('Z', '+00:00'))
+            raise ValueError('DONKI record time is missing')  # noqa: TRY004 - invalid source data
+        time = datetime.fromisoformat(value)
         if time.tzinfo is None:
             raise ValueError('DONKI record time must include a timezone')
     return payload

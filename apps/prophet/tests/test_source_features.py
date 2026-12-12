@@ -1,22 +1,20 @@
-from datetime import UTC, datetime, timedelta
-from dataclasses import asdict
 import hashlib
 import json
+from dataclasses import asdict
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
+from uuid import uuid4
 
-import httpx
 import pandas as pd
 import pytest
-from uuid import uuid4
+from clio_contracts.observation import Observation, ObservationPoint
+from clio_contracts.observation_files import RawObservationFile
 from common.data import datamanager as object_files
 from common.schemas.files import FileReference
-
-from prophet.services.inputs import solar_indices as service
-from prophet.services.inputs import cache as source_cache
-from common.schemas.observation_files import RawObservationFile
 from forecast.inputs import ForecastInputs
-from common.schemas.observation import Observation, ObservationPoint
+from prophet.services.inputs import cache as source_cache
+from prophet.services.inputs import solar_indices as service
 
 NOW = datetime(2026, 9, 29, 12, tzinfo=UTC)
 
@@ -48,7 +46,10 @@ def test_original_reads_s3_bytes_and_rejects_corrupt_content(monkeypatch):
 @pytest.fixture
 def calibrated_goes(tmp_path, monkeypatch):
     from forecast_core.data_pipelines.solar_indices import (
-        SolarIndexCalibration, INDEX_FEATURE_COLUMNS, REQUIRED_GOES_COLUMNS)
+        INDEX_FEATURE_COLUMNS,
+        REQUIRED_GOES_COLUMNS,
+        SolarIndexCalibration,
+    )
     artifact = tmp_path / 'calibration.json'
     calibrations = {name: SolarIndexCalibration(
         feature_columns=features, feature_means=(0.,)*len(features), feature_scales=(1.,)*len(features),
@@ -137,6 +138,7 @@ def test_goes_enrichment_remains_active_without_gong(calibrated_goes, tmp_path, 
 
 async def test_legacy_snapshot_drops_gong_features_before_storage(monkeypatch):
     from contextlib import nullcontext
+
     from prophet.services.releases import recording as runs
     payload = inputs().model_dump(mode='json')
     payload['gong'] = {'feature_version': 'gong-bands-v1', 'features': {'b_lat_old': 10.}}

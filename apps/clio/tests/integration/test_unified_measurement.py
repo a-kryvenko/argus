@@ -10,13 +10,14 @@ import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from alembic.script import ScriptDirectory
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
-
-from clio.db import session as db
 from clio.db.models.measurement import Measurement
+from clio.ingestion.utils.measurements import (
+    WritePolicy,
+    load_measurements,
+    write_measurements,
+)
 from clio.providers.solar_wind import parse_records
-from clio.ingestion.utils.measurements import WritePolicy, write_measurements
-from clio.ingestion.utils.measurements import load_measurements
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 pytestmark = pytest.mark.skipif(not os.getenv('TEST_DATABASE_ADMIN_DSN'), reason='Disposable PostgreSQL required')
 NOW = datetime(2026, 9, 1, tzinfo=UTC)
@@ -96,9 +97,9 @@ def test_statistics_and_receipts_use_only_canonical_measurements(database_url):
         factory = async_sessionmaker(engine, expire_on_commit=False)
         try:
             async with factory() as session:
-                payload = [dict(time_tag=(NOW+timedelta(minutes=i)).isoformat(),
-                                source='A' if i < 2 else 'B', active=True, bx_gsm=None, by_gsm=None, bt=None,
-                                bz_gsm=value, overall_quality=1 if i == 2 else 0)
+                payload = [{'time_tag': (NOW+timedelta(minutes=i)).isoformat(),
+                                'source': 'A' if i < 2 else 'B', 'active': True, 'bx_gsm': None, 'by_gsm': None, 'bt': None,
+                                'bz_gsm': value, 'overall_quality': 1 if i == 2 else 0}
                            for i, value in enumerate([-8, 2, 99, None, -2])]
                 received = NOW+timedelta(hours=1)
                 assert await write_measurements(session, wind_rows(payload, received), policy=WritePolicy.LIVE) == 20
@@ -141,35 +142,64 @@ def test_statistics_and_receipts_use_only_canonical_measurements(database_url):
     asyncio.run(verify())
 
 
+def test_unused_solar_indices_migration_preserves_populated_columns_and_can_downgrade(database_url):
+    engine = sa.create_engine(database_url)
+    scripts = ScriptDirectory(str(Path(__file__).resolve().parents[2] / 'src/clio/db/migrations'))
+    revision = scripts.get_revision('20261128_unused_solar_indices').module
+    with engine.begin() as connection:
+        connection.exec_driver_sql('CREATE SCHEMA clio')
+        connection.exec_driver_sql("""
+            CREATE TABLE clio.normalized_observation
+                (observed_at timestamptz, kp double precision, s10 double precision,
+                 m10 double precision, y10 double precision)
+        """)
+        connection.exec_driver_sql(
+            "INSERT INTO clio.normalized_observation VALUES ('2026-09-01T00:00Z', 2, 100, NULL, NULL)"
+        )
+        with Operations.context(MigrationContext.configure(connection)):
+            with pytest.raises(sa.exc.DBAPIError, match='Cannot remove populated solar index columns'), connection.begin_nested():
+                revision.upgrade()
+            connection.exec_driver_sql('UPDATE clio.normalized_observation SET s10 = NULL')
+            revision.upgrade()
+            assert connection.exec_driver_sql('SELECT kp FROM clio.normalized_observation').scalar_one() == 2
+            assert {column['name'] for column in sa.inspect(connection).get_columns(
+                'normalized_observation', schema='clio',
+            )} == {'observed_at', 'kp'}
+            revision.downgrade()
+        assert connection.exec_driver_sql('SELECT kp, s10, m10, y10 FROM clio.normalized_observation').one() == (
+            2, None, None, None,
+        )
+    engine.dispose()
+
+
 def test_backfill_normalize_and_cleanup_lifecycle(database_url, project_config, monkeypatch):
     from unittest.mock import Mock
 
     import pandas as pd
-
     from clio.config import load_observation_config
-    from clio.db.models.normalized_observation import NormalizedObservation
-    from clio.ingestion import backfill_numeric as backfill
-    from clio.ingestion import normalize as normalized
-    from clio.ingestion import cleanup as cleanup_operation
-    from clio.db.models.measurement import REQUIRED_METRICS
     from clio.db.models.file import File
     from clio.db.models.file_observation import FileObservation
-
-    file_engine = sa.create_engine(database_url)
-    monkeypatch.setattr(db, "get_sync_engine", lambda: file_engine)
+    from clio.db.models.normalized_observation import NormalizedObservation
+    from clio.ingestion import backfill_numeric as backfill
+    from clio.ingestion import cleanup as cleanup_operation
+    from clio.ingestion import normalize as normalized
+    from clio_contracts.observationcatalog import MODEL_INPUT_METRICS
 
     config = load_observation_config().model_copy(deep=True)
-    config.observations = {m: config.observations[m] for m in REQUIRED_METRICS}
+    config.observations = {m: config.observations[m] for m in MODEL_INPUT_METRICS}
     for policy in config.observations.values():
         policy.backfill_days = 2
         policy.sources.historical = ['omni.hourly']
     now = NOW + timedelta(days=100)
+    clock = Mock(wraps=datetime)
+    clock.now.return_value = now
+    monkeypatch.setattr(backfill, 'datetime', clock)
     start = now - timedelta(days=2)
-    archived = pd.DataFrame([dict(metric=metric, observed_at=start+timedelta(hours=h), value=2.)
-                             for h in range(48) for metric in REQUIRED_METRICS])
+    archived = pd.DataFrame([{'metric': metric, 'observed_at': start+timedelta(hours=h), 'value': 2.}
+                             for h in range(48) for metric in MODEL_INPUT_METRICS])
     provider = Mock()
-    provider.fetch.return_value = archived
-    monkeypatch.setattr(backfill, 'historical_adapters', lambda: {'omni.hourly': provider})
+    provider.return_value = archived
+    monkeypatch.setattr(backfill, 'historical_loaders', lambda: {'omni.hourly': provider})
 
     async def verify():
         engine = create_async_engine(database_url)
@@ -182,10 +212,10 @@ def test_backfill_normalize_and_cleanup_lifecycle(database_url, project_config, 
                     await conn.run_sync(model.__table__.create)
             existing = start + timedelta(hours=3)
             async with factory() as session:
-                session.add(NormalizedObservation(observed_at=existing, **{m: 7. for m in REQUIRED_METRICS}))
+                session.add(NormalizedObservation(observed_at=existing, **{m: 7. for m in MODEL_INPUT_METRICS}))
                 await session.commit()
-                report = await backfill.backfill_numeric(session, config, list(REQUIRED_METRICS), now=now)
-                assert report['status'] == 'complete'
+                report = await backfill.backfill_numeric(session, config, list(MODEL_INPUT_METRICS), now=now)
+                assert report.status == 'complete'
                 assert await session.scalar(sa.select(sa.func.count()).select_from(NormalizedObservation)) == 1
                 await normalized.refresh_normalized_observations(config, now)
                 assert await session.scalar(sa.select(sa.func.count()).select_from(NormalizedObservation)) == 48
@@ -194,8 +224,8 @@ def test_backfill_normalize_and_cleanup_lifecycle(database_url, project_config, 
                 # Filling a missing hourly row must also work when all raw history is already stored.
                 await session.execute(sa.delete(NormalizedObservation).where(NormalizedObservation.observed_at == start))
                 await session.commit()
-                await backfill.backfill_numeric(session, config, list(REQUIRED_METRICS), now=now)
-                provider.fetch.assert_called_once()
+                await backfill.backfill_numeric(session, config, list(MODEL_INPUT_METRICS), now=now)
+                provider.assert_called_once()
                 await normalized.refresh_normalized_observations(config, now)
                 assert await session.scalar(sa.select(NormalizedObservation.bz).where(
                     NormalizedObservation.observed_at == start)) == 2.
@@ -203,7 +233,7 @@ def test_backfill_normalize_and_cleanup_lifecycle(database_url, project_config, 
                 session.add_all([Measurement(metric=m, value=5., observed_at=live_hour+timedelta(
                     minutes=15 if m in ('bx', 'by', 'bz', 'n', 'v', 't') else 0),
                     source_product=config.observations[m].sources.live[0], received_at=now)
-                    for m in REQUIRED_METRICS])
+                    for m in MODEL_INPUT_METRICS])
                 await session.commit()
                 await normalized.refresh_normalized_observations(config, now)
                 assert await session.scalar(sa.select(NormalizedObservation.bz).where(
@@ -212,9 +242,9 @@ def test_backfill_normalize_and_cleanup_lifecycle(database_url, project_config, 
                     NormalizedObservation.observed_at == existing)) == 2.
                 assert await session.scalar(sa.select(Measurement.value).where(
                     Measurement.metric == 'bz', Measurement.observed_at == live_hour)) == 2.
-                await write_measurements(session, [dict(metric='bz', value=None, quality='flagged',
-                    observed_at=live_hour+timedelta(minutes=15), source_product='swpc.rtsw_mag',
-                    received_at=now)], policy=WritePolicy.LIVE)
+                await write_measurements(session, [{'metric': 'bz', 'value': None, 'quality': 'flagged',
+                    'observed_at': live_hour+timedelta(minutes=15), 'source_product': 'swpc.rtsw_mag',
+                    'received_at': now}], policy=WritePolicy.LIVE)
                 await session.commit()
                 await normalized.refresh_normalized_observations(config, now)
                 rebuilt = await session.get(NormalizedObservation, live_hour)
@@ -227,18 +257,17 @@ def test_backfill_normalize_and_cleanup_lifecycle(database_url, project_config, 
                     Measurement(metric='bz', value=1., observed_at=boundary, source_product='swpc.rtsw_mag'),
                     Measurement(metric='bz', value=2., observed_at=ancient, source_product='omni.hourly'),
                     Measurement(metric='v', value=3., observed_at=ancient, source_product=None),
-                    NormalizedObservation(observed_at=now-timedelta(days=61), **{m: 2. for m in REQUIRED_METRICS}),
-                    NormalizedObservation(observed_at=now-timedelta(days=60), **{m: 2. for m in REQUIRED_METRICS}),
+                    NormalizedObservation(observed_at=now-timedelta(days=61), **{m: 2. for m in MODEL_INPUT_METRICS}),
+                    NormalizedObservation(observed_at=now-timedelta(days=60), **{m: 2. for m in MODEL_INPUT_METRICS}),
                 ])
                 await session.commit()
-            report = await cleanup_operation.cleanup(config, now)
-            assert report['live_removed'] == report['normalized_removed'] == 1
+            report = (await cleanup_operation.cleanup(config, now)).details
+            assert report['live_removed'] == 2 and report['normalized_removed'] == 1
             async with factory() as session:
                 rows = (await session.scalars(sa.select(Measurement).where(Measurement.observed_at <= boundary))).all()
-                assert {(r.metric, r.observed_at) for r in rows} == {('bz', boundary), ('bz', ancient), ('v', ancient)}
+                assert {(r.metric, r.observed_at) for r in rows} == {('bz', boundary), ('v', ancient)}
                 assert await session.scalar(sa.select(NormalizedObservation.observed_at).order_by(
                     NormalizedObservation.observed_at).limit(1)) == now-timedelta(days=60)
         finally:
             await engine.dispose()
     asyncio.run(verify())
-    file_engine.dispose()

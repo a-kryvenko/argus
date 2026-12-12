@@ -1,6 +1,6 @@
 """Static runtime dependency checks; no installed services required."""
-from pathlib import Path
 import tomllib
+from pathlib import Path
 
 import pytest
 
@@ -16,7 +16,7 @@ def test_api_environment_does_not_include_forecast_package():
 def test_clio_has_no_forecast_packages_and_prophet_requests_models():
     clio = tomllib.loads((ROOT / 'apps/clio/pyproject.toml').read_text())
     prophet = tomllib.loads((ROOT / 'apps/prophet/pyproject.toml').read_text())
-    assert set(clio['tool']['uv']['sources']) == {'common'}
+    assert set(clio['tool']['uv']['sources']) == {'common', 'clio-contracts'}
     assert any(d.startswith('forecast-core[models]>=') for d in prophet['project']['dependencies'])
 
 

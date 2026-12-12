@@ -9,6 +9,7 @@ COPY apps/api/pyproject.toml apps/api/uv.lock ./
 RUN uv sync --frozen --no-cache --no-install-local
 
 COPY packages/common /var/www/packages/common
+COPY packages/clio-contracts /var/www/packages/clio-contracts
 COPY apps/prophet/api-go/publicforecast/catalog.json /var/www/apps/prophet/api-go/publicforecast/catalog.json
 
 COPY apps/api/src ./src

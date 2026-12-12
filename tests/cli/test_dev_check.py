@@ -11,7 +11,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB_FILE = 'apps/web/src/chart with spaces.tsx'
-CATALOG = 'packages/common/src/common/observationcatalog/catalog.go'
+CATALOG = 'packages/clio-contracts/src/clio_contracts/observationcatalog/catalog.go'
 
 
 def git(repo: Path, *args: str) -> None:

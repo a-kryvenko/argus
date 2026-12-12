@@ -10,7 +10,7 @@ import sys
 from types import SimpleNamespace
 import sentry_sdk
 from common import runtime
-runtime.get_config = lambda: SimpleNamespace(debug=False)
+runtime.get_config = lambda: SimpleNamespace(debug=False, sentry_collect_point=None)
 events = []
 initialize = sentry_sdk.init
 def isolated_init(**kwargs):
@@ -35,5 +35,5 @@ sentry_sdk.flush()
 assert len(events) == 1, len(events)
 assert events[0]['exception']['values'][-1]['value'] == 'original failure'
 '''
-    result = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, timeout=30)
+    result = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, timeout=30, check=False)
     assert result.returncode == 0, result.stderr

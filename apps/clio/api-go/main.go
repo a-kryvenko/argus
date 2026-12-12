@@ -52,6 +52,12 @@ func run(args []string) error {
 		return err
 	}
 
+	publicBase := os.Getenv("S3_PUBLIC_BASE_URL")
+	publicBucket := os.Getenv("S3_PUBLIC_BUCKET")
+	if publicBase != "" && publicBucket == "" {
+		return errors.New("S3_PUBLIC_BUCKET is required when serving SDO images")
+	}
+
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		return fmt.Errorf("configure PostgreSQL: %w", err)
@@ -69,7 +75,7 @@ func run(args []string) error {
 	}
 
 	server := &http.Server{
-		Handler:           newHandler(postgres{pool: pool}, os.Getenv("OBSERVATIONS_SERVICE_TOKEN"), os.Getenv("S3_PUBLIC_BASE_URL")),
+		Handler:           newHandler(postgres{pool: pool, publicBucket: publicBucket}, os.Getenv("OBSERVATIONS_SERVICE_TOKEN"), publicBase),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

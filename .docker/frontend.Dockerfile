@@ -22,6 +22,7 @@ COPY --from=deps /var/www/package.json /var/www/pnpm-lock.yaml /var/www/pnpm-wor
 COPY --from=deps /var/www/node_modules ./node_modules
 COPY --from=deps /var/www/apps ./apps
 COPY apps/web ./apps/web
+COPY packages/clio-contracts/src/clio_contracts/observationcatalog/catalog.json ./packages/clio-contracts/src/clio_contracts/observationcatalog/catalog.json
 
 RUN pnpm --filter web build
 

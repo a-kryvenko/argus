@@ -1,18 +1,23 @@
 """Download validated scientific originals to tmp, upload and store their references."""
-from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
+import asyncio
 import logging
-from pathlib import Path
-from tempfile import TemporaryDirectory
+from datetime import UTC, datetime, timedelta
 
 import requests
 from botocore.exceptions import BotoCoreError, ClientError
 from sqlalchemy.exc import SQLAlchemyError
 
-from common.schemas.sdo_images import OBSERVED_CHANNELS
-from clio.db.locks import ingestion_lock, FILE_LOCKS
-from clio.ingestion.utils.file_observations import find, save
+from clio.ingestion.file_batch import (
+    Candidate,
+    FileContent,
+    FileReport,
+    collect_file_slots,
+    publish_candidate,
+)
+from clio.ingestion.report import JobStatus
+from clio.ingestion.utils.file_observations import find
 from clio.ingestion.utils.products import FILE_OBSERVATIONS
+from clio.ingestion.utils.slots import floor_slot, slots
 
 logger = logging.getLogger(__name__)
 
@@ -25,55 +30,74 @@ def utc(value):
 
 
 def observation_slots(now, *, days, resolution_minutes):
-    step = timedelta(minutes=resolution_minutes)
     current = utc(now)
-    slot = datetime.fromtimestamp((int(current.timestamp()) // int(step.total_seconds())) * int(step.total_seconds()), UTC)
-    lower = current - timedelta(days=days)
-    slots = []
-    while slot >= lower:
-        slots.append(slot)
-        slot -= step
-    return slots
+    interval = slots(current - timedelta(days=days), current + timedelta(microseconds=1), resolution_minutes)
+    return list(reversed(interval))
 
 
-def collect_one(slot, channel, *, clock, source=None):
+MATCH_TOLERANCE = timedelta(minutes=2)
+
+
+async def download(candidate, path):
+    return await asyncio.to_thread(_download, candidate, path)
+
+
+def _download(candidate, path):
+    from clio.providers import sdo as provider
+
+    channel, clock = candidate.payload
+    url = provider.observation_url(channel, candidate.slot)
     try:
-        if channel not in OBSERVED_CHANNELS:
-            return 'missing'
-        observation = FILE_OBSERVATIONS['sdo', channel]
-        if find(observation, start=slot-timedelta(minutes=2), end=slot+timedelta(minutes=2, seconds=1)):
-            return 'retained'
-        from clio.providers import sdo as provider
-        url = provider.observation_url(channel, slot)
-        with TemporaryDirectory(prefix='clio-sdo-') as temporary:
-            path = Path(temporary) / 'original.fits'
-            provider.download_file(url, path)
-            _, metadata = provider.read_native_fits(path, channel, slot=slot, now=clock())
-            save(path, observation=observation, observed_at=utc(metadata['observed_at']),
-                source_product=source or ('aia.nrt_' + channel[3:] if channel.startswith('aia') else 'hmi.nrt_m'),
-                details=dict(source_url=url, channel=channel))
-        return 'received'
+        provider.download_file(url, path)
     except requests.HTTPError as exc:
         if exc.response is not None and exc.response.status_code == 404:
-            return 'missing'
-        logger.warning('SDO download failed: %s %s: %s', slot, channel, exc)
-    except (requests.RequestException, ValueError, OSError, BotoCoreError, ClientError, SQLAlchemyError) as exc:
+            return None
+        raise
+    _, metadata = provider.read_native_fits(path, channel, slot=candidate.slot, now=clock())
+    return FileContent(utc(metadata['observed_at']), {'source_url': url, 'channel': channel})
+
+
+async def collect_one(slot, channel, *, clock, source):
+    observation = FILE_OBSERVATIONS.get(('sdo', channel))
+    if observation is None:
+        return 'missing'
+    try:
+        if await find(observation, start=slot-MATCH_TOLERANCE, end=slot+MATCH_TOLERANCE+timedelta(seconds=1)):
+            return 'retained'
+        result = await publish_candidate(Candidate(slot, (channel, clock)), observation=observation,
+                                   source=source, extension='.fits', download=download)
+    except (OSError, ValueError, BotoCoreError, ClientError, SQLAlchemyError) as exc:
         logger.warning('SDO observation failed: %s %s: %s', slot, channel, exc)
-    return 'failed'
+        return 'failed'
+    return 'received' if result is not None else 'missing'
 
 
-def collect(policy, *, channel, source, mode, now):
-    lane = 'sdo-live' if mode == 'live' else 'sdo-warmup'
-    with ingestion_lock(lane, FILE_LOCKS[lane]) as acquired:
-        if not acquired:
-            return {'status': 'busy', 'failed': 0}
-        resolution = policy.live_resolution_minutes if mode == 'live' else policy.resolution_minutes
-        slots = observation_slots(now, days=policy.retention_days, resolution_minutes=resolution)
-        horizon = timedelta(days=policy.backfill_days) if mode == 'backfill' else timedelta(minutes=policy.freshness_minutes)
-        slots = [slot for slot in slots if slot >= now - horizon]
-        report = dict(received=0, retained=0, missing=0, failed=0)
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            for state in pool.map(lambda slot: collect_one(slot, channel, clock=lambda: datetime.now(UTC), source=source), slots):
-                report[state] += 1
-        report['status'] = 'partial' if report['failed'] or (mode == 'backfill' and report['missing']) else 'complete'
-        return report
+async def collect(policy, *, channel, source, mode, now) -> FileReport:
+    observation = FILE_OBSERVATIONS['sdo', channel]
+    historical = mode == 'backfill'
+    resolution = policy.resolution_minutes if historical else policy.live_resolution_minutes
+    horizon = timedelta(days=policy.backfill_days) if historical else timedelta(minutes=policy.freshness_minutes)
+    interval = [slot for slot in observation_slots(now, days=policy.retention_days, resolution_minutes=resolution)
+                if slot >= now - horizon]
+
+    def slot_for(stamp):
+        return floor_slot(stamp + MATCH_TOLERANCE, resolution)
+
+    async def retained():
+        if not interval:
+            return []
+        rows = await find(observation, start=interval[-1]-MATCH_TOLERANCE,
+                    end=interval[0]+MATCH_TOLERANCE+timedelta(seconds=1))
+        return [row for row in rows
+                if abs(slot_for(row['observed_at']) - row['observed_at']) <= MATCH_TOLERANCE]
+
+    def candidates(pending):
+        return [Candidate(slot, (channel, lambda: datetime.now(UTC))) for slot in interval if slot in pending]
+
+    result = await collect_file_slots(
+        observation=observation, source=source, historical=historical, required=interval,
+        find_retained=retained, slot_for=slot_for, candidates=candidates, download=download, extension='.fits', workers=4,
+    )
+    if not historical and result.status != JobStatus.BUSY and not result.errors:
+        result.status = JobStatus.COMPLETE
+    return result.summary(source)

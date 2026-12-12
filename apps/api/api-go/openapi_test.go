@@ -27,6 +27,14 @@ func TestGeneratedOpenAPIContract(t *testing.T) {
 	}
 	wantPaths, gotPaths := contractObject(want["paths"]), contractObject(got["paths"])
 	gotSchemas := contractObject(contractObject(got["components"])["schemas"])
+	catalogFields := contractKeys(contractObject(gotSchemas["Catalog"])["properties"])
+	if !slices.Equal(catalogFields, []string{"metrics"}) {
+		t.Errorf("unexpected public catalog fields: %v", catalogFields)
+	}
+	metricFields := contractKeys(contractObject(gotSchemas["Metric"])["properties"])
+	if !slices.Equal(metricFields, []string{"frame", "group", "id", "label", "max", "native_seconds", "signed", "source_interval", "unit"}) {
+		t.Errorf("unexpected public metric fields: %v", metricFields)
+	}
 	variable := contractObject(gotSchemas["VariableForecast"])
 	update := contractObject(contractObject(variable["properties"])["update_issued_at"])
 	if update["format"] != "date-time" || slices.Contains(contractStrings(variable["required"]), "update_issued_at") {

@@ -5,8 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-
-from prophet.config import load_config
+from prophet.config import ProphetConfig, load_config
 from prophet.services import verification
 
 
@@ -64,9 +63,8 @@ async def test_verification_budget_includes_file_lock_and_releases_writer_locks(
     monkeypatch.setattr('prophet.config.load_config', lambda: SimpleNamespace(
         shutdown_grace_seconds=1, verification_timeout_seconds=0.05,
     ))
-    with heavy_task(tmp_path):
-        with pytest.raises(TimeoutError):
-            await command.run(SimpleNamespace(product='dst'))
+    with heavy_task(tmp_path), pytest.raises(TimeoutError):
+        await command.run(SimpleNamespace(product='dst'))
 
     assert acquired == [locks.GENERATION_LOCK, locks.VERIFICATION_LOCK]
     assert released == acquired[::-1]
@@ -134,8 +132,14 @@ async def test_verification_reuses_scores_until_evidence_changes(monkeypatch):
     monkeypatch.setattr(verification, 'read_release', AsyncMock(return_value=SimpleNamespace(artifacts=[artifact])))
     monkeypatch.setattr(verification, 'read_targets', Mock(return_value=truth))
     monkeypatch.setattr(verification, 'score', score)
+    project = {
+        'clio': {'observations': {}, 'retention': {'normalized_days': 2}},
+    }
+    monkeypatch.setattr(verification, 'get_config', lambda: SimpleNamespace(project_config=project))
+    monkeypatch.setattr(verification, 'load_config', ProphetConfig)
 
     first = await verification.verify('dst', writer=None, now=now)
+    verification.read_targets.assert_called_once_with(now - timedelta(days=2), now)
     original = session.execute.call_args.args[1]['report']
     session.scalar.return_value = original
     repeated = await verification.verify('dst', writer=None, now=now)

@@ -1,20 +1,26 @@
 import asyncio
 import csv
-from datetime import UTC, datetime, timedelta
 import hashlib
 import io
 import json
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 from xml.etree import ElementTree as ET
 
 import pytest
-from common.schemas.forecast_release import ForecastArtifact, ForecastRelease, PREDICTION_COLUMNS, PRODUCT_ARTIFACTS
+from clio_contracts.solar_wind_events import SolarWindEvent
+from common.config import StorageConfig
+from common.schemas.forecast_release import (
+    PREDICTION_COLUMNS,
+    PRODUCT_ARTIFACTS,
+    ForecastArtifact,
+    ForecastRelease,
+)
 from common.schemas.solar_indices import SolarIndices
-from common.schemas.solar_wind_events import SolarWindEvent
-from prophet.services import summary as charts
 from prophet.config import SummarySettings
+from prophet.services import summary as charts
 
 NOW = datetime(2026, 10, 30, 12, 30, tzinfo=UTC)
 ISSUE = NOW.replace(minute=0)
@@ -61,10 +67,10 @@ def install_sources(monkeypatch, tmp_path):
     monkeypatch.setattr(charts, 'read_event_forecast', AsyncMock(return_value=None))
     monkeypatch.setenv('S3_PUBLIC_BASE_URL', 'https://media.example')
     values = {'v': 455., 'n': 5., 't': 100000., 'bx': 1., 'by': 2., 'bz': -12., 'bt': 13., 'kp': 4.3, 'dst': -60., 'ap': 48., 'f10_7': 150.}
-    current = {m: dict(time=NOW if m in ('v','n','t','bx','by','bz','bt') else ISSUE, value=v, quality=None) for m,v in values.items()}
-    histories = {m: [dict(time=ISSUE-timedelta(hours=i), value=v, quality=None) for i in (9,6,3,2,1)] for m,v in values.items()}
+    current = {m: {'time': NOW if m in ('v','n','t','bx','by','bz','bt') else ISSUE, 'value': v, 'quality': None} for m,v in values.items()}
+    histories = {m: [{'time': ISSUE-timedelta(hours=i), 'value': v, 'quality': None} for i in (9,6,3,2,1)] for m,v in values.items()}
     monkeypatch.setattr(charts, 'read_observations', Mock(return_value=(current, histories)))
-    solar = SolarIndices(as_of=NOW, items=[dict(metric=metric, value=100., observed_at=ISSUE-timedelta(days=day))
+    solar = SolarIndices(as_of=NOW, items=[{'metric': metric, 'value': 100., 'observed_at': ISSUE-timedelta(days=day)}
         for metric in ('f10_7', 's10', 'm10', 'y10') for day in (3,2,1,0)])
     monkeypatch.setattr(charts, 'read_solar_indices', AsyncMock(return_value=solar))
     releases = {p: release(p) for p in charts.PRODUCTS}
@@ -80,7 +86,7 @@ def test_renders_quantiles_with_the_current_observation(monkeypatch, tmp_path):
         calls.append((before, current, after, levels))
         return render(before, current, after, levels)
     monkeypatch.setattr(charts, 'render_image', capture)
-    data, images = asyncio.run(charts.build_summary())
+    _, images = asyncio.run(charts.build_summary())
     assert len(images) == 12
     speed = next(call for call in calls if call[3] == LEVELS['v'])
     assert speed[1]['time'] == NOW and speed[1]['value'] == 455.
@@ -111,18 +117,25 @@ def test_uploads_svg_and_atomically_saves_local_summary(monkeypatch, tmp_path, f
     install_sources(monkeypatch, tmp_path)
     data, images = asyncio.run(charts.build_summary())
     monkeypatch.setattr(charts, 'build_summary', AsyncMock(return_value=(data, images)))
-    uploaded = []
-    def upload(content,bucket,prefix,name,**kwargs):
-        if fail_upload and len(uploaded) == 1: raise OSError('upload failed')
-        uploaded.append((content,bucket,prefix,name,kwargs))
-        return prefix+'/'+name
-    monkeypatch.setattr(charts.datamanager, 'upload_file', upload)
+    storage = StorageConfig.model_validate({'buckets': {'public': {'name': 'summary-public', 'public': True}}})
+    monkeypatch.setattr(charts.datamanager, 'get_config', lambda: SimpleNamespace(storage=storage))
+    uploaded = {}
+
+    def put_object(*, Bucket, Key, Body, ContentType, CacheControl):
+        assert Bucket == 'summary-public'
+        assert ContentType == 'image/svg+xml'
+        assert CacheControl == 'public, max-age=86400, immutable'
+        if fail_upload and len(uploaded) == 1:
+            raise OSError('upload failed')
+        uploaded[Key] = Body
+
+    monkeypatch.setattr(charts.datamanager, 's3_client', SimpleNamespace(put_object=put_object))
     path = tmp_path/'prophet/summary/latest.json'
     if fail_upload:
         path.parent.mkdir(parents=True)
         path.write_text('{"previous": true}')
         with pytest.raises(OSError): asyncio.run(charts.publish_summary())
-        assert len(uploaded) == 1 and uploaded[0][3].endswith('.svg')
+        assert len(uploaded) == 1 and next(iter(uploaded)).endswith('.svg')
         assert json.loads(path.read_text()) == {'previous': True}
     else:
         asyncio.run(charts.publish_summary())
@@ -130,8 +143,14 @@ def test_uploads_svg_and_atomically_saves_local_summary(monkeypatch, tmp_path, f
         stored = json.loads(path.read_text())
         speed = stored['observations']['plasma']['items'][0]
         assert speed['risk_level'] == 2
-        assert speed['image_url'].startswith('https://media.example/forecasts/summary/images/v-')
-        assert all(row[-1]['content_type']=='image/svg+xml' for row in uploaded)
+        key = 'forecasts/summary/images/v-202610301230.svg'
+        assert speed['image_url'] == f'https://media.example/{key}'
+        assert uploaded[key] == images['v']
+
+        images['v'] = b'<svg/>'
+        asyncio.run(charts.publish_summary())
+        assert len(uploaded) == len(images)
+        assert uploaded[key] == b'<svg/>'
 
 
 @pytest.mark.parametrize('probabilities,expected', [
@@ -146,14 +165,14 @@ def test_numeric_clio_contract_preserves_metric_times_and_gaps(monkeypatch, tmp_
     monkeypatch.setenv('OBSERVATIONS_URL', 'http://clio')
     monkeypatch.setenv('OBSERVATIONS_SERVICE_TOKEN', 'test-token')
     latest = {'samples': {
-        'n': dict(observed_at=(NOW-timedelta(hours=1)).isoformat(), value=5.),
-        'v': dict(observed_at=(NOW-timedelta(minutes=2)).isoformat(), value=455.),
-        't': dict(observed_at=(NOW+timedelta(minutes=1)).isoformat(), value=999.),
-        'bt': dict(observed_at=NOW.isoformat(), value=None, quality='flagged'),
+        'n': {'observed_at': (NOW-timedelta(hours=1)).isoformat(), 'value': 5.},
+        'v': {'observed_at': (NOW-timedelta(minutes=2)).isoformat(), 'value': 455.},
+        't': {'observed_at': (NOW+timedelta(minutes=1)).isoformat(), 'value': 999.},
+        'bt': {'observed_at': NOW.isoformat(), 'value': None, 'quality': 'flagged'},
     }}
     history = {'interval': '1h', 'points': [
-        dict(time=(ISSUE-timedelta(hours=3)).isoformat(), kp=4.33, dst=-20., v=300., wind_time_basis='near_earth'),
-        dict(time=(ISSUE-timedelta(hours=1)).isoformat(), v=450., n=None, wind_time_basis='l1'),
+        {'time': (ISSUE-timedelta(hours=3)).isoformat(), 'kp': 4.33, 'dst': -20., 'v': 300., 'wind_time_basis': 'near_earth'},
+        {'time': (ISSUE-timedelta(hours=1)).isoformat(), 'v': 450., 'n': None, 'wind_time_basis': 'l1'},
     ]}
     requests = []
     def handle(request):
@@ -212,9 +231,9 @@ def test_cme_age_filter_and_exact_public_fields(monkeypatch, tmp_path):
       'arrival_window_start': NOW-timedelta(hours=32), 'arrival_window_end': NOW-timedelta(hours=24, seconds=1)}, False),
 ])
 def test_summary_keeps_only_relevant_earth_arrivals(changes, expected):
-    values = dict(event_id='cme', kind='cme', status='predicted_hit', source='DONKI/WSA-ENLIL',
-        available_at=NOW, observed_at=NOW-timedelta(days=2),
-        arrival_at=NOW+timedelta(hours=12), arrival_target='Earth')
+    values = {'event_id': 'cme', 'kind': 'cme', 'status': 'predicted_hit', 'source': 'DONKI/WSA-ENLIL',
+        'available_at': NOW, 'observed_at': NOW-timedelta(days=2),
+        'arrival_at': NOW+timedelta(hours=12), 'arrival_target': 'Earth'}
     event = SolarWindEvent(**{**values, **changes})
     assert bool(charts.cme_events(SimpleNamespace(events=[event]), NOW)) is expected
 
@@ -257,7 +276,7 @@ def test_summary_applies_solar_risk_thresholds(monkeypatch, tmp_path, values, ex
     current, _, _ = install_sources(monkeypatch, tmp_path)
     current['f10_7']['value'] = f10_7
     solar = SolarIndices(as_of=NOW, items=[
-        dict(metric=metric, value=value, observed_at=ISSUE)
+        {'metric': metric, 'value': value, 'observed_at': ISSUE}
         for metric, value in [('s10', s10), ('m10', m10), ('y10', y10)]
     ])
     monkeypatch.setattr(charts, 'read_solar_indices', AsyncMock(return_value=solar))
@@ -309,8 +328,8 @@ def test_kp_ap_risk_uses_only_current_and_two_three_hour_forecast_points(monkeyp
 def test_summary_sdo_links_come_from_clio(monkeypatch, state):
     monkeypatch.setenv('OBSERVATIONS_URL', 'http://clio')
     monkeypatch.setenv('OBSERVATIONS_SERVICE_TOKEN', 'test-token')
-    image = dict(channel='193', asset_id='2026103012_193_'+'a'*64,
-        captured_at=NOW.isoformat(), urls={'webp.512': 'https://media.example/193.webp'})
+    image = {'channel': '193', 'asset_id': '2026103012_193_'+'a'*64,
+        'captured_at': NOW.isoformat(), 'urls': {'webp.512': 'https://media.example/193.webp'}}
     data = {'images': [image]} if state == 'ready' else {'images': []} if state == 'missing' else {'images': [{}]}
     def handle(request):
         assert request.url.path == '/internal/v1/observations/sdo'

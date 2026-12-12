@@ -3,7 +3,8 @@ name = "clio"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
-  "common",
+  "common[storage]",
+  "clio-contracts",
   "numpy>=1.26",
   "scipy>=1.14",
   "pandas>=2.2",
@@ -32,10 +33,11 @@ where = ["src"]
 clio = ["db/migrations/script.py.mako"]
 
 [tool.uv.sources]
+clio-contracts = { path = "../../packages/clio-contracts", editable = true }
 common = { path = "../../packages/common", editable = true }
 
 [tool.uv.workspace]
 members = []
 
 [dependency-groups]
-test = ["pytest>=8,<10", "pytest-xdist>=3,<4", "httpx>=0.28,<1"]
+test = ["pytest>=8,<10", "pytest-xdist>=3,<4", "httpx>=0.28,<1", "jsonschema>=4,<5"]

@@ -57,7 +57,7 @@ x-prophet-jobs: &prophet-jobs
     <<: *prophet-environment
     S3_ACCESS_KEY_ID: argus-dev-writer
     S3_SECRET_ACCESS_KEY: argus-dev-writer-secret
-    S3_PUBLIC_BASE_URL: ${DEV_S3_PUBLIC_BASE_URL:-http://localhost:${DEV_S3_PORT:-8333}/argus-public}
+    S3_PUBLIC_BASE_URL: ${DEV_S3_PUBLIC_BASE_URL:-http://localhost:${DEV_S3_PORT:-8333}/${S3_PUBLIC_BUCKET:-argus-public}}
     OBSERVATIONS_URL: http://clio:8000
 
 x-intelligence-runtime: &intelligence-runtime
@@ -128,7 +128,7 @@ services:
     environment:
       CLIO_DB_HOST: postgres
       CLIO_DB_PORT: '5432'
-      S3_PUBLIC_BASE_URL: ${DEV_S3_PUBLIC_BASE_URL:-http://localhost:${DEV_S3_PORT:-8333}/argus-public}
+      S3_PUBLIC_BASE_URL: ${DEV_S3_PUBLIC_BASE_URL:-http://localhost:${DEV_S3_PORT:-8333}/${S3_PUBLIC_BUCKET:-argus-public}}
     ports:
       - 127.0.0.1:8001:8000
 

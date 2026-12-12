@@ -118,6 +118,9 @@ func TestHourlyHistory(t *testing.T) {
 		dates + "&metrics=xrs_b",
 		dates + "&metrics=proton_10mev",
 		dates + "&metrics=s10_81mean",
+		dates + "&metrics=s10",
+		dates + "&metrics=m10",
+		dates + "&metrics=y10",
 	} {
 		t.Run(query, func(t *testing.T) {
 			db := &stubReader{}

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/a-kryvenko/argus/observationcatalog"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -14,10 +15,7 @@ const maxHistoryRows = 250_000
 
 var historyOverflow = errors.New("Numeric read exceeds the supported batch size")
 
-var historyMetrics = []string{
-	"bx", "by", "bz", "v", "n", "t",
-	"kp", "dst", "ap", "f10_7", "s10", "m10", "y10", "bt",
-}
+var historyMetrics = observationcatalog.HourlyHistoryIDs()
 
 func (api api) history(w http.ResponseWriter, r *http.Request) {
 	query := requestQuery(w, r)

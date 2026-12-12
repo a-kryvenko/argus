@@ -2,14 +2,18 @@
 import math
 from datetime import UTC, datetime
 
-from common.schemas.solar_wind_events import SolarWindEvent, EnlilArrivalInput, ArrivalSourceReceipt
+from clio_contracts.solar_wind_events import (
+    ArrivalSourceReceipt,
+    EnlilArrivalInput,
+    SolarWindEvent,
+)
 
 
 def timestamp(value):
     if not value or not isinstance(value, str):
         return None
     try:
-        result = datetime.fromisoformat(value.replace('Z', '+00:00'))
+        result = datetime.fromisoformat(value)
         return result.astimezone(UTC) if result.tzinfo else None
     except ValueError:
         return None

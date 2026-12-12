@@ -1,11 +1,18 @@
 """Shared validation/rendering of a published density grid (no model execution)."""
 import json
 from datetime import UTC, datetime
-import pandas as pd
-from common.schemas.atmospheric_density import DensityCell, DensityForecast, DensityPoint, DensityBackground
+
+from common.schemas.atmospheric_density import (
+    DensityBackground,
+    DensityCell,
+    DensityForecast,
+    DensityPoint,
+)
 
 
 def parse_density_frame(frame, *, max_age_hours=6, now=None) -> DensityForecast:
+    import pandas as pd
+
     frame = frame.copy()
     # Pre-migration artifacts have no model column and are strictly JB2008.
     if 'model' not in frame:

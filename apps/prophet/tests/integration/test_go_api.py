@@ -1,31 +1,34 @@
 """Exercise the Go HTTP API against published Prophet data."""
-from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta
 import json
 import os
 import selectors
 import shutil
 import subprocess
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from time import monotonic
 from uuid import uuid4
 
 import httpx
 import pytest
-from sqlalchemy import bindparam, text
-from sqlalchemy.dialects.postgresql import JSONB
-
+from clio_contracts.observation import Observation
 from common import config as common_config
-from common.schemas.forecast_release import ForecastRelease, PRODUCT_ARTIFACTS
+from common.schemas.forecast_release import PRODUCT_ARTIFACTS, ForecastRelease
 from common.schemas.forecast_status import ForecastsStatus
 from common.schemas.forecast_verification import ForecastVerification
-from common.schemas.observation import Observation
 from forecast.inputs import ForecastInputs
 from prophet.db.locks import transaction
 from prophet.services import verification
 from prophet.services.releases.publication import read_release
 from prophet.services.releases.recording import RunRecorder
+from sqlalchemy import bindparam, text
+from sqlalchemy.dialects.postgresql import JSONB
+
 from tests.support.database import ROOT
+
 from .storage import recorder_database, recorder_setup, store_product
+
+__all__ = ['recorder_database', 'recorder_setup']
 
 pytestmark = pytest.mark.anyio
 
@@ -173,6 +176,7 @@ async def asyncio_smoke(binary, address):
 
 def test_verification_reads_clio_normalized_hourly_values(recorder_database, monkeypatch):
     import psycopg
+
     from tests.support.clio import clio_server
     from tests.support.database import database_environment
 
@@ -200,7 +204,11 @@ def test_verification_reads_clio_normalized_hourly_values(recorder_database, mon
 async def test_retained_ordinal_geomagnetic_release_is_readable(recorder_setup, monkeypatch):
     import yaml
     from forecast.inputs import GeomagneticHistory
-    from prophet.services.generation.calculation import CalculationRequest, calculate_product
+    from prophet.services.generation.calculation import (
+        CalculationRequest,
+        calculate_product,
+    )
+
     from tests.support.clio import go_http_server
 
     _, _, config, writer = recorder_setup
@@ -209,9 +217,9 @@ async def test_retained_ordinal_geomagnetic_release_is_readable(recorder_setup, 
     kp_start = issue - timedelta(hours=issue.hour % 3 + 3)
     inputs = ForecastInputs(as_of=as_of, read_at=as_of, observations=Observation(points=[]),
         geomagnetic_history=GeomagneticHistory(
-            raw=[dict(time=kp_start - timedelta(days=27), kp=5.33), dict(time=kp_start, kp=4.67)],
-            prior=[dict(time=issue-timedelta(hours=offset), kp=4.67, dst=-29., f10_7=130.,
-                        by=2., bz=-6., v=504., n=4.) for offset in (2, 1, 0)],
+            raw=[{'time': kp_start - timedelta(days=27), 'kp': 5.33}, {'time': kp_start, 'kp': 4.67}],
+            prior=[{'time': issue-timedelta(hours=offset), 'kp': 4.67, 'dst': -29., 'f10_7': 130.,
+                        'by': 2., 'bz': -6., 'v': 504., 'n': 4.} for offset in (2, 1, 0)],
         ))
     monkeypatch.setenv('ARGUS_WORKDIR', str(config.workdir))
     monkeypatch.setenv('FORECASTS_SERVICE_TOKEN', 'test-forecasts-token')
@@ -273,7 +281,12 @@ async def test_retained_ordinal_geomagnetic_release_is_readable(recorder_setup, 
 async def test_fast_l1_updates_one_prepared_interval_and_preserves_archived_release(recorder_setup, monkeypatch):
     import asyncio
 
-    from common.schemas.forecast_release import FAST_L1_ARTIFACT, FAST_L1_COLUMNS, FAST_L1_PRODUCT, PREDICTION_COLUMNS
+    from common.schemas.forecast_release import (
+        FAST_L1_ARTIFACT,
+        FAST_L1_COLUMNS,
+        FAST_L1_PRODUCT,
+        PREDICTION_COLUMNS,
+    )
 
     _, _, config, writer = recorder_setup
     monkeypatch.setenv('FORECASTS_SERVICE_TOKEN', 'test-token')
@@ -348,7 +361,13 @@ async def test_fast_l1_updates_one_prepared_interval_and_preserves_archived_rele
 async def test_fast_hmf_updates_published_variables(recorder_setup, monkeypatch, joint):
     import asyncio
 
-    from common.schemas.forecast_release import FAST_BS_COLUMNS, FAST_BT_ARTIFACT, FAST_BT_COLUMNS, FAST_BT_PRODUCT, PREDICTION_COLUMNS
+    from common.schemas.forecast_release import (
+        FAST_BS_COLUMNS,
+        FAST_BT_ARTIFACT,
+        FAST_BT_COLUMNS,
+        FAST_BT_PRODUCT,
+        PREDICTION_COLUMNS,
+    )
 
     _, _, config, writer = recorder_setup
     monkeypatch.setenv('FORECASTS_SERVICE_TOKEN', 'test-token')
@@ -429,6 +448,7 @@ async def test_public_forecasts_match_existing_contract_and_refresh(recorder_set
     import asyncio
     import csv
     from io import StringIO
+
     from tests.support.clio import go_http_server
 
     _, _, config, writer = recorder_setup
@@ -441,12 +461,12 @@ async def test_public_forecasts_match_existing_contract_and_refresh(recorder_set
     await dst.finish()
 
     density = await RunRecorder.begin('atmospheric-density', 'manual', config, writer=writer)
-    rows = [dict(issue_time=issue.isoformat(), valid_time=(issue + timedelta(hours=lead)).isoformat(),
-                 lead_hours=lead, observed_at=(issue-timedelta(days=5)).isoformat(),
-                 driver_mode='observed_persistence', background_method='trailing_81_daily_values',
-                 dtc_method='causal_dst_ap_v1', history_start=(issue-timedelta(days=85)).isoformat(),
-                 dtc_observed_at=issue.isoformat(), altitude_km=400, latitude_deg=0,
-                 rho_kg_m3=1e-12, rho_lon_p10_kg_m3=8e-13, rho_lon_p90_kg_m3=2e-12)
+    rows = [{'issue_time': issue.isoformat(), 'valid_time': (issue + timedelta(hours=lead)).isoformat(),
+                 'lead_hours': lead, 'observed_at': (issue-timedelta(days=5)).isoformat(),
+                 'driver_mode': 'observed_persistence', 'background_method': 'trailing_81_daily_values',
+                 'dtc_method': 'causal_dst_ap_v1', 'history_start': (issue-timedelta(days=85)).isoformat(),
+                 'dtc_observed_at': issue.isoformat(), 'altitude_km': 400, 'latitude_deg': 0,
+                 'rho_kg_m3': 1e-12, 'rho_lon_p10_kg_m3': 8e-13, 'rho_lon_p90_kg_m3': 2e-12}
             for lead in range(49)]
     stream = StringIO()
     csv_writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
@@ -539,7 +559,7 @@ print(json.dumps({
 }))
 """
     result = subprocess.run([ROOT / 'apps/api/.venv/bin/python', '-c', code, str(workdir)], cwd=ROOT,
-                            input=json.dumps(releases), capture_output=True, text=True, timeout=20)
+                            input=json.dumps(releases), capture_output=True, text=True, timeout=20, check=False)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
 

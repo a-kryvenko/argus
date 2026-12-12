@@ -1,16 +1,16 @@
 from datetime import UTC, datetime, timedelta
 
-from forecast.observation_inputs import SourceMeasurement
+from clio_contracts.observation import Observation, ObservationPoint
 from forecast.inputs import ForecastInputs
-from common.schemas.observation import Observation, ObservationPoint
+from forecast.observation_inputs import SourceMeasurement
 from prophet.services.releases.status import input_diagnostics
 
 NOW = datetime(2026, 9, 13, 10, tzinfo=UTC)
 
 
 def point(time=NOW, **changes):
-    fields = dict(issue_time=time, bx=1, by=1, bz=1, v=400, n=5, t=100000,
-                  kp=2, dst=-5, ap=4, f10_7=120)
+    fields = {'issue_time': time, 'bx': 1, 'by': 1, 'bz': 1, 'v': 400, 'n': 5, 't': 100000,
+                  'kp': 2, 'dst': -5, 'ap': 4, 'f10_7': 120}
     fields.update(changes)
     return ObservationPoint(**fields)
 

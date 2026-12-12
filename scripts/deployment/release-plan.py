@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 
 import hashlib
 import json
@@ -32,7 +31,9 @@ def _default_service_files(service: str) -> list:
     ] + _default_files(service, "apps")
 
 _PACKAGES_TRACKABLE_FILES = {
-    "common": _default_files("common", "packages") + ["apps/prophet/api-go/publicforecast/catalog.json"],
+    "common": _default_files("common", "packages")
+        + ["apps/prophet/api-go/publicforecast/catalog.json"],
+    "clio-contracts": _default_files("clio-contracts", "packages"),
     "forecast": _default_files("forecast", "packages"),
     "forecast-core": _default_files("forecast-core", "packages"),
     "intelligence-core": _default_files("intelligence-core", "packages")
@@ -45,24 +46,28 @@ SERVICES_TRACKABLE_FILES = {
         "package.json",
         "pnpm-lock.yaml",
         "pnpm-workspace.yaml",
+        "packages/clio-contracts/src/clio_contracts/observationcatalog/catalog.json",
         "./.docker/frontend.Dockerfile"
     ],
     "api": _default_service_files("api")
         + _PACKAGES_TRACKABLE_FILES["common"]
+        + _PACKAGES_TRACKABLE_FILES["clio-contracts"]
         + ["./.docker/api.Dockerfile"]
     ,
     "clio": _default_service_files("clio")
         + _PACKAGES_TRACKABLE_FILES["common"]
+        + _PACKAGES_TRACKABLE_FILES["clio-contracts"]
         + ["./.docker/clio.Dockerfile"]
     ,
-    "clio-api": ["apps/clio/api-go", "./.docker/clio-api.Dockerfile", "packages/common/src/common/observationcatalog"],
+    "clio-api": ["apps/clio/api-go", "./.docker/clio-api.Dockerfile", "packages/clio-contracts/src/clio_contracts/observationcatalog"],
     "public-api": [
         "apps/api/api-go", "./.docker/public-api.Dockerfile",
         "apps/prophet/api-go/publicforecast",
-        "packages/common/src/common/observationcatalog",
+        "packages/clio-contracts/src/clio_contracts/observationcatalog",
     ],
     "prophet": _default_service_files("prophet")
         + _PACKAGES_TRACKABLE_FILES["common"]
+        + _PACKAGES_TRACKABLE_FILES["clio-contracts"]
         + _PACKAGES_TRACKABLE_FILES["forecast"]
         + _PACKAGES_TRACKABLE_FILES["forecast-core"]
         + ["./.docker/prophet.Dockerfile"]
@@ -71,6 +76,7 @@ SERVICES_TRACKABLE_FILES = {
     "proswin": [
         "apps/prophet/src",
         "packages/common/src",
+        "packages/clio-contracts/src",
         "apps/prophet/api-go/publicforecast/catalog.json",
         "packages/forecast/src",
         "packages/forecast-core/src/forecast_core/models/proswin.py",
@@ -182,7 +188,8 @@ def image_exists(reference: str) -> bool:
         ["docker", "buildx", "imagetools", "inspect", reference],
         capture_output=True,
         text=True,
-        timeout=60
+        timeout=60,
+        check=False,
     )
 
     if result.returncode == 0:

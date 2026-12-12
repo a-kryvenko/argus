@@ -25,7 +25,7 @@ GO_CONSUMERS = {
     "apps/clio/api-go": (),
     "apps/prophet/api-go": (),
     "apps/prophet/api-go/publicforecast": ("apps/prophet/api-go", "apps/api/api-go"),
-    "packages/common/src/common/observationcatalog": ("apps/clio/api-go", "apps/api/api-go"),
+    "packages/clio-contracts/src/clio_contracts/observationcatalog": ("apps/clio/api-go", "apps/api/api-go"),
 }
 
 
@@ -75,6 +75,12 @@ def check_plan(paths: set[str]) -> tuple[list[Check], set[str]]:
             add("ESLint", sources, (*lint, "--no-warn-ignored", "--", *relative))
 
     plan.extend(python_tests)
+    clio_contracts = [
+        path for path in paths if path == "apps/clio/src/clio/contracts.py"
+        or path.startswith(("apps/clio/contracts/", "packages/clio-contracts/src/"))
+    ]
+    add("Clio response schemas", clio_contracts,
+        ("uv", "run", "--locked", "--project", "apps/clio", "python", "-m", "clio.contracts", "--check"))
     add("Web", web, ("pnpm", "--filter", "web", "check-types"), ("pnpm", "--filter", "web", "test"))
     browser = [
         path for path in web if path == "apps/web/playwright.config.ts"

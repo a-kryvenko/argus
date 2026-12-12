@@ -7,25 +7,24 @@ dependencies = [
     "pydantic-settings>2.0.0",
     "pyyaml",
     "python-dotenv>=1.2.2",
-    "pandas>=2.2",
     "alembic>=1.16,<2",
     "sqlalchemy[asyncio]>=2.0,<3",
-    "pillow>=11",
-    "boto3>=1.43.123",
 ]
+
+[project.optional-dependencies]
+storage = ["boto3>=1.43.123"]
 
 [tool.setuptools.package-dir]
 "" = "src"
 
 [tool.setuptools.package-data]
-"common.observationcatalog" = ["catalog.json"]
 "common.publicforecast" = ["catalog.json"]
 
 [tool.uv.workspace]
 members = []
 
 [dependency-groups]
-test = ["pytest>=8,<10", "pytest-xdist>=3,<4", "sentry-sdk"]
+test = ["pytest>=8,<10", "pytest-xdist>=3,<4", "sentry-sdk", "common[storage]"]
 
 [build-system]
 requires = ["setuptools>=68"]

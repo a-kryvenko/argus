@@ -1,8 +1,8 @@
 """Run the Go observation API against a test database."""
-from contextlib import contextmanager
-from pathlib import Path
 import selectors
 import subprocess
+from contextlib import contextmanager
+from pathlib import Path
 
 CLIO_ROOT = Path(__file__).resolve().parents[2] / 'apps/clio'
 
@@ -16,7 +16,7 @@ def migrate_clio(python, environment):
 
 @contextmanager
 def clio_server(directory, environment):
-    with go_http_server(directory, environment, CLIO_ROOT / 'api-go', 'clio-api',
+    with go_http_server(directory, {'S3_PUBLIC_BUCKET': 'argus-public', **environment}, CLIO_ROOT / 'api-go', 'clio-api',
                         'CLIO_HTTP_ADDR', 'Clio listening on ') as url:
         yield url
 

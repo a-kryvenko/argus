@@ -3,7 +3,8 @@ name = "prophet"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
-  "common",
+  "common[storage]",
+  "clio-contracts",
   "psycopg[binary]>=3.2,<4",
   "sqlalchemy>=2.0,<3",
   "alembic>=1.16,<2",
@@ -26,6 +27,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.uv.sources]
+clio-contracts = { path = "../../packages/clio-contracts", editable = true }
 common = { path = "../../packages/common", editable = true }
 forecast = { path = "../../packages/forecast", editable = true }
 forecast-core = { path = "../../packages/forecast-core", editable = true }

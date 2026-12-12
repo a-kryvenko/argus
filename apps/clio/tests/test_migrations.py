@@ -35,6 +35,7 @@ def test_provider_contract_keeps_legacy_column(tmp_path):
 
 def test_provider_migration_preserves_legacy_reads_and_valid_measurements():
     from pathlib import Path
+
     import sqlalchemy as sa
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
@@ -75,3 +76,20 @@ def test_event_storage_has_unique_identities(tmp_path):
     assert 'UNIQUE INDEX uq_file_observation_original' in result.stdout
     assert 'WHERE source_id IS NULL' in result.stdout
     assert 'CREATE TABLE' not in result.stdout and 'DELETE' not in result.stdout
+
+
+def test_split_file_storage_supports_both_migration_directions(tmp_path):
+    previous = '20261126_donki_poll_status'
+    revision = '20261127_split_file_observations'
+    downgrade_path = tmp_path / 'downgrade'
+    downgrade_path.mkdir()
+    upgrade = migration_sql('clio', f'{previous}:{revision}', tmp_path)
+    assert upgrade.returncode == 0, upgrade.stderr
+    assert 'CREATE TYPE clio.file_observation_state' in upgrade.stdout
+    assert 'ALTER TABLE clio.file_observation DROP COLUMN source_id' in upgrade.stdout
+    assert 'DEFERRABLE INITIALLY DEFERRED' in upgrade.stdout
+    downgrade = migration_sql('clio', f'{revision}:{previous}', downgrade_path, action='downgrade')
+    assert downgrade.returncode == 0, downgrade.stderr
+    assert 'ALTER TABLE clio.file_observation ADD COLUMN source_id TEXT' in downgrade.stdout
+    assert 'DROP TYPE clio.file_observation_state' in downgrade.stdout
+    assert 'DROP TABLE clio.enlil_arrival' in downgrade.stdout

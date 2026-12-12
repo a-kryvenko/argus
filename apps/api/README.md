@@ -6,7 +6,7 @@ Both services use `/api/v1`. Public Go API schemas are at `/api/v1/docs`.
 | --- | --- |
 | `/observations` | Latest measurements and optional `trends=true` |
 | `/observations/history` | Normalized hourly observations and coverage |
-| `/observations/catalog` | Units, native cadence and sources |
+| `/observations/catalog` | Metric identifiers, units and native cadence |
 | `/summary` | Published summary with S3 image URLs |
 | `/forecasts/{target}` | Published forecasts, metrics and verification |
 | `/risks/leo-drag` | [LEO drag calculator](../../docs/leo-drag.md) |

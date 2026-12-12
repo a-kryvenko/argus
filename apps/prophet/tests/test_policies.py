@@ -1,9 +1,9 @@
 from datetime import UTC, datetime
-import pytest
 
-from prophet.config import InputPolicy, ProphetConfig
+import pytest
+from clio_contracts.observation import Observation
 from forecast.inputs import ForecastInputs
-from common.schemas.observation import Observation
+from prophet.config import InputPolicy, ProphetConfig
 
 
 def test_default_policy_accepts_inputs_without_retired_gong_features():

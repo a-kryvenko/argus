@@ -5,13 +5,15 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-
-from forecast.inputs import ForecastInputs
+from clio_contracts.observation import Observation
+from clio_contracts.solar_wind_events import EventInputs, SolarWindEvent, SourcePoll
 from common.schemas.forecast_release import ForecastArtifact, ForecastRelease
-from common.schemas.observation import Observation
-from common.schemas.solar_wind_events import EventInputs, SourcePoll, SolarWindEvent
+from forecast.inputs import ForecastInputs
 from prophet.services.events.arrival import forecast_events as forecast
-from prophet.services.generation.calculation import CalculationRequest, calculate_product
+from prophet.services.generation.calculation import (
+    CalculationRequest,
+    calculate_product,
+)
 
 NOW = datetime(2026, 10, 13, 12, 5, tzinfo=UTC)
 
@@ -23,9 +25,9 @@ def poll(endpoint, rows, received=NOW):
 
 
 def simulation(ids=('cme1',), arrival='2026-10-14T12:00Z', completed='2026-10-13T10:00Z', link='run1'):
-    return dict(cmeInputs=[{'CMEID': i} for i in ids], link=link,
-                modelCompletionTime=completed, estimatedShockArrivalTime=arrival,
-                estimatedDuration=20, isEarthGB=True, isEarthMinorImpact=False)
+    return {'cmeInputs': [{'CMEID': i} for i in ids], 'link': link,
+                'modelCompletionTime': completed, 'estimatedShockArrivalTime': arrival,
+                'estimatedDuration': 20, 'isEarthGB': True, 'isEarthMinorImpact': False}
 
 
 def source(*polls):
@@ -36,8 +38,8 @@ def source(*polls):
             for row in p.records:
                 events.append(SolarWindEvent(event_id='cme1', kind='cme', status='predicted_hit',
                     source='DONKI/WSA-ENLIL', source_ids=['cme1'], available_at=p.received_at,
-                    model_completed_at=datetime.fromisoformat(row['modelCompletionTime'].replace('Z', '+00:00')),
-                    arrival_at=datetime.fromisoformat(row['estimatedShockArrivalTime'].replace('Z', '+00:00')),
+                    model_completed_at=datetime.fromisoformat(row['modelCompletionTime']),
+                    arrival_at=datetime.fromisoformat(row['estimatedShockArrivalTime']),
                     arrival_target='Earth', observed_at=NOW-timedelta(hours=4), initial_speed_km_s=900))
     return EventInputs(read_at=NOW, polls=list(polls), events=events)
 
@@ -81,7 +83,7 @@ def test_normalized_source_metadata_needs_no_raw_records():
 
 def test_event_inputs_require_no_normalized_data_or_image_preparation(monkeypatch):
     import httpx
-    from prophet.services.inputs import loader as loader
+    from prophet.services.inputs import loader
     monkeypatch.setenv('OBSERVATIONS_URL', 'http://clio')
     monkeypatch.setenv('OBSERVATIONS_SERVICE_TOKEN', 'test-token')
     real_client = httpx.Client
@@ -98,7 +100,7 @@ def test_event_inputs_require_no_normalized_data_or_image_preparation(monkeypatc
 
 def test_speed_context_failure_preserves_arrival_inputs(monkeypatch):
     import httpx
-    from prophet.services.inputs import loader as loader
+    from prophet.services.inputs import loader
     monkeypatch.setenv('OBSERVATIONS_URL','http://clio')
     monkeypatch.setenv('OBSERVATIONS_SERVICE_TOKEN','test-token')
     real=httpx.Client
@@ -130,17 +132,18 @@ def test_changed_model_fingerprint_disables_only_speed(tmp_path):
 def test_CME_only_release_excludes_DBEM_and_verifies_ensemble_count():
     import csv
     import io
+
     from common.schemas.forecast_release import ForecastArtifact
-    from pydantic import ValidationError
     from prophet.services.events.calculation import calculate
-    inputs = ForecastInputs(as_of=NOW, read_at=NOW, observations=Observation(points=[]), solar_wind_events=source(poll('CME', [dict(
-        activityID='cme1', startTime='2026-10-13T00:00Z', cmeAnalyses=[dict(
-            isMostAccurate=True, featureCode='LE', time21_5='2026-10-13T03:00Z',
-            submissionTime='2026-10-13T04:00Z', speed=900, latitude=0, longitude=5, halfAngle=45)])])))
+    from pydantic import ValidationError
+    inputs = ForecastInputs(as_of=NOW, read_at=NOW, observations=Observation(points=[]), solar_wind_events=source(poll('CME', [{
+        'activityID': 'cme1', 'startTime': '2026-10-13T00:00Z', 'cmeAnalyses': [{
+            'isMostAccurate': True, 'featureCode': 'LE', 'time21_5': '2026-10-13T03:00Z',
+            'submissionTime': '2026-10-13T04:00Z', 'speed': 900, 'latitude': 0, 'longitude': 5, 'halfAngle': 45}]}])))
     artifact = calculate(inputs)[0]
-    payload = dict(name=artifact.name, csv_text=artifact.content.decode(),
-        sha256=hashlib.sha256(artifact.content).hexdigest(), row_count=artifact.row_count,
-        columns=artifact.columns, model_info=artifact.model_info)
+    payload = {'name': artifact.name, 'csv_text': artifact.content.decode(),
+        'sha256': hashlib.sha256(artifact.content).hexdigest(), 'row_count': artifact.row_count,
+        'columns': artifact.columns, 'model_info': artifact.model_info}
     validated = ForecastArtifact(**payload)
     rows = list(csv.DictReader(io.StringIO(validated.csv_text)))
     assert rows[0]['cme_ensemble_count'] == '0'
@@ -158,23 +161,24 @@ def test_CME_only_release_excludes_DBEM_and_verifies_ensemble_count():
 
 
 def test_main_speed_scenario_reuses_baseline_and_bundled_model(tmp_path, monkeypatch):
+    import csv
+    import io
+
     import pandas as pd
-    from forecast.observation_inputs import SpeedObservation, DensityObservation
     from forecast.calculation import ForecastResult
+    from forecast.observation_inputs import DensityObservation, SpeedObservation
     from prophet.services.events import speed as solar_event_speed
     from prophet.services.generation import models
     from prophet.services.generation.calculation import serialize
-    import csv
-    import io
-    src=source(poll('CME',[dict(activityID='cme1',startTime=(NOW-timedelta(hours=4)).isoformat(),
-        cmeAnalyses=[dict(speed=900,isMostAccurate=True)])]),
+    src=source(poll('CME',[{'activityID': 'cme1','startTime': (NOW-timedelta(hours=4)).isoformat(),
+        'cmeAnalyses': [{'speed': 900,'isMostAccurate': True}]}]),
         poll('WSAEnlilSimulations',[simulation(arrival=(NOW+timedelta(hours=12)).isoformat())]))
     inputs=ForecastInputs(as_of=NOW,read_at=NOW,observations=Observation(points=[]),solar_wind_events=src,
         speed_observations=[SpeedObservation(issue_time=NOW.replace(minute=0)-timedelta(hours=h),v=400) for h in range(1,30)],
         density_observations=[DensityObservation(issue_time=NOW.replace(minute=0)-timedelta(hours=h),n=5) for h in range(1,30)])
     issue=NOW.replace(minute=0)
-    frame=pd.DataFrame(dict(issue_time=issue,valid_time=pd.date_range(issue+timedelta(hours=1),periods=24,freq='h'),
-        lead_hours=range(1,25),v_q10=350.,v_q50=400.,v_q90=450.))
+    frame=pd.DataFrame({'issue_time': issue,'valid_time': pd.date_range(issue+timedelta(hours=1),periods=24,freq='h'),
+        'lead_hours': range(1,25),'v_q10': 350.,'v_q50': 400.,'v_q90': 450.})
     original=frame.copy()
     baseline=ForecastResult('plasma_speed_quantile',frame,{'model':'same-release-background','sha256':'b'*64})
     registry={'solar_event_speed':{'model':'argus-cme-speed-v2',
@@ -210,7 +214,7 @@ def test_old_clio_snapshot_preserves_background_and_marks_cme_unavailable(tmp_pa
     src = source(poll('CME', []))
     src.events = None  # Legacy Clio contract, before normalized events were supplied.
     inputs = ForecastInputs(as_of=NOW, read_at=NOW, observations=Observation(points=[]), solar_wind_events=src)
-    frame = pd.DataFrame(dict(valid_time=[NOW+timedelta(hours=1)], v_q50=[400.]))
+    frame = pd.DataFrame({'valid_time': [NOW+timedelta(hours=1)], 'v_q50': [400.]})
     result = ForecastResult('plasma_speed_quantile', frame, {})
     attach_speed_outlook(CalculationRequest('solar-wind-speed', inputs, tmp_path, {}), result)
     assert result.frame.v_q50.tolist() == [400.]
@@ -221,9 +225,9 @@ def test_old_clio_snapshot_preserves_background_and_marks_cme_unavailable(tmp_pa
 @pytest.mark.parametrize('failed', [False, True])
 def test_unchanged_donki_response_freshness_uses_last_successful_check(failed):
     snapshot = source(poll('CME', [], NOW-timedelta(days=2)))
-    snapshot.latest_attempts = {'CME': dict(received_at=NOW.isoformat(),
-        error='Timeout' if failed else None,
-        last_success_at=(NOW-timedelta(minutes=15)).isoformat())}
+    snapshot.latest_attempts = {'CME': {'received_at': NOW.isoformat(),
+        'error': 'Timeout' if failed else None,
+        'last_success_at': (NOW-timedelta(minutes=15)).isoformat()}}
     inputs = ForecastInputs(as_of=NOW, read_at=NOW, observations=Observation(points=[]),
         solar_wind_events=snapshot)
     status = forecast(inputs).source_status['CME']

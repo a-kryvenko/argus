@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -202,6 +203,25 @@ func TestPublicRoutes(t *testing.T) {
 		check("GET", "/observations/history?observations=bz&from=2026-11-24T00:00:00", "", 422)
 		check("POST", "/risks/leo-drag", `{"altitude_km":12}`, 422)
 		check("POST", "/risks/leo-drag", strings.Repeat(" ", (1<<16)+1), 413)
+	})
+	t.Run("observation catalog", func(t *testing.T) {
+		got := check("GET", "/observations/catalog", "", 200)
+		catalog := responseData[map[string]any](t, got)
+		if !slices.Equal(contractKeys(catalog), []string{"metrics"}) || got.Header().Get("Cache-Control") != "public, max-age=3600" {
+			t.Fatalf("unexpected catalog response: %s", got.Body)
+		}
+		metrics, _ := catalog["metrics"].([]any)
+		for _, raw := range metrics {
+			metric := contractObject(raw)
+			if metric["id"] == "f10_7" {
+				if !slices.Equal(contractKeys(metric), []string{"group", "id", "label", "native_seconds", "unit"}) ||
+					metric["unit"] != "sfu" || metric["native_seconds"] != float64(86400) {
+					t.Errorf("unexpected F10.7 metadata: %v", metric)
+				}
+				return
+			}
+		}
+		t.Fatal("catalog is missing F10.7")
 	})
 	t.Run("observations", func(t *testing.T) {
 		current := responseData[map[string]json.RawMessage](t, check("GET", "/observations?observations=bz,kp,ap&trends=true", "", 200))

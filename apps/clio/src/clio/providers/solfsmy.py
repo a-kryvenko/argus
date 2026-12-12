@@ -1,11 +1,9 @@
 """Published SET solar means, dated by the end of their 81-day window."""
 from io import StringIO
 
-import numpy as np
 import pandas as pd
 import requests
-
-from clio.providers._contract import from_measurements
+from clio.providers._contract import download_once, in_range, sample, samples_frame
 
 SOLFSMY_URL = 'https://sol.spacenvironment.net/JB2008/indices/SOLFSMY.TXT'
 MEAN_COLUMNS = {'f10_7_81mean': 4, 's10_81mean': 6, 'm10_81mean': 8, 'y10_81mean': 10}
@@ -23,15 +21,19 @@ def parse_solfsmy_means(text):
     # A centered mean at D covers D-40..D+40. Preserve that window end;
     # do not label the held value as an observation for the current day.
     window_end = dates + pd.Timedelta(days=40, hours=12)
-    frames = []
-    for metric, column in MEAN_COLUMNS.items():
-        values = pd.to_numeric(raw[column], errors='coerce')
-        valid = np.isfinite(values) & values.gt(0)
-        frames.append(pd.DataFrame(dict(metric=metric, value=values[valid], observed_at=window_end[valid])))
-    return from_measurements(pd.concat(frames, ignore_index=True), MEAN_COLUMNS)
+    return samples_frame(
+        sample(metric, at, None if pd.isna(value) else value,
+               flagged=pd.notna(numeric) and numeric <= 0)
+        for metric, column in MEAN_COLUMNS.items()
+        for at, value, numeric in zip(window_end, raw[column], pd.to_numeric(raw[column], errors='coerce'), strict=True)
+    )
 
 
-def fetch_solfsmy_means():
+def _download() -> pd.DataFrame:
     response = requests.get(SOLFSMY_URL, timeout=120)
     response.raise_for_status()
     return parse_solfsmy_means(response.text)
+
+
+def fetch_means(start, end) -> pd.DataFrame:
+    return in_range(download_once(_download), start, end)

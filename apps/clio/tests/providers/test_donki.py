@@ -1,11 +1,9 @@
-import gzip
 import hashlib
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import Mock
 
 import pytest
-
 from clio.providers import donki
 
 
@@ -47,6 +45,7 @@ def test_unrecognized_records_cannot_silently_become_a_quiet_feed(row):
 def test_collection_retains_exact_bytes_and_empty_success_but_skips_failures(storage, monkeypatch, tmp_path):
     monkeypatch.setenv("ARGUS_DONKI_ARCHIVE", str(tmp_path))
     import asyncio
+
     from clio.ingestion.extras import donki as collector
     policy = SimpleNamespace(lookback_days=30)
     raw = b'[ {"activityID": "cme1"} ]'
@@ -56,33 +55,35 @@ def test_collection_retains_exact_bytes_and_empty_success_but_skips_failures(sto
         return (raw, donki.decode(raw)) if endpoint == 'CME' else (b'[]', [])
     monkeypatch.setattr(donki, 'fetch', fetch)
     before = datetime.now(UTC)
-    assert asyncio.run(collector.collect(policy)) == {'status': 'partial', 'failed_endpoints': ['IPS']}
+    report = asyncio.run(collector.collect(policy))
+    assert report.status == 'partial'
+    assert [failure.target for failure in report.failures] == ['IPS']
+    from clio.db.models.solar_wind_events import DonkiPoll
     from sqlalchemy import select
-    from clio.db.models.file_observation import FileObservation
     with storage.engine.connect() as connection:
         saved = [SimpleNamespace(**row) for row in connection.execute(
-            select(FileObservation.__table__).where(FileObservation.source_id == '')
-            .order_by(FileObservation.observed_at)).mappings()]
+            select(DonkiPoll.__table__).order_by(DonkiPoll.received_at)).mappings()]
     assert len(saved) == 3
     cme = saved[0]
     assert storage.objects['argus-private', storage.files(id=cme.file_id)[0]['key']][0] == raw
-    assert cme.sha256 == hashlib.sha256(raw).hexdigest() and cme.observed_at >= before
+    assert cme.sha256 == hashlib.sha256(raw).hexdigest() and cme.received_at >= before
     assert storage.objects['argus-private', storage.files(id=saved[1].file_id)[0]['key']][0] == b'[]'
-    assert 'IPS' not in {row.source_product for row in saved}
+    assert 'IPS' not in {row.endpoint for row in saved}
     assert len(storage.objects) == 3
 
 
 def test_collection_reports_busy_without_requesting_endpoints(monkeypatch):
     import asyncio
     from contextlib import nullcontext
+
     from clio.ingestion.extras import donki as collector
 
     monkeypatch.setattr(collector, 'ingestion_lock', Mock(return_value=nullcontext(False)))
     fetch = Mock()
     monkeypatch.setattr(donki, 'fetch', fetch)
 
-    assert asyncio.run(collector.collect(SimpleNamespace(lookback_days=30))) == {
-        'status': 'busy', 'failed_endpoints': [],
-    }
+    report = asyncio.run(collector.collect(SimpleNamespace(lookback_days=30)))
+    assert report.status == 'busy'
+    assert report.failures == []
     fetch.assert_not_called()
 

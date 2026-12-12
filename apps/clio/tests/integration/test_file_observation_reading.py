@@ -4,13 +4,14 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 
+@pytest.mark.anyio
 @pytest.mark.parametrize('kind', ['gong', 'goes'])
-def test_snapshot_catalog_reads_metadata_without_object_downloads(file_api, tmp_path, kind):
+async def test_snapshot_catalog_reads_metadata_without_object_downloads(file_api, tmp_path, kind):
     from clio.ingestion.utils.file_observations import save
     observed_at = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
     path = tmp_path / 'original.fits'
     path.write_bytes(b'original')
-    save(path, observation=kind, observed_at=observed_at, source_product=kind+'.live')
+    await save(path, observation=kind, observed_at=observed_at, source_product=kind+'.live')
 
     def catalog(start):
         response = file_api.get('/internal/v1/files', params={

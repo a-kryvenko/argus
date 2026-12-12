@@ -1,33 +1,30 @@
 """Score actual published releases; never regenerate historical forecasts."""
 import asyncio
-from contextlib import asynccontextmanager
-from functools import partial
 import hashlib
 import io
 import json
-from math import isfinite
 import os
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from functools import partial
+from math import isfinite
 from time import monotonic
 
 import httpx
 import pandas as pd
-
+from common.config import get_config
+from common.schemas.forecast_release import PRODUCT_ARTIFACTS
+from forecast.evaluation import TARGETS, match_observations, score, validate_predictions
 from sqlalchemy import bindparam, text
 from sqlalchemy.dialects.postgresql import JSONB
 
-from forecast.evaluation import TARGETS, match_observations, score, validate_predictions
-from common.config import get_config
-from common.schemas.forecast_release import PRODUCT_ARTIFACTS
 from prophet.config import load_config
-from prophet.db.session import get_db_session
 from prophet.db.locks import transaction
+from prophet.db.session import get_db_session
+from prophet.execution import before_dispatch, execute
+from prophet.services.generation.products import VERIFIED_PRODUCTS as PRODUCTS
 from prophet.services.inputs.observations import read_hourly_history
 from prophet.services.releases.publication import read_release
-
-from prophet.services.generation.products import VERIFIED_PRODUCTS as PRODUCTS
-from prophet.execution import before_dispatch, execute
-
 
 WIND_TARGETS = ('v', 'n', 't', 'bt', 'bz')
 OBSERVED_METRICS = (*WIND_TARGETS, 'kp', 'ap', 'dst')
@@ -95,7 +92,9 @@ async def verify(selection='solar-wind-speed', *, writer, now=None, deadline=Non
             ORDER BY issue_time,id'''), {'products': list(products), 'start': start, 'now': now})).all()
     if not releases:
         return {'status': 'no_releases', 'releases': 0, 'from': start.isoformat(), 'products': list(products)}
-    retention = get_config().project_config.get('clio', {}).get('retention', {}).get('normalized_days', 60)
+    from clio_contracts.clio_config import Retention
+
+    retention = Retention.model_validate(get_config().project_config.get('clio', {}).get('retention', {})).normalized_days
     cutoff = now - timedelta(days=retention)
     retained_from = cutoff.replace(minute=0, second=0, microsecond=0)
     if retained_from < cutoff:
@@ -276,7 +275,11 @@ async def publish_monthly_accuracy(*, deadline, now=None):
 
 
 def _monthly_summary(rows, product, start, now):
-    from common.schemas.forecast_verification import ForecastVerification, VerificationGroup, VerificationLead
+    from common.schemas.forecast_verification import (
+        ForecastVerification,
+        VerificationGroup,
+        VerificationLead,
+    )
     groups = {}
     for row in rows:
         info = row['report'].get('model_info') or {}

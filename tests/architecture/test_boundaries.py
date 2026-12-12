@@ -1,9 +1,9 @@
 """Dependency rules for the public source tree; no private checkout required."""
 import ast
-from pathlib import Path
+import re
 import subprocess
 import tomllib
-import re
+from pathlib import Path
 
 import pytest
 import yaml
@@ -41,7 +41,7 @@ def imports(path):
 
 def test_package_dependency_direction():
     forbidden = {
-        'common': {'api', 'clio', 'forecast', 'forecast_core', 'intelligence_core', 'fastapi', 'sqlalchemy', 'psycopg', 'prophet', 'intelligence'},
+        'common': {'clio_contracts', 'api', 'clio', 'forecast', 'forecast_core', 'intelligence_core', 'fastapi', 'sqlalchemy', 'psycopg', 'prophet', 'intelligence'},
         'forecast': {'api', 'clio', 'forecast_core', 'intelligence_core', 'fastapi', 'sqlalchemy', 'psycopg', 'prophet', 'intelligence'},
     }
     violations = []
@@ -66,21 +66,23 @@ def dependency_names(config):
 
 
 @pytest.mark.parametrize(('path', 'allowed', 'required'), [
-    ('packages/forecast', {'common'}, {'common'}),
-    ('apps/api', {'common'}, {'common'}),
-    ('apps/clio', {'common'}, {'common'}),
+    ('packages/forecast', {'common', 'clio-contracts'}, {'common', 'clio-contracts'}),
+    ('apps/api', {'common', 'clio-contracts'}, {'common', 'clio-contracts'}),
+    ('apps/clio', {'common', 'clio-contracts'}, {'common', 'clio-contracts'}),
+    ('packages/common', set(), set()),
+    ('packages/clio-contracts', {'common'}, {'common'}),
     ('apps/intelligence', {'common', 'intelligence-core'}, {'common', 'intelligence-core'}),
     ('packages/intelligence-core', {'common'}, {'common'}),
-    ('apps/prophet', {'common', 'forecast', 'forecast-core'},
-     {'common', 'forecast', 'forecast-core'}),
-    ('packages/forecast-core', {'common', 'forecast'}, {'forecast'}),
+    ('apps/prophet', {'common', 'clio-contracts', 'forecast', 'forecast-core'},
+     {'common', 'clio-contracts', 'forecast', 'forecast-core'}),
+    ('packages/forecast-core', {'common', 'clio-contracts', 'forecast'}, {'clio-contracts', 'forecast'}),
 ])
 def test_declared_package_boundaries(path, allowed, required):
     manifest = ROOT / path / 'pyproject.toml'
     if not manifest.exists() and path in {'packages/forecast-core', 'packages/intelligence-core'}:
         pytest.skip('Private checkout is not required for public CI')
     names = dependency_names(tomllib.loads(manifest.read_text()))
-    internal = {'common', 'forecast', 'forecast-core', 'intelligence-core',
+    internal = {'common', 'clio-contracts', 'forecast', 'forecast-core', 'intelligence-core',
                 'api', 'clio', 'prophet', 'intelligence'}
     assert names & internal <= allowed, (path, names & internal - allowed)
     assert required <= names, (path, required - names)
@@ -123,7 +125,7 @@ def sql_domains(source):
     }
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings:
-            yield from re.findall(r'\b(?:FROM|JOIN|UPDATE|INTO|TABLE)\s+(api|clio|prophet|intelligence)\.', node.value, re.I)
+            yield from re.findall(r'\b(?:FROM|JOIN|UPDATE|INTO|TABLE)\s+(api|clio|prophet|intelligence)\.', node.value, re.IGNORECASE)
 
 
 @pytest.mark.parametrize(('source', 'expected'), [

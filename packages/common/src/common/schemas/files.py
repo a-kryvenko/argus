@@ -9,14 +9,3 @@ class FileReference(BaseModel):
     timestamp: AwareDatetime
     bucket: str
     key: str
-
-
-class FileObservationReference(BaseModel):
-    id: UUID
-    kind: str
-    variable: str | None
-    timestamp: AwareDatetime | None
-    entity: str
-    source_product: str
-    source_key: str
-    file: FileReference

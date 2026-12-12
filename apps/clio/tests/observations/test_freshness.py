@@ -1,15 +1,14 @@
 """Configured freshness applies to reads, diagnostics and ingestion."""
 import asyncio
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock
 
 import pandas as pd
 import pytest
-
 from clio.config import load_observation_config
-from clio.db.models.measurement import Measurement
-from clio.ingestion.collect_numeric import fetch_live
 from clio.ingestion.backfill_numeric import missing_slots
+
+from apps.clio.tests.numeric_support import fetch_and_select
 
 NOW = datetime(2026, 10, 3, 12, tzinfo=UTC)
 
@@ -23,14 +22,14 @@ def test_configured_threshold_controls_ingestion_and_reads(monkeypatch, metric, 
     interval = timedelta(hours=1) if metric == 'dst' else timedelta()
     observed = NOW - timedelta(minutes=age) - interval
     sources = config.observations[metric].sources.live
-    frame = pd.DataFrame([dict(metric=metric, value=-2, observed_at=observed, received_at=NOW)])
-    _, report = asyncio.run(fetch_live([metric], config.observations,
+    frame = pd.DataFrame([{'metric': metric, 'value': -2, 'observed_at': observed, 'received_at': NOW}])
+    _, report = asyncio.run(fetch_and_select([metric], config.observations,
                                       {source: AsyncMock(return_value=frame) for source in sources}, NOW))
-    assert report['failed_metrics'] == ([metric] if expected == 'delayed' else [])
+    assert [failure.target for failure in report.failures] == ([metric] if expected == 'delayed' else [])
 
 
 def test_mean_backfill_uses_configured_freshness():
     start, end = NOW - timedelta(days=14), NOW.replace(hour=0)
-    frame = pd.DataFrame([dict(metric='s10_81mean', value=110, observed_at=end-timedelta(days=6))])
+    frame = pd.DataFrame([{'metric': 's10_81mean', 'value': 110, 'observed_at': end-timedelta(days=6)}])
     assert not missing_slots(frame, 's10_81mean', start, end, freshness_minutes=7 * 1440, resolution_minutes=load_observation_config().observations['s10_81mean'].resolution_minutes)
     assert missing_slots(frame, 's10_81mean', start, end, freshness_minutes=5 * 1440, resolution_minutes=load_observation_config().observations['s10_81mean'].resolution_minutes)

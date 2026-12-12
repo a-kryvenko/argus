@@ -1,16 +1,15 @@
 """Run against dev SeaweedFS with ARGUS_S3_TEST_ENDPOINT=http://localhost:8333."""
-from concurrent.futures import ThreadPoolExecutor
 import os
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
-from urllib.request import urlopen
 from urllib.error import HTTPError
+from urllib.request import urlopen
 from uuid import uuid4
 
 import boto3
+import pytest
 from botocore.config import Config
 from botocore.exceptions import ClientError
-import pytest
-
 from common.data import datamanager
 
 pytestmark = pytest.mark.skipif(not os.getenv('ARGUS_S3_TEST_ENDPOINT'), reason='Set ARGUS_S3_TEST_ENDPOINT to test SeaweedFS')
@@ -26,7 +25,6 @@ def storage(monkeypatch):
             config=Config(s3={'addressing_style': 'path'}, connect_timeout=3, read_timeout=10))
     writer, reader = client(), client(True)
     prefix = 'integration/' + uuid4().hex
-    monkeypatch.setattr(datamanager, 'get_config', lambda: SimpleNamespace(data_storage='s3'))
     monkeypatch.setattr(datamanager, 's3_client', writer)
     yield SimpleNamespace(writer=writer, reader=reader, endpoint=endpoint, key=prefix + '/image.npz')
     for bucket in ('argus-private', 'argus-public'):

@@ -1,107 +1,314 @@
 """Product identities and adapter contracts; no network or database work on import."""
+
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime
 import math
-from typing import TYPE_CHECKING, Literal, Protocol
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from importlib import import_module
+from typing import TYPE_CHECKING, Literal
 
-from common.schemas.sdo_images import OBSERVED_CHANNELS
-from common.schemas.sdo_browse import CHANNELS as BROWSE_CHANNELS
-from common.observationcatalog import METRICS
+from clio_contracts.observationcatalog import METRICS, MODEL_INPUT_METRICS, SDO_CHANNELS
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     import pandas as pd
 
-XRS_METRICS = ('xrs_a', 'xrs_b')
-PROTON_METRICS = ('proton_10mev', 'proton_100mev')
-WIND_METRICS = ('bx', 'by', 'bz', 'v', 'n', 't')
+    Loader = Callable[[datetime, datetime], pd.DataFrame]
+
+XRS_METRICS = frozenset(
+    metric for metric, definition in METRICS.items() if definition["group"] == "xrs"
+)
+PROTON_METRICS = frozenset(
+    metric for metric, definition in METRICS.items() if definition["group"] == "protons"
+)
+WIND_METRICS = tuple(
+    metric for metric in MODEL_INPUT_METRICS if METRICS[metric]["group"] == "wind"
+)
+MODEL_MEANS = frozenset(
+    metric for metric, definition in METRICS.items() if definition["group"] == "model"
+)
+SOURCE_INTERVALS = {
+    metric: timedelta(seconds=definition["native_seconds"])
+    for metric, definition in METRICS.items()
+    if definition.get("source_interval")
+}
+
+GOES_XRS = "goes.xrs"
+GOES_PROTONS = "goes.protons"
+GOES_STANDBY_PROTONS = "goes.protons_secondary"
+
 
 
 @dataclass(frozen=True)
 class ObservationDefinition:
     unit: str
-    kind: Literal['numeric', 'file'] = 'numeric'
+    kind: Literal["numeric", "file"] = "numeric"
     signed: bool = False
     max_value: float | None = None
-    coverage: Literal['slots', 'latest'] = 'slots'
+    coverage: Literal["slots", "latest"] = "slots"
     channel: str | None = None
     file_kind: str | None = None
 
     def accepts(self, value: float) -> bool:
-        return math.isfinite(value) and (self.signed or value >= 0) and (
-            self.max_value is None or value <= self.max_value)
+        return (
+            math.isfinite(value)
+            and (self.signed or value >= 0)
+            and (self.max_value is None or value <= self.max_value)
+        )
 
 
 OBSERVATIONS = {
     **{
         name: ObservationDefinition(
-            entry['unit'], signed=entry.get('signed', False), max_value=entry.get('max'),
-            coverage='latest' if entry['group'] == 'model' else 'slots')
-        for name, entry in METRICS.items() if name not in ('s10', 'm10', 'y10')
+            entry["unit"],
+            signed=entry.get("signed", False),
+            max_value=entry.get("max"),
+            coverage="latest" if entry["group"] == "model" else "slots",
+        )
+        for name, entry in METRICS.items()
+        if entry.get("collected", True)
     },
-    'goes': ObservationDefinition('JSON', kind='file'),
-    'gong': ObservationDefinition('FITS', kind='file'),
+    "goes": ObservationDefinition("JSON", kind="file"),
+    "gong": ObservationDefinition("FITS", kind="file"),
 }
+
+
+@dataclass(frozen=True)
+class FileLane:
+    name: str
+    lock: int
+    backfill_lock: int | None = None
+
+
+GOES_LANE = FileLane("goes", 730231)
+GONG_LANE = FileLane("gong", 730230)
+SDO_LANE = FileLane("sdo", 730200, backfill_lock=730201)
+SDO_BROWSE_LANE = FileLane("sdo_browse", 730210)
+DONKI_LOCK = 730220
 
 
 @dataclass(frozen=True)
 class Product:
     metrics: frozenset[str]
-    modes: frozenset[str]
-    kind: Literal['numeric', 'file'] = 'numeric'
-    slot_minutes: int | None = None
     lock: int | None = None
+    kind: Literal["numeric", "file"] = "numeric"
+    slot_minutes: int | None = None
+    lane: FileLane | None = None
+    wind_basis: Literal["l1", "near_earth"] | None = None
+    standby: bool = False
+    live: Loader | None = None
+    historical: Loader | None = None
+    file_modes: frozenset[str] = frozenset()
+
+    @property
+    def modes(self) -> frozenset[str]:
+        if self.kind == "file":
+            return self.file_modes
+        return frozenset(
+            name
+            for name, load in (("live", self.live), ("historical", self.historical))
+            if load
+        )
+
+
+def _loader(module: str, function: str) -> Loader:
+    # Scheduling file-only jobs must not load the numeric stack.
+    def fetch(start: datetime, end: datetime) -> pd.DataFrame:
+        return getattr(import_module(f"clio.providers.{module}"), function)(start, end)
+
+    return fetch
 
 
 # All numeric products feed measurement; live wind uses native minute RTSW.
 PRODUCTS = {
-    'omni.hourly': Product(frozenset({*WIND_METRICS, 'bt', 'kp', 'ap', 'dst', 'f10_7'}),
-                          frozenset({'historical'}), slot_minutes=60),
-    'soho.plasma_hourly': Product(frozenset({'v', 'n', 't'}), frozenset({'historical'}), slot_minutes=60),
-    'ace.plasma_hourly': Product(frozenset({'v', 'n', 't'}), frozenset({'historical'}), slot_minutes=60),
-    'swpc.rtsw_plasma': Product(frozenset({'v', 'n', 't'}), frozenset({'live'}), slot_minutes=1, lock=730101),
-    'swpc.rtsw_mag': Product(frozenset({'bx', 'by', 'bz', 'bt'}), frozenset({'live'}), slot_minutes=1, lock=730100),
-    'swpc.kp_1m': Product(frozenset({'kp', 'ap'}), frozenset({'live'}), slot_minutes=1, lock=730112),
-    'usgs.dst3_1m': Product(frozenset({'dst'}), frozenset({'live'}), slot_minutes=1, lock=730113),
-    'swpc.kp': Product(frozenset({'kp', 'ap'}), frozenset({'live'}), slot_minutes=180, lock=730110),
-    'swpc.dst': Product(frozenset({'dst'}), frozenset({'live'}), slot_minutes=60, lock=730111),
-    'swpc.f107': Product(frozenset({'f10_7'}), frozenset({'live'})),
-    'gfz.f107': Product(frozenset({'f10_7'}), frozenset({'historical'})),
-    'celestrak.f107': Product(frozenset({'f10_7', 'f10_7_81mean'}), frozenset({'live'})),
-    'celestrak.f107_archive': Product(frozenset({'f10_7', 'f10_7_81mean'}), frozenset({'historical'})),
-    'solfsmy.means': Product(frozenset({'f10_7_81mean', 's10_81mean', 'm10_81mean', 'y10_81mean'}), frozenset({'live'})),
-    'solfsmy.means_archive': Product(frozenset({'f10_7_81mean', 's10_81mean', 'm10_81mean', 'y10_81mean'}), frozenset({'historical'})),
-    'goes.xrs': Product(frozenset(XRS_METRICS), frozenset({'live', 'historical'}), slot_minutes=1, lock=730120),
-    'goes.protons': Product(frozenset(PROTON_METRICS), frozenset({'live', 'historical'}), slot_minutes=5, lock=730121),
-    'goes.protons_secondary': Product(frozenset(PROTON_METRICS), frozenset({'live'}), slot_minutes=5, lock=730122),
-    'goes.live': Product(frozenset({'goes'}), frozenset({'live'}), kind='file', slot_minutes=60),
-    'goes.archive': Product(frozenset({'goes'}), frozenset({'historical'}), kind='file', slot_minutes=1440),
-    'gong.live': Product(frozenset({'gong'}), frozenset({'live'}), kind='file', slot_minutes=60),
-    'gong.archive': Product(frozenset({'gong'}), frozenset({'historical'}), kind='file', slot_minutes=60),
+    "omni.hourly": Product(
+        frozenset({*WIND_METRICS, "bt", "kp", "ap", "dst", "f10_7"}),
+        slot_minutes=60,
+        lock=730140,
+        wind_basis="near_earth",
+        historical=_loader("omniweb", "fetch_history"),
+    ),
+    "soho.plasma_hourly": Product(
+        frozenset({"v", "n", "t"}),
+        slot_minutes=60,
+        lock=730141,
+        historical=_loader("soho", "fetch_history"),
+    ),
+    "ace.plasma_hourly": Product(
+        frozenset({"v", "n", "t"}),
+        slot_minutes=60,
+        lock=730142,
+        historical=_loader("spdf", "fetch_history"),
+    ),
+    "swpc.rtsw_plasma": Product(
+        frozenset({"v", "n", "t"}),
+        slot_minutes=1,
+        lock=730101,
+        wind_basis="l1",
+        live=_loader("solar_wind", "fetch_plasma"),
+    ),
+    "swpc.rtsw_mag": Product(
+        frozenset({"bx", "by", "bz", "bt"}),
+        slot_minutes=1,
+        lock=730100,
+        wind_basis="l1",
+        live=_loader("solar_wind", "fetch_magnetic"),
+    ),
+    "swpc.kp_1m": Product(
+        frozenset({"kp", "ap"}),
+        slot_minutes=1,
+        lock=730112,
+        live=_loader("kp_minute", "fetch_records"),
+    ),
+    "usgs.dst3_1m": Product(
+        frozenset({"dst"}),
+        slot_minutes=1,
+        lock=730113,
+        live=_loader("usgs_dst", "fetch_records"),
+    ),
+    "swpc.kp": Product(
+        frozenset({"kp", "ap"}),
+        slot_minutes=180,
+        lock=730110,
+        live=_loader("geomagnetic", "fetch_kp"),
+    ),
+    "swpc.dst": Product(
+        frozenset({"dst"}),
+        slot_minutes=60,
+        lock=730111,
+        live=_loader("geomagnetic", "fetch_dst"),
+    ),
+    "swpc.f107": Product(
+        frozenset({"f10_7"}),
+        lock=730130,
+        live=_loader("f107", "fetch_f107"),
+    ),
+    "gfz.f107": Product(
+        frozenset({"f10_7"}),
+        lock=730143,
+        historical=_loader("gfz", "fetch_history"),
+    ),
+    "celestrak.f107": Product(
+        frozenset({"f10_7", "f10_7_81mean"}),
+        lock=730131,
+        live=_loader("celestrak", "fetch_live"),
+    ),
+    "celestrak.f107_archive": Product(
+        frozenset({"f10_7", "f10_7_81mean"}),
+        lock=730144,
+        historical=_loader("celestrak", "fetch_history"),
+    ),
+    "solfsmy.means": Product(
+        MODEL_MEANS,
+        lock=730132,
+        live=_loader("solfsmy", "fetch_means"),
+    ),
+    "solfsmy.means_archive": Product(
+        MODEL_MEANS,
+        lock=730145,
+        historical=_loader("solfsmy", "fetch_means"),
+    ),
+    GOES_XRS: Product(
+        XRS_METRICS,
+        slot_minutes=1,
+        lock=730120,
+        live=_loader("goes_flux", "fetch_xrs"),
+        historical=_loader("goes_flux", "fetch_xrs_history"),
+    ),
+    GOES_PROTONS: Product(
+        PROTON_METRICS,
+        slot_minutes=5,
+        lock=730121,
+        live=_loader("goes_flux", "fetch_protons"),
+        historical=_loader("goes_flux", "fetch_proton_history"),
+    ),
+    GOES_STANDBY_PROTONS: Product(
+        PROTON_METRICS,
+        slot_minutes=5,
+        lock=730122,
+        standby=True,
+        live=_loader("goes_flux", "fetch_standby_protons"),
+    ),
+    "goes.live": Product(
+        frozenset({"goes"}),
+        kind="file",
+        slot_minutes=60,
+        lane=GOES_LANE,
+        file_modes=frozenset({"live"}),
+    ),
+    "goes.archive": Product(
+        frozenset({"goes"}),
+        kind="file",
+        slot_minutes=1440,
+        lane=GOES_LANE,
+        file_modes=frozenset({"historical"}),
+    ),
+    "gong.live": Product(
+        frozenset({"gong"}),
+        kind="file",
+        slot_minutes=60,
+        lane=GONG_LANE,
+        file_modes=frozenset({"live"}),
+    ),
+    "gong.archive": Product(
+        frozenset({"gong"}),
+        kind="file",
+        slot_minutes=60,
+        lane=GONG_LANE,
+        file_modes=frozenset({"historical"}),
+    ),
 }
 
 
-for channel in OBSERVED_CHANNELS:
-    name = f'aia_{int(channel[3:]):03d}_nrt' if channel.startswith('aia') else 'hmi_m_nrt'
-    source = 'aia.nrt_' + channel[3:] if channel.startswith('aia') else 'hmi.nrt_m'
-    OBSERVATIONS[name] = ObservationDefinition('FITS', kind='file',
-        channel=channel, file_kind='sdo')
-    PRODUCTS[source] = Product(frozenset({name}), frozenset({'live', 'historical'}), kind='file', slot_minutes=60)
-
 browse_metrics = set()
-for channel in BROWSE_CHANNELS:
-    name = f'aia_{channel}_browse'
-    OBSERVATIONS[name] = ObservationDefinition('JPEG', kind='file', coverage='latest',
-        channel='aia' + str(int(channel)), file_kind='sdo_browse')
-    browse_metrics.add(name)
-PRODUCTS['nasa.aia_browse'] = Product(frozenset(browse_metrics), frozenset({'live'}), kind='file')
+for channel in SDO_CHANNELS.values():
+    if channel.nrt:
+        aia = channel.instrument == "AIA"
+        name = f"aia_{channel.id}_nrt" if aia else f"{channel.id}_nrt"
+        source = f"aia.nrt_{channel.wavelength}" if aia else "hmi.nrt_m"
+        OBSERVATIONS[name] = ObservationDefinition(
+            "FITS", kind="file", channel=channel.id, file_kind="sdo"
+        )
+        PRODUCTS[source] = Product(
+            frozenset({name}),
+            kind="file",
+            slot_minutes=60,
+            lane=SDO_LANE,
+            file_modes=frozenset({"live", "historical"}),
+        )
+    if channel.browse:
+        name = f"aia_{channel.id}_browse"
+        OBSERVATIONS[name] = ObservationDefinition(
+            "JPEG",
+            kind="file",
+            coverage="latest",
+            channel=channel.id,
+            file_kind="sdo_browse",
+        )
+        browse_metrics.add(name)
+PRODUCTS["nasa.aia_browse"] = Product(
+    frozenset(browse_metrics),
+    kind="file",
+    lane=SDO_BROWSE_LANE,
+    file_modes=frozenset({"live"}),
+)
 
-FILE_OBSERVATIONS = {(definition.file_kind or name, definition.channel): name
-                     for name, definition in OBSERVATIONS.items() if definition.kind == 'file'}
+
+def file_lock(source: str, *, historical: bool = False) -> int:
+    lane = PRODUCTS[source].lane
+    if lane is None:
+        raise ValueError(f"{source}: expected a file collection lane")
+    return (
+        lane.backfill_lock
+        if historical and lane.backfill_lock is not None
+        else lane.lock
+    )
 
 
-class NumericAdapter(Protocol):
-    def fetch(self, start: datetime, end: datetime) -> pd.DataFrame:
-        """Return metric/value/observed_at records in the UTC range [start, end)."""
-        ...
+FILE_OBSERVATIONS = {
+    (definition.file_kind or name, definition.channel): name
+    for name, definition in OBSERVATIONS.items()
+    if definition.kind == "file"
+}

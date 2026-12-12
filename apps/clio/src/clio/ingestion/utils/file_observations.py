@@ -1,22 +1,28 @@
 """Upload completed temporary files and save their S3 references."""
-from datetime import UTC, datetime
+import asyncio
 import hashlib
 import json
+from datetime import UTC, datetime
 from mimetypes import guess_type
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
-from sqlalchemy import select, update
-from sqlalchemy.dialects.postgresql import insert as postgres_insert
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-
 from common.data import datamanager
-from clio.db import session as db
-from clio.db.models.file import File
-from clio.db.models.file_observation import FileObservation
+from sqlalchemy import DateTime, cast, exists, or_, select, update
+from sqlalchemy.dialects.postgresql import insert
 
-def file_state():
-    return FileObservation.details['file_state'].as_string()
+from clio.db.models.file import File
+from clio.db.models.file_observation import FileObservation, FileState
+from clio.db.models.solar_wind_events import DonkiPoll
+from clio.db.session import get_db_session
+
+
+def file_is_referenced(file_id, *, excluding_observation=None):
+    observations = select(FileObservation.id).where(FileObservation.file_id == file_id)
+    if excluding_observation is not None:
+        observations = observations.where(FileObservation.id != excluding_observation)
+    polls = select(DonkiPoll.endpoint).where(DonkiPoll.file_id == file_id)
+    return or_(exists(observations), exists(polls))
 
 
 def file_rows():
@@ -25,17 +31,22 @@ def file_rows():
 
 
 def file_record(row):
-    return {**row, 'file': dict(id=row['file_id'], timestamp=row['file_timestamp'], bucket=row['bucket'], key=row['key'])}
+    return {**row, 'file': {'id': row['file_id'], 'timestamp': row['file_timestamp'], 'bucket': row['bucket'], 'key': row['key']}}
 
 
-def save(path: Path, *, observation, observed_at, source_product, details=None,
-         bucket='argus-private', variants=()):
+def _checksum(path: Path) -> str:
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+async def save(path: Path, *, observation, observed_at, source_product, details=None,
+         bucket=None, variants=()):
     if not isinstance(observed_at, datetime) or observed_at.tzinfo is None:
         raise ValueError('Observation time must include a timezone')
     observed_at = observed_at.astimezone(UTC)
-    with path.open('rb') as stream:
-        checksum = hashlib.file_digest(stream, 'sha256').hexdigest()
+    checksum = await asyncio.to_thread(_checksum, path)
     variants = tuple(variants)
+    bucket = bucket or datamanager.bucket_name('private')
     filenames = ",".join(variant.name for variant in variants)
     identity = uuid5(NAMESPACE_URL,
                      f'{bucket}/{observation}/{source_product}/{observed_at.isoformat()}/{checksum}/{path.suffix}/{filenames}')
@@ -45,55 +56,75 @@ def save(path: Path, *, observation, observed_at, source_product, details=None,
     if len({object_key for _, object_key in objects}) != len(objects):
         raise ValueError('Observation files must have distinct object keys')
     metadata = json.loads(json.dumps(details or {}, default=str))
-    if metadata.keys() & {'file_state', 'extra_files'}:
+    if 'extra_files' in metadata:
         raise ValueError('Reserved file manifest key')
     if len(objects) > 1:
         metadata['extra_files'] = [object_key for _, object_key in objects[1:]]
 
     # Reserve the manifest before upload, so cleanup can recover after a crash.
-    engine = db.get_sync_engine()
     lookup = file_rows().where(FileObservation.id == identity)
-    with engine.begin() as connection:
-        insert = postgres_insert if connection.dialect.name == 'postgresql' else sqlite_insert
-        connection.execute(insert(File).values(
+    async with get_db_session(keep_connection=False) as session, session.begin():
+        await session.execute(insert(File).values(
             id=uuid4(), timestamp=datetime.now(UTC), bucket=bucket, key=key,
         ).on_conflict_do_nothing(index_elements=[File.bucket, File.key]))
-        file_id = connection.scalar(select(File.id).where(File.bucket == bucket, File.key == key))
-        connection.execute(insert(FileObservation).values(
+        file_id = await session.scalar(select(File.id).where(File.bucket == bucket, File.key == key))
+        await session.execute(insert(FileObservation).values(
             id=identity, observation=observation, observed_at=observed_at, source_product=source_product,
-            file_id=file_id, sha256=checksum, details={**metadata, 'file_state': 'uploading'},
+            file_id=file_id, sha256=checksum, details=metadata, state=FileState.UPLOADING,
         ).on_conflict_do_nothing(index_elements=[FileObservation.id]))
-        existing = connection.execute(lookup).mappings().one()
-    state = (existing['details'] or {}).get('file_state')
-    if state is None:
+        existing = (await session.execute(lookup)).mappings().one()
+    state = existing['state']
+    if state == FileState.READY:
         return file_record(existing)
-    if state != 'uploading' or (existing['details'] or {}).get('extra_files') != metadata.get('extra_files'):
+    if state != FileState.UPLOADING or (existing['details'] or {}).get('extra_files') != metadata.get('extra_files'):
         raise ValueError('Cannot publish an observation with a conflicting file manifest')
 
     for file_path, object_key in objects:
-        datamanager.put_immutable_file(
+        await asyncio.to_thread(
+            datamanager.put_immutable_file,
             file_path, bucket, object_key,
             content_type=guess_type(file_path.name)[0] or 'application/octet-stream',
         )
 
-    with engine.begin() as connection:
-        changed = connection.execute(update(FileObservation).where(
-            FileObservation.id == identity, file_state() == 'uploading',
-        ).values(details=metadata))
+    async with get_db_session(keep_connection=False) as session, session.begin():
+        changed = await session.execute(update(FileObservation).where(
+            FileObservation.id == identity, FileObservation.state == FileState.UPLOADING,
+        ).values(details=metadata, state=FileState.READY))
         if changed.rowcount:
-            connection.execute(update(File).where(File.id == file_id).values(timestamp=datetime.now(UTC)))
-        published = connection.execute(lookup.where(file_state().is_(None))).mappings().one()
+            await session.execute(update(File).where(File.id == file_id).values(timestamp=datetime.now(UTC)))
+        published = (await session.execute(lookup.where(FileObservation.state == FileState.READY))).mappings().one()
     return file_record(published)
 
 
-def find(observation, *, start=None, end=None, source_product=None):
-    statement = file_rows().where(FileObservation.observation == observation, file_state().is_(None))
+async def find(observation, *, start=None, end=None, source_product=None, bucket: str | None = None, limit=None):
+    statement = file_rows().where(FileObservation.observation == observation, FileObservation.state == FileState.READY)
     if start is not None:
         statement = statement.where(FileObservation.observed_at >= start)
     if end is not None:
         statement = statement.where(FileObservation.observed_at < end)
     if source_product is not None:
         statement = statement.where(FileObservation.source_product == source_product)
-    with db.get_sync_engine().connect() as connection:
-        rows = connection.execute(statement.order_by(FileObservation.observed_at.desc(), File.timestamp.desc())).mappings().all()
+    if bucket is not None:
+        statement = statement.where(File.bucket == bucket)
+    statement = statement.order_by(FileObservation.observed_at.desc(), File.timestamp.desc())
+    if limit is not None:
+        statement = statement.limit(limit)
+    async with get_db_session(keep_connection=False) as session:
+        rows = (await session.execute(statement)).mappings().all()
     return [file_record(row) for row in rows]
+
+
+async def latest_sdo_time(observation: str, sources: list[str], now: datetime, *, browse: bool) -> datetime | None:
+    stamp = FileObservation.observed_at
+    if browse:
+        stamp = cast(FileObservation.details['source_updated_at'].as_string(), DateTime(timezone=True))
+    statement = (select(stamp)
+                 .where(FileObservation.observation == observation, FileObservation.source_product.in_(sources),
+                        FileObservation.state == FileState.READY, stamp <= now)
+                 .order_by(FileObservation.observed_at.desc(), stamp.desc()).limit(1))
+    if browse:
+        statement = statement.join(File, File.id == FileObservation.file_id).where(
+            File.bucket == datamanager.bucket_name('public'),
+        )
+    async with get_db_session(keep_connection=False) as session:
+        return await session.scalar(statement)

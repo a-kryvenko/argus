@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/a-kryvenko/argus/observationcatalog"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -85,14 +86,25 @@ func (api api) files(w http.ResponseWriter, r *http.Request) {
 	writeSuccess(w, files)
 }
 
+// The file API also serves original responses for the latest successful DONKI polls.
+const observationFiles = `
+	WITH observation_files AS (
+		SELECT observation, observed_at, sha256, source_product, file_id, id,
+		       details ->> 'source_updated_at' AS source_updated_at
+		FROM clio.file_observation WHERE state = 'ready'
+		UNION ALL
+		SELECT 'donki.' || endpoint, received_at, sha256, endpoint, file_id, poll_id, NULL
+		FROM clio.donki_poll
+	)
+`
+
 func (db postgres) files(ctx context.Context, observation string, start, end time.Time) ([]observationFile, error) {
-	rows, err := db.pool.Query(ctx, `
+	rows, err := db.pool.Query(ctx, observationFiles+`
 		SELECT o.observation, o.observed_at, o.sha256, o.source_product,
 		       f.id::text AS file_id, f.timestamp AS file_timestamp, f.bucket, f.key
-		FROM clio.file_observation AS o
+		FROM observation_files AS o
 		JOIN clio.files AS f ON f.id = o.file_id
-		WHERE o.observation = $1 AND (o.source_id IS NULL OR o.source_id = '')
-		  AND COALESCE(o.details ->> 'file_state', '') = ''
+		WHERE o.observation = $1
 		  AND o.observed_at >= $2 AND o.observed_at < $3
 		ORDER BY o.observed_at, o.source_product, f.key
 		LIMIT $4
@@ -105,14 +117,13 @@ func (db postgres) files(ctx context.Context, observation string, start, end tim
 }
 
 func (db postgres) latestFiles(ctx context.Context, observations []string) ([]observationFile, error) {
-	rows, err := db.pool.Query(ctx, `
+	rows, err := db.pool.Query(ctx, observationFiles+`
 		SELECT DISTINCT ON (o.observation) o.observation, o.observed_at, o.sha256, o.source_product,
 		       f.id::text AS file_id, f.timestamp AS file_timestamp, f.bucket, f.key,
-		       o.details ->> 'source_updated_at' AS source_updated_at
-		FROM clio.file_observation AS o
+		       o.source_updated_at
+		FROM observation_files AS o
 		JOIN clio.files AS f ON f.id = o.file_id
-		WHERE o.observation = ANY($1::varchar[]) AND (o.source_id IS NULL OR o.source_id = '')
-		  AND COALESCE(o.details ->> 'file_state', '') = ''
+		WHERE o.observation = ANY($1::varchar[])
 		ORDER BY o.observation, o.observed_at DESC, f.timestamp DESC, o.source_product, f.key, o.id
 	`, observations)
 	if err != nil {
@@ -174,9 +185,9 @@ func scanObservationFile(rows pgx.Rows) (observationFile, error) {
 	return item, nil
 }
 
-var sdoChannels = []string{"094", "131", "171", "193", "211", "304", "335", "1600", "1700"}
+var sdoBrowseIDs = observationcatalog.SDOBrowseIDs()
 var sdoVariantPattern = regexp.MustCompile(`^([1-9][0-9]{1,3})\.(jpg|webp)$`)
-var assetPattern = regexp.MustCompile(`^[0-9]{10}_(` + strings.Join(sdoChannels, "|") + `)_[0-9a-f]{64}$`)
+var assetPattern = regexp.MustCompile(`^[0-9]{10}_(` + strings.Join(sdoBrowseIDs, "|") + `)_[0-9a-f]{64}$`)
 
 type sdoMetadata struct {
 	Channel         string   `json:"channel"`
@@ -207,8 +218,8 @@ func (db postgres) sdoImages(ctx context.Context, base string) ([]sdoImage, erro
 		return nil, errors.New("S3_PUBLIC_BASE_URL must be the public bucket origin")
 	}
 
-	observations := make([]string, 0, len(sdoChannels))
-	for _, channel := range sdoChannels {
+	observations := make([]string, 0, len(sdoBrowseIDs))
+	for _, channel := range sdoBrowseIDs {
 		observations = append(observations, "aia_"+channel+"_browse")
 	}
 	rows, err := db.pool.Query(ctx, `
@@ -218,13 +229,12 @@ func (db postgres) sdoImages(ctx context.Context, base string) ([]sdoImage, erro
 			SELECT o.details::text AS manifest, f.key, o.observed_at, o.id
 			FROM clio.file_observation o
 			JOIN clio.files f ON f.id = o.file_id
-			WHERE o.observation = wanted.observation AND o.source_id IS NULL
-			  AND f.bucket = 'argus-public' AND COALESCE(o.details ->> 'file_state', '') = ''
+			WHERE o.observation = wanted.observation AND o.state = 'ready' AND f.bucket = $2
 			ORDER BY o.observed_at DESC, o.id DESC
 			LIMIT 8
 		) latest
 		ORDER BY wanted.observation, latest.observed_at DESC, latest.id DESC
-	`, observations)
+	`, observations, db.publicBucket)
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +271,7 @@ func (db postgres) sdoImages(ctx context.Context, base string) ([]sdoImage, erro
 	}
 
 	ordered := make([]sdoImage, 0, len(images))
-	for _, channel := range sdoChannels {
+	for _, channel := range sdoBrowseIDs {
 		if image, exists := images[channel]; exists {
 			ordered = append(ordered, image)
 		}

@@ -4,12 +4,12 @@ from functools import partial
 from unittest.mock import Mock, call
 
 import pytest
-
 from clio.config import load_observation_config
-from clio.ingestion.collect_numeric import LIVE_LOADERS, fetch_live
-from clio.ingestion.utils.adapters import historical_adapters
+from clio.ingestion.utils.products import PRODUCTS
 from clio.providers import goes_flux
+from clio.providers._contract import archive_downloads
 
+from apps.clio.tests.numeric_support import fetch_and_select
 
 NOW = datetime(2026, 10, 27, 8, 30, tzinfo=UTC)
 
@@ -57,16 +57,16 @@ def test_live_and_backfill_use_their_own_feed_windows(monkeypatch, product, feed
     response.json.return_value = [record(energy, 1., first), record(energy, 2.)]
     get = Mock(return_value=response)
     monkeypatch.setattr(goes_flux.requests, 'get', get)
-    live = LIVE_LOADERS[product](NOW - timedelta(hours=6), NOW)
-    assert live[['metric', 'value', 'source_product']].to_dict('records') == [
-        {'metric': metric, 'value': 2., 'source_product': product},
+    live = PRODUCTS[product].live(NOW - timedelta(hours=6), NOW + timedelta(microseconds=1))
+    assert live[['metric', 'value']].to_dict('records') == [
+        {'metric': metric, 'value': 2.},
     ]
     get.assert_called_once_with(f'{goes_flux.BASE_URL}/primary/{feed}-6-hour.json', timeout=(5, 25))
 
     get.reset_mock()
-    adapter = historical_adapters()[product]
-    assert adapter.fetch(first, first + timedelta(days=1)).value.tolist() == [1.]
-    assert adapter.fetch(NOW, NOW + timedelta(minutes=1)).value.tolist() == [2.]
+    with archive_downloads():
+        assert PRODUCTS[product].historical(first, first + timedelta(days=1)).value.tolist() == [1.]
+        assert PRODUCTS[product].historical(NOW, NOW + timedelta(minutes=1)).value.tolist() == [2.]
     get.assert_called_once_with(f'{goes_flux.BASE_URL}/primary/{feed}-7-day.json', timeout=(5, 25))
 
 
@@ -81,11 +81,14 @@ def test_secondary_protons_fill_missing_live_slots_in_both_bands(monkeypatch):
                  record('>=100 MeV', .2, satellite=19)]
     get = Mock(side_effect=[Mock(json=Mock(return_value=payload)) for payload in (primary, secondary)])
     monkeypatch.setattr(goes_flux.requests, 'get', get)
-    fetchers = {product: partial(asyncio.to_thread, loader) for product, loader in LIVE_LOADERS.items()}
-    frame, report = asyncio.run(fetch_live(metrics, policies, fetchers, NOW))
+    async def fetch(product, start, end):
+        return await asyncio.to_thread(product.live, start, end + timedelta(microseconds=1))
 
-    assert report['status'] == 'complete' and report['failed_metrics'] == []
-    assert report['latest_observed_at'] == dict.fromkeys(metrics, NOW.isoformat())
+    fetchers = {name: partial(fetch, product) for name, product in PRODUCTS.items() if product.live}
+    frame, report = asyncio.run(fetch_and_select(metrics, policies, fetchers, NOW))
+
+    assert report.status == 'complete' and [failure.target for failure in report.failures] == []
+    assert report.details['latest_observed_at'] == dict.fromkeys(metrics, NOW.isoformat())
     assert list(frame[['metric', 'value', 'source_product']].itertuples(index=False, name=None)) == [
         ('proton_10mev', .5, 'goes.protons'), ('proton_100mev', .1, 'goes.protons'),
         ('proton_10mev', 1., 'goes.protons_secondary'), ('proton_100mev', .2, 'goes.protons_secondary'),

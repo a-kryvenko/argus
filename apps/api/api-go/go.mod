@@ -12,4 +12,4 @@ require github.com/a-kryvenko/argus/observationcatalog v0.0.0
 
 replace github.com/a-kryvenko/argus/apps/prophet/api-go/publicforecast => ../../prophet/api-go/publicforecast
 
-replace github.com/a-kryvenko/argus/observationcatalog => ../../../packages/common/src/common/observationcatalog
+replace github.com/a-kryvenko/argus/observationcatalog => ../../../packages/clio-contracts/src/clio_contracts/observationcatalog

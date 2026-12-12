@@ -4,16 +4,18 @@ Scientific 1024-pixel NRT and 4096-pixel FITS preserve their source resolution.
 Neither is labelled as calibrated or as a ready-to-use encoder input.
 Calibration and construction of a registered encoder tensor are separate steps.
 """
+import hashlib
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-import hashlib
 from pathlib import Path
 from time import monotonic
 
-import numpy as np
 import requests
+from clio_contracts.observationcatalog import SDO_CHANNELS
 
-from common.schemas.sdo_images import OBSERVED_CHANNELS
+SDO_AIA_NRT_URL = 'https://jsoc1.stanford.edu/data/aia/synoptic/nrt'
+SDO_HMI_NRT_URL = 'https://jsoc1.stanford.edu/data/hmi/fits'
+SDO_AIA_BROWSE_URL = 'https://sdo.gsfc.nasa.gov/assets/img/latest'
 
 MAX_DOWNLOAD_BYTES = 128 * 1024 * 1024
 MAX_BROWSE_BYTES = 32 * 1024 * 1024
@@ -45,9 +47,12 @@ def fits_observed_at(header):
 
 
 def read_native_fits(path, channel, *, slot, now, tolerance_seconds=120):
+    import numpy as np
     from astropy.io import fits
-    if channel not in OBSERVED_CHANNELS:
+    definition = SDO_CHANNELS.get(channel)
+    if definition is None or not definition.nrt:
         raise ValueError('Clio accepts real observations only')
+    aia = definition.instrument == 'AIA'
     slot, now = _utc(slot), _utc(now)
     if slot.minute or slot.second or slot.microsecond or tolerance_seconds < 0:
         raise ValueError('Expected whole UTC hour and nonnegative time tolerance')
@@ -57,7 +62,7 @@ def read_native_fits(path, channel, *, slot, now, tolerance_seconds=120):
             raise ValueError('FITS has no 2D image')
         header = hdu.header.copy()
         # Match downstream AIA acceptance of informational bit 30.
-        allowed = 1 << 30 if channel.startswith('aia') else 0
+        allowed = 1 << 30 if aia else 0
         if int(header.get('QUALITY', 0)) & ~allowed:
             raise ValueError('FITS quality flags reject this observation')
         observed = fits_observed_at(header)
@@ -67,23 +72,22 @@ def read_native_fits(path, channel, *, slot, now, tolerance_seconds=120):
     if data.shape not in ((1024, 1024), (4096, 4096)):
         raise ValueError(f'Expected scientific 1024x1024 or 4096x4096 FITS; received {data.shape}')
     instrument = str(header.get('INSTRUME', '')).upper()
-    if channel.startswith('aia'):
-        if 'AIA' not in instrument or int(header.get('WAVELNTH', -1)) != int(channel[3:]):
+    if aia:
+        if definition.instrument not in instrument or int(header.get('WAVELNTH', -1)) != definition.wavelength:
             raise ValueError('FITS instrument/wavelength does not match requested AIA channel')
-    elif channel.startswith('hmi'):
+    else:
         units = str(header.get('BUNIT', '')).strip().lower()
-        expected = {'hmi_m': {'gauss', 'g'}}
-        if 'HMI' not in instrument or units not in expected[channel]:
+        if definition.instrument not in instrument or units not in {'gauss', 'g'}:
             raise ValueError('FITS instrument/units do not match requested HMI channel')
     if not np.isfinite(data).any():
         raise ValueError('FITS has no finite measurements')
     with Path(path).open('rb') as stream:
         digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-    return data, dict(channel=channel, slot_at=slot.isoformat(), observed_at=observed.isoformat(),
-                      available_at=now.isoformat(), sha256=digest, native_shape=list(data.shape),
-                      header={name: list(header[name]) if name in ('COMMENT', 'HISTORY') else header[name]
+    return data, {'channel': channel, 'slot_at': slot.isoformat(), 'observed_at': observed.isoformat(),
+                      'available_at': now.isoformat(), 'sha256': digest, 'native_shape': list(data.shape),
+                      'header': {name: list(header[name]) if name in ('COMMENT', 'HISTORY') else header[name]
                               for name in header},
-                      preprocessing='fits-unregistered-v1')
+                      'preprocessing': 'fits-unregistered-v1'}
 
 
 def download_file(url, path, *, session=None):
@@ -102,20 +106,23 @@ def download_file(url, path, *, session=None):
                 stream.write(block)
 
 
-def observation_url(channel, slot):
+def observation_url(channel: str, slot: datetime | str) -> str:
     """Public numeric NRT products; HMI filenames use nominal TAI hours."""
     slot = _utc(slot)
-    if channel not in OBSERVED_CHANNELS or slot.minute or slot.second or slot.microsecond:
+    definition = SDO_CHANNELS.get(channel)
+    if definition is None or not definition.nrt or slot.minute or slot.second or slot.microsecond:
         raise ValueError('Expected observed channel and whole UTC hour')
-    base = 'https://jsoc1.stanford.edu/data'
-    if channel.startswith('aia'):
-        return (f'{base}/aia/synoptic/nrt/{slot:%Y/%m/%d/H%H00}/'
-                f'AIA{slot:%Y%m%d_%H0000}_{int(channel[3:]):04d}.fits')
-    return f'{base}/hmi/fits/{slot:%Y/%m/%d}/hmi.M_720s_nrt.{slot:%Y%m%d_%H0000}_TAI.fits'
+    if definition.instrument == 'AIA':
+        return (f'{SDO_AIA_NRT_URL}/{slot:%Y/%m/%d/H%H00}/'
+                f'AIA{slot:%Y%m%d_%H0000}_{definition.wavelength:04d}.fits')
+    return f'{SDO_HMI_NRT_URL}/{slot:%Y/%m/%d}/hmi.M_720s_nrt.{slot:%Y%m%d_%H0000}_TAI.fits'
 
 
-def download_browse_file(channel, path):
-    url = f'https://sdo.gsfc.nasa.gov/assets/img/latest/latest_4096_{int(channel):04d}.jpg'
+def download_browse_file(channel: str, path: Path) -> datetime | None:
+    definition = SDO_CHANNELS.get(channel)
+    if definition is None or not definition.browse:
+        raise ValueError('Expected SDO browse channel')
+    url = f'{SDO_AIA_BROWSE_URL}/latest_4096_{definition.wavelength:04d}.jpg'
     started = monotonic()
     with requests.get(url, stream=True, timeout=(10, 45)) as response:
         response.raise_for_status()

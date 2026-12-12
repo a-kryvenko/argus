@@ -1,8 +1,7 @@
-from unittest.mock import AsyncMock, Mock, call
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, call
 
 import pytest
-
 from common.schemas.forecast_status import ForecastPublication
 from prophet.services.generation import cycle
 from prophet.services.generation.products import PRODUCTS
@@ -43,7 +42,7 @@ async def test_full_cycle_shares_cutoff_and_cache_and_publishes_each_product_bef
     assert len({call.args[1] for call in read.await_args_list}) == 1
     assert len({id(call.args[2]) for call in read.await_args_list}) == 1
     assert seen == list(PRODUCTS)
-    for name, recorder in recorders.items():
+    for recorder in recorders.values():
         recorder.snapshot.assert_called_once_with(inputs)
         recorder.finish.assert_called_once_with()
     assert [c.args[0] for c in begin.call_args_list] == list(PRODUCTS)
@@ -116,7 +115,7 @@ async def test_product_input_failure_is_recorded_and_other_products_continue():
 
 
 async def test_retry_subset_does_not_create_successful_product_attempts():
-    recorders, inputs, command, read, begin, service = setup_run()
+    recorders, _inputs, _command, read, begin, service = setup_run()
     (await service.generate(('dst', 'atmospheric-density')))
     assert [c.args[0] for c in begin.call_args_list] == ['dst', 'atmospheric-density']
     assert read.await_count == 2
@@ -125,8 +124,9 @@ async def test_retry_subset_does_not_create_successful_product_attempts():
 
 async def test_timed_out_optional_input_uses_fallback(monkeypatch):
     from datetime import UTC, datetime
+
+    from clio_contracts.observation import Observation
     from forecast.inputs import ForecastInputs
-    from common.schemas.observation import Observation
     from prophet.services.inputs.loader import load_product_inputs, read_source
 
     now = datetime.now(UTC)
@@ -179,7 +179,7 @@ async def test_reusing_service_loads_a_new_snapshot_per_cycle():
 
 async def test_shutdown_after_loading_inputs_does_not_record_snapshot_or_calculate():
     from prophet.execution import ShutdownRequested
-    recorders, _, command, read, begin, service = setup_run()
+    recorders, _, command, read, _begin, service = setup_run()
     interruption = ShutdownRequested('stopped after inputs')
     service.before_dispatch = Mock(side_effect=[None, interruption])
     with pytest.raises(ShutdownRequested):
@@ -222,7 +222,7 @@ async def test_command_composition_preserves_writer_and_trigger(monkeypatch, sch
 
 async def test_calculation_uses_configured_timeout_and_only_serializable_request():
     from prophet.services.generation.calculation import CalculationRequest
-    _, inputs, command, read, _, service = setup_run()
+    _, inputs, command, _read, _, service = setup_run()
     executor = Mock(side_effect=lambda target, *args, **kw: target(*args))
     service.executor = executor
     service.timeout_seconds = 17

@@ -2,7 +2,7 @@
 
 From the repository root, run `./argus compose up -d --build clio`. The dev API listens on `127.0.0.1:8001`.
 
-For `go run .` use Go 1.25+, the five `CLIO_DB_*` connection variables, `OBSERVATIONS_SERVICE_TOKEN`, and `S3_PUBLIC_BASE_URL` for the SDO catalog. Apply the Clio migrations first. `CLIO_HTTP_ADDR` defaults to `:8000`.
+For `go run .` apply the Clio migrations and set the five `CLIO_DB_*` variables and `OBSERVATIONS_SERVICE_TOKEN`. Set `S3_PUBLIC_BUCKET` and `S3_PUBLIC_BASE_URL` to serve SDO images. Use the same bucket for the Clio worker. `CLIO_HTTP_ADDR` defaults to `:8000`.
 
 HTTP timestamps use RFC3339 in UTC. Responses use the `Z` suffix.
 

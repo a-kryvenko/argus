@@ -6,6 +6,7 @@ x-clio-database: &clio-database
   CLIO_DB_PASSWORD: ${CLIO_DB_PASSWORD:?CLIO_DB_PASSWORD is required}
   CLIO_DB_HOST: ${CLIO_DB_HOST:-postgres}
   CLIO_DB_PORT: ${CLIO_DB_PORT:-5432}
+  S3_PUBLIC_BUCKET: ${S3_PUBLIC_BUCKET:-argus-public}
 
 x-clio-healthcheck: &clio-healthcheck
   interval: 30s
@@ -44,6 +45,7 @@ x-prophet-jobs: &prophet-jobs
     <<: *prophet-environment
     OBSERVATIONS_SERVICE_TOKEN: ${OBSERVATIONS_SERVICE_TOKEN:?OBSERVATIONS_SERVICE_TOKEN is required}
     SENTRY_COLLECT_POINT: ${SENTRY_COLLECT_POINT:-}
+    S3_PUBLIC_BUCKET: ${S3_PUBLIC_BUCKET:-argus-public}
   stop_grace_period: 10m
 
 x-scheduler-healthcheck: &scheduler-healthcheck
@@ -127,10 +129,7 @@ services:
         condition: service_healthy
     environment:
       <<: *clio-database
-      ARGUS_WORKDIR: /var/www
       OBSERVATIONS_SERVICE_TOKEN: ${OBSERVATIONS_SERVICE_TOKEN:?OBSERVATIONS_SERVICE_TOKEN is required}
-    volumes:
-      - ./configs:/var/www/configs:ro
     healthcheck:
       <<: *clio-healthcheck
       test: [CMD, wget, -q, -O, /dev/null, -T, '5', 'http://127.0.0.1:8000/health/ready']
@@ -149,7 +148,7 @@ services:
       SENTRY_COLLECT_POINT: ${SENTRY_COLLECT_POINT:-}
     healthcheck:
       <<: *clio-healthcheck
-      test: [CMD, .venv/bin/python, -m, clio.scheduler.healthcheck, /tmp/clio/worker-state.json]
+      test: [CMD, .venv/bin/python, -m, common.scheduler, --require-started, /tmp/clio/worker-state.json]
     command: [.venv/bin/python, -m, clio.scheduler.worker, --heartbeat-file, /tmp/clio/worker-state.json]
 
   prophet:

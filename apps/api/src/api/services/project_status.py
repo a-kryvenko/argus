@@ -5,8 +5,8 @@ import os
 from datetime import UTC, datetime, timedelta
 
 import httpx
+from clio_contracts.observationcatalog import METRICS
 from common.config import get_config
-from common.observationcatalog import METRICS
 from common.schemas.forecast_release import PRODUCT_ARTIFACTS
 from common.schemas.forecast_status import ForecastStatus
 
@@ -53,10 +53,10 @@ def status_from_observations(observations, *, now=None):
         threshold = policy['freshness_minutes'] * 60
         state = ('unavailable' if observed_at is None or item.get('usable') is not True else
                  'future' if observed_at > now + timedelta(minutes=5) else 'delayed' if age > threshold else 'fresh')
-        measurements.append(dict(metric=metric, latest_observation_at=observed_at, received_at=received,
-                                 age_seconds=age, stale_after_seconds=threshold, status=state))
-    return dict(generated_at=now, status='ok' if measurements and all(row['status'] == 'fresh' for row in measurements) else 'degraded',
-                measurements=measurements)
+        measurements.append({'metric': metric, 'latest_observation_at': observed_at, 'received_at': received,
+                                 'age_seconds': age, 'stale_after_seconds': threshold, 'status': state})
+    return {'generated_at': now, 'status': 'ok' if measurements and all(row['status'] == 'fresh' for row in measurements) else 'degraded',
+                'measurements': measurements}
 
 
 async def _clio_data(client: httpx.AsyncClient, path: str, params: dict[str, str] | None = None) -> object:
@@ -69,22 +69,22 @@ async def _clio_data(client: httpx.AsyncClient, path: str, params: dict[str, str
 async def _numeric_observations(client: httpx.AsyncClient) -> dict[str, dict]:
     data = await _clio_data(client, '/internal/v1/observations/latest')
     if not isinstance(data, dict) or not isinstance(data.get('samples'), dict):
-        raise ValueError('Invalid observation samples')
+        raise ValueError('Invalid observation samples')  # noqa: TRY004 - invalid upstream payload
     observations = {}
     for metric, item in data['samples'].items():
         if not isinstance(item, dict):
             continue
         value = item.get('value')
         numeric = type(value) is int or (type(value) is float and math.isfinite(value))
-        observations[metric] = dict(observed_at=item.get('observed_at'), received_at=item.get('received_at'),
-                                    usable=numeric and item.get('quality') in (None, ''))
+        observations[metric] = {'observed_at': item.get('observed_at'), 'received_at': item.get('received_at'),
+                                    'usable': numeric and item.get('quality') in (None, '')}
     return observations
 
 
 async def _file_observations(client: httpx.AsyncClient, metrics: list[str]) -> dict[str, dict]:
     data = await _clio_data(client, '/internal/v1/files', {'observation': ','.join(metrics)})
     if not isinstance(data, list):
-        raise ValueError('Invalid observation files')
+        raise ValueError('Invalid observation files')  # noqa: TRY004 - invalid upstream payload
     observations = {}
     for item in data:
         if not isinstance(item, dict) or not isinstance(item.get('file'), dict):
@@ -93,7 +93,7 @@ async def _file_observations(client: httpx.AsyncClient, metrics: list[str]) -> d
         if metric not in metrics:
             continue
         observed_at = item.get('source_updated_at' if metric.endswith('_browse') else 'observed_at')
-        observations[metric] = dict(observed_at=observed_at, received_at=item['file'].get('timestamp'), usable=True)
+        observations[metric] = {'observed_at': observed_at, 'received_at': item['file'].get('timestamp'), 'usable': True}
     return observations
 
 

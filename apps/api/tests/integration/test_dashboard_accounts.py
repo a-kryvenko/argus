@@ -1,15 +1,18 @@
 """Exercise dashboard storage under the deployed PostgreSQL schema."""
 import asyncio
-from datetime import UTC, datetime, timedelta
 import subprocess
 import sys
-
-from sqlalchemy import text
+from datetime import UTC, datetime, timedelta
 
 from api.db.session import get_db_session
 from api.services.authentication import LOGIN_LIMIT, LOGIN_WINDOW, reserve_login_attempt
 from common.db import session
-from tests.support.database import ROOT, database
+from sqlalchemy import text
+
+from tests.support.database import ROOT
+from tests.support.database import (
+    database as database,  # noqa: PLC0414 - re-export the pytest fixture
+)
 
 
 def test_login_window_and_connection_lifetime(database, monkeypatch):
@@ -22,7 +25,7 @@ def test_login_window_and_connection_lifetime(database, monkeypatch):
 
     async def check():
         await session.dispose_engine()
-        engine = session._get_engine('api')
+        engine = session.get_engine('api')
         current = datetime(2026, 11, 25, 12, 15, tzinfo=UTC)
         try:
             async with get_db_session() as db:

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/a-kryvenko/argus/apps/prophet/api-go/publicforecast"
+	"github.com/a-kryvenko/argus/publicforecast"
 )
 
 func (file *metricFile) readFastBt() (*publicforecast.FastBtEvaluation, error) {

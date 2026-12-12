@@ -3,7 +3,7 @@ module github.com/a-kryvenko/argus/apps/prophet/api-go
 go 1.25.0
 
 require (
-	github.com/a-kryvenko/argus/apps/prophet/api-go/publicforecast v0.0.0
+	github.com/a-kryvenko/argus/publicforecast v0.0.0
 	github.com/jackc/pgx/v5 v5.13.0
 	gopkg.in/yaml.v3 v3.0.1
 )
@@ -19,4 +19,4 @@ require (
 	golang.org/x/text v0.41.0 // indirect
 )
 
-replace github.com/a-kryvenko/argus/apps/prophet/api-go/publicforecast => ./publicforecast
+replace github.com/a-kryvenko/argus/publicforecast => ../../../packages/common/src/common/publicforecast

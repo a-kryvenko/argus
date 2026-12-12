@@ -1,9 +1,8 @@
-from common.schemas.response import ApiResponse, success_response
-from fastapi import APIRouter, Depends, Request, Response
-
 from api.schemas.gic import GicSnapshot
+from api.schemas.response import ApiResponse, success_response
 from api.services.authentication import current_user
 from api.services.gic import MagnetometerMonitor
+from fastapi import APIRouter, Depends, Request, Response
 
 router = APIRouter()
 

@@ -1,8 +1,8 @@
 FROM golang:1.26-alpine AS build
 
-WORKDIR /src
+WORKDIR /src/apps/prophet/api-go
 COPY apps/prophet/api-go/go.mod apps/prophet/api-go/go.sum ./
-COPY apps/prophet/api-go/publicforecast ./publicforecast
+COPY packages/common/src/common/publicforecast /src/packages/common/src/common/publicforecast
 RUN go mod download
 COPY apps/prophet/api-go/*.go ./
 ENV CGO_ENABLED=0

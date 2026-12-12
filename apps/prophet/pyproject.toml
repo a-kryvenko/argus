@@ -3,7 +3,8 @@ name = "prophet"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
-  "common[storage]",
+  "common[storage,scheduler,sentry]",
+  "apscheduler>=3.11.3,<4",
   "clio-contracts",
   "psycopg[binary]>=3.2,<4",
   "sqlalchemy>=2.0,<3",
@@ -12,8 +13,6 @@ dependencies = [
   "joblib>=1.5.3",
   "forecast-core[models]>=0.5.0",
   "httpx>=0.28,<1",
-  "sentry-sdk>=2.61.1",
-  "apscheduler>=3.11.3,<4",
 ]
 
 [project.scripts]

@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/a-kryvenko/argus/apps/prophet/api-go/publicforecast"
+	"github.com/a-kryvenko/argus/publicforecast"
 )
 
 const fastForecastHorizon = 6 * time.Hour

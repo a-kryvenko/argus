@@ -5,11 +5,15 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from common.schemas.forecast_release import ForecastArtifact, ForecastRelease
 
-from common.schemas.forecast_release import ForecastRelease, ForecastArtifact
-from apps.api.tests.reference_public.services.forecasts import client as forecasts_client
-from apps.api.tests.reference_public.services.forecasts import products as forecast_products
 from apps.api.tests.reference_public.services.errors import ArtifactNotReadyError
+from apps.api.tests.reference_public.services.forecasts import (
+    client as forecasts_client,
+)
+from apps.api.tests.reference_public.services.forecasts import (
+    products as forecast_products,
+)
 
 
 def test_wind_speed_serializes_as_integers_without_rounding_probabilities():
@@ -124,8 +128,12 @@ def test_verification_proxy_validates_upstream(monkeypatch, failure):
 def test_verification_route_rejects_old_prefix_and_preserves_upstream_failure(monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
+
     from apps.api.tests.reference_public.routers.forecasts import router
-    from common.schemas.forecast_verification import ForecastVerification, VerificationGroup
+    from apps.api.tests.reference_public.schemas.forecast_verification import (
+        ForecastVerification,
+        VerificationGroup,
+    )
     app = FastAPI()
     app.include_router(router)
     expected = ForecastVerification(product='dst', start=datetime(2026, 9, 3, tzinfo=UTC),
@@ -176,10 +184,16 @@ def test_temperature_public_forecast_contract(monkeypatch):
 def test_events_route_reads_typed_report_and_preserves_source_availability(monkeypatch, version):
     import csv
     import io
+
+    from common.schemas.solar_wind_events import (
+        CMEEnsembleForecast,
+        HSSForecast,
+        SolarWindEventForecast,
+    )
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
+
     from apps.api.tests.reference_public.routers.forecasts import router
-    from common.schemas.solar_wind_events import SolarWindEventForecast, HSSForecast, CMEEnsembleForecast
     issue = datetime(2026, 10, 13, 12, 5, tzinfo=UTC)
     hss = [] if version.endswith('v1') else [HSSForecast(forecast_id='hss1', status='expected',
         timing_method='proswin_profile', arrival_at=issue, arrival_window_start=issue,
@@ -195,15 +209,15 @@ def test_events_route_reads_typed_report_and_preserves_source_availability(monke
                                    source_status={'CME': {'state': 'unavailable'}})
     if version == 'solar-wind-events-v4':
         from common.schemas.solar_wind_events import CMESpeedOutlook
-        report.cme_speed = CMESpeedOutlook(model_version='cme-speed-v2',state='available',points=[dict(
-            valid_time=issue.replace(hour=13),speed_background=400,speed_nominal=800,
-            speed_early=600,speed_late=400,scenario_lower=400,scenario_upper=1000)])
+        report.cme_speed = CMESpeedOutlook(model_version='cme-speed-v2',state='available',points=[{
+            'valid_time': issue.replace(hour=13),'speed_background': 400,'speed_nominal': 800,
+            'speed_early': 600,'speed_late': 400,'scenario_lower': 400,'scenario_upper': 1000}])
     columns = ['issue_time', 'valid_time', 'lead_hours', 'event_count', 'detection_count', 'report_json']
     stream = io.StringIO()
     writer = csv.DictWriter(stream, fieldnames=columns)
     writer.writeheader()
-    writer.writerow(dict(issue_time=issue.isoformat(), valid_time=issue.isoformat(), lead_hours=0,
-                         event_count=0, detection_count=0, report_json=report.model_dump_json()))
+    writer.writerow({'issue_time': issue.isoformat(), 'valid_time': issue.isoformat(), 'lead_hours': 0,
+                         'event_count': 0, 'detection_count': 0, 'report_json': report.model_dump_json()})
     content = stream.getvalue()
     release = ForecastRelease(product='solar-wind-events', release_id=uuid4(), run_id=uuid4(),
         issue_time=issue, published_at=issue, artifacts=[ForecastArtifact(
@@ -237,13 +251,13 @@ def test_speed_serves_CME_from_same_artifact_without_reading_event_release(monke
     from common.schemas.solar_wind_events import CMESpeedOutlook
     issue=pd.Timestamp('2026-10-14T12:00Z')
     valid=issue+pd.offsets.Hour(1)
-    speed=CMESpeedOutlook(model_version='cme-speed-v2',state='available',points=[dict(
-        valid_time=valid,speed_background=400,speed_nominal=800,speed_early=600,speed_late=400,
-        scenario_lower=400,scenario_upper=1000)])
-    quantiles=pd.DataFrame([dict(issue_time=issue,valid_time=valid,lead_hours=1,v_q10=350,v_q50=400,v_q90=450,
-        cme_speed_json=speed.model_dump_json())])
-    thresholds=pd.DataFrame([dict(issue_time=issue,valid_time=valid,lead_hours=1,
-        p_v_ge_450=.1,p_v_ge_500=.05,p_v_ge_600=.01)])
+    speed=CMESpeedOutlook(model_version='cme-speed-v2',state='available',points=[{
+        'valid_time': valid,'speed_background': 400,'speed_nominal': 800,'speed_early': 600,'speed_late': 400,
+        'scenario_lower': 400,'scenario_upper': 1000}])
+    quantiles=pd.DataFrame([{'issue_time': issue,'valid_time': valid,'lead_hours': 1,'v_q10': 350,'v_q50': 400,'v_q90': 450,
+        'cme_speed_json': speed.model_dump_json()}])
+    thresholds=pd.DataFrame([{'issue_time': issue,'valid_time': valid,'lead_hours': 1,
+        'p_v_ge_450': .1,'p_v_ge_500': .05,'p_v_ge_600': .01}])
     monkeypatch.setattr(forecast_products,'read_frames',lambda product:{'plasma_speed_quantile':quantiles,'plasma_speed_threshold':thresholds})
     monkeypatch.setattr(forecasts_client,'read_event_forecast',lambda:pytest.fail('Must not mix releases'))
     result=forecast_products.load_forecast(forecast_products.PRODUCTS['solar-wind-speed'])

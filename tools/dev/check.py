@@ -24,7 +24,7 @@ GO_CONSUMERS = {
     "apps/api/api-go": (),
     "apps/clio/api-go": (),
     "apps/prophet/api-go": (),
-    "apps/prophet/api-go/publicforecast": ("apps/prophet/api-go", "apps/api/api-go"),
+    "packages/common/src/common/publicforecast": ("apps/prophet/api-go", "apps/api/api-go"),
     "packages/clio-contracts/src/clio_contracts/observationcatalog": ("apps/clio/api-go", "apps/api/api-go"),
 }
 

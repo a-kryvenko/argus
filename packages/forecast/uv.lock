@@ -74,21 +74,23 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "alembic", specifier = ">=1.16,<2" },
+    { name = "apscheduler", marker = "extra == 'scheduler'", specifier = ">=3.11.3,<4" },
     { name = "boto3", marker = "extra == 'storage'", specifier = ">=1.43.123" },
+    { name = "pandas", marker = "extra == 'density'", specifier = ">=2.2,<3" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pydantic-settings", specifier = ">2.0.0" },
     { name = "python-dotenv", specifier = ">=1.2.2" },
     { name = "pyyaml" },
+    { name = "sentry-sdk", marker = "extra == 'sentry'", specifier = ">=2.61.1" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0,<3" },
 ]
-provides-extras = ["storage"]
+provides-extras = ["storage", "scheduler", "sentry", "density"]
 
 [package.metadata.requires-dev]
 test = [
-    { name = "common", extras = ["storage"] },
+    { name = "common", extras = ["storage", "sentry"] },
     { name = "pytest", specifier = ">=8,<10" },
     { name = "pytest-xdist", specifier = ">=3,<4" },
-    { name = "sentry-sdk" },
 ]
 
 [[package]]

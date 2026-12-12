@@ -12,7 +12,7 @@ Assign each change to the specialist who owns the behavior. Give each implemente
 | `researcher` | Research methods, experiments, historical evaluation and reproducible findings in `notebooks/` | [Research](./agents/researcher.md) |
 | `reviewer` | Independently inspect each task's result and evidence. Return a verdict and any blocking findings. Do not modify files. | [Reviewer](./agents/reviewer.md) |
 
-For `packages/common` and shared configuration, assign one writer by domain and identify affected consumers. For example, `clio` owns observation definitions in the [observation catalog](../packages/clio-contracts/src/clio_contracts/observationcatalog/catalog.json). A units change can affect both Go APIs and Python readers. `prophet` owns the [forecast catalog](../apps/prophet/api-go/publicforecast/catalog.json) shared by both forecast-serving Go APIs and Python release schemas. Assign any consumer edits to its specialist.
+For `packages/common` and shared configuration, assign one writer by domain and identify affected consumers. For example, `clio` owns observation definitions in the [observation catalog](../packages/clio-contracts/src/clio_contracts/observationcatalog/catalog.json). A units change can affect both Go APIs and Python readers. `prophet` owns the [forecast catalog](../packages/common/src/common/publicforecast/catalog.json) shared by both forecast-serving Go APIs and Python release schemas. Assign any consumer edits to its specialist.
 
 Private cores and research notebooks have their own Git checkouts. Inspect the diff and run the relevant checks in each affected checkout.
 

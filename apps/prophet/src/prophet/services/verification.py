@@ -275,7 +275,7 @@ async def publish_monthly_accuracy(*, deadline, now=None):
 
 
 def _monthly_summary(rows, product, start, now):
-    from common.schemas.forecast_verification import (
+    from prophet.schemas.forecast_verification import (
         ForecastVerification,
         VerificationGroup,
         VerificationLead,

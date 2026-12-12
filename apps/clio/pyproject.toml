@@ -3,7 +3,9 @@ name = "clio"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
-  "common[storage]",
+  "common[storage,scheduler,sentry]",
+  "apscheduler>=3.11.3",
+  "sentry-sdk>=2.61.1",
   "clio-contracts",
   "numpy>=1.26",
   "scipy>=1.14",
@@ -14,12 +16,10 @@ dependencies = [
   "h5netcdf>=1.8.1",
   "h5py>=3.16.0",
   "astropy>=6",
-  "sentry-sdk>=2.61.1",
   "alembic>=1.16,<2",
   "sqlalchemy[asyncio]>=2.0,<3",
   "psycopg[binary]>=3.2,<4",
   "pillow>=11,<13",
-  "apscheduler>=3.11.3",
 ]
 
 [build-system]

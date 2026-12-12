@@ -7,7 +7,8 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from common.exceptions import ConfigurationException
+from prophet.exceptions import ConfigurationException
+
 if TYPE_CHECKING:
     from forecast.calculation import SnapshotService
 

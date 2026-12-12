@@ -1,12 +1,14 @@
 """Read complete Prophet releases over HTTP, with no filesystem/SQL fallback."""
-import io
 import csv
+import io
 import os
 
 import httpx
 import pandas as pd
-from common.schemas.forecast_release import ForecastRelease, PRODUCT_ARTIFACTS
+from common.schemas.forecast_release import PRODUCT_ARTIFACTS, ForecastRelease
+
 from apps.api.tests.reference_public.services.errors import ArtifactNotReadyError
+
 
 def read_event_forecast():
     from common.schemas.solar_wind_events import SolarWindEventForecast
@@ -42,7 +44,9 @@ def read_frames(product: str) -> dict[str, pd.DataFrame]:
 
 
 def read_verification(product: str):
-    from common.schemas.forecast_verification import ForecastVerification
+    from apps.api.tests.reference_public.schemas.forecast_verification import (
+        ForecastVerification,
+    )
     url, token = os.getenv('FORECASTS_URL'), os.getenv('FORECASTS_SERVICE_TOKEN')
     if not url or not token:
         raise ArtifactNotReadyError('Forecast service is not configured')
@@ -70,7 +74,7 @@ async def read_summary():
             response.raise_for_status()
         data = response.json()
         if not isinstance(data, dict):
-            raise ValueError('Invalid summary response')
+            raise TypeError('Invalid summary response')
         return data
-    except (httpx.HTTPError, ValueError):
+    except (httpx.HTTPError, TypeError, ValueError):
         raise ArtifactNotReadyError('Summary is unavailable') from None

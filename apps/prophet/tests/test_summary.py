@@ -18,8 +18,8 @@ from common.schemas.forecast_release import (
     ForecastArtifact,
     ForecastRelease,
 )
-from common.schemas.solar_indices import SolarIndices
 from prophet.config import SummarySettings
+from prophet.schemas.solar_indices import SolarIndices
 from prophet.services import summary as charts
 
 NOW = datetime(2026, 10, 30, 12, 30, tzinfo=UTC)

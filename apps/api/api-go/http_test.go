@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/a-kryvenko/argus/apps/prophet/api-go/publicforecast"
+	"github.com/a-kryvenko/argus/publicforecast"
 )
 
 type document map[string]any

@@ -1,15 +1,23 @@
+# FastAPI interprets Depends and Query defaults as route metadata.
+# ruff: noqa: B008
 """Session-owned monitoring; clients cannot supply another owner's identity."""
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
-from common.schemas.drag_monitor import (
-    DragEvent, DragEventPage, DragMonitorItem, DragOperatorChart, DragProfile, DragProfileInput, DragRun,
-)
-from common.schemas.response import success_response
-
+from api.schemas.response import success_response
 from api.services.authentication import Principal, check_origin, current_user
-from api.services.intelligence.profiles import profile_response, request as forward
+from api.services.intelligence.profiles import profile_response
+from api.services.intelligence.profiles import request as forward
 from api.services.upstream import IntelligenceClient
+from common.schemas.drag_monitor import (
+    DragEvent,
+    DragEventPage,
+    DragMonitorItem,
+    DragOperatorChart,
+    DragProfile,
+    DragProfileInput,
+    DragRun,
+)
+from fastapi import APIRouter, Depends, Query
 
 router = APIRouter(prefix='/dashboard/drag-monitor', tags=['dashboard'])
 

@@ -15,9 +15,9 @@ from clio_contracts.observation import Observation
 from common import config as common_config
 from common.schemas.forecast_release import PRODUCT_ARTIFACTS, ForecastRelease
 from common.schemas.forecast_status import ForecastsStatus
-from common.schemas.forecast_verification import ForecastVerification
 from forecast.inputs import ForecastInputs
 from prophet.db.locks import transaction
+from prophet.schemas.forecast_verification import ForecastVerification
 from prophet.services import verification
 from prophet.services.releases.publication import read_release
 from prophet.services.releases.recording import RunRecorder

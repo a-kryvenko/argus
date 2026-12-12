@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/a-kryvenko/argus/apps/prophet/api-go/publicforecast"
+	"github.com/a-kryvenko/argus/publicforecast"
 )
 
 func smoke(base, expectedUpstream, token string) error {

@@ -1,14 +1,17 @@
+# FastAPI interprets Depends and Query defaults as route metadata.
+# ruff: noqa: B008
 import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
+from api.schemas.response import ApiResponse, success_response
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from apps.api.tests.reference_public.schemas.observations import (
-    CurrentObservations,
     CurrentAdditionalIndices,
+    CurrentObservations,
     IndexHistory,
     IndexLatest,
     ObservationHistory,
@@ -17,7 +20,6 @@ from apps.api.tests.reference_public.schemas.observations import (
     SolarLatest,
 )
 from apps.api.tests.reference_public.services.observations.read import read_observations
-from common.schemas.response import ApiResponse, success_response
 
 router = APIRouter(prefix='/observations', tags=['observations'])
 WIND = ('bx', 'by', 'bz', 'bt', 'v', 'n', 't')
@@ -56,7 +58,7 @@ async def current_observations(response: Response,
     response.headers['Cache-Control'] = 'no-store'
     data = {}
     trend_data = None
-    if trends and set(selected) & set((*WIND, *INDICES)):
+    if trends and set(selected) & {*WIND, *INDICES}:
         trend_data, error = observation_data(await read_observations('summary'), ObservationSummary)
         if error is not None:
             return error
@@ -144,5 +146,5 @@ async def observation_history(
             return error
         data['points'] = [{key: value for key, value in point.items() if key == 'issue_time' or key in selected}
                           for point in hourly['points']
-                          if not bounded or start <= datetime.fromisoformat(point['issue_time'].replace('Z', '+00:00')) < end][-limit:]
+                          if not bounded or start <= datetime.fromisoformat(point['issue_time']) < end][-limit:]
     return success_response(data)

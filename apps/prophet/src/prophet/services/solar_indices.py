@@ -3,8 +3,8 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import text
 
-from common.schemas.solar_indices import SolarIndices
 from prophet.db.session import get_db_session
+from prophet.schemas.solar_indices import SolarIndices
 
 
 async def read_solar_indices():

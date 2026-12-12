@@ -1,6 +1,7 @@
 import pandas as pd
 from clio_contracts.observation import Observation
-from common.schemas.forecast import Forecast
+
+from forecast.schemas import Forecast
 
 
 def observations_to_dataframe(observation: Observation) -> pd.DataFrame:

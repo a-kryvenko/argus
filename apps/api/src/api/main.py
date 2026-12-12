@@ -5,7 +5,6 @@ import sentry_sdk
 from common.config import get_config
 from common.db.session import dispose_engine
 from common.runtime import setup_sentry
-from common.schemas.response import error_response
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,10 +16,10 @@ from api.routers.density_advisory import router as density_advisory_router
 from api.routers.drag_monitor import router as drag_monitor_router
 from api.routers.gic import router as gic_router
 from api.routers.healthcheck import router as healthcheck_router
+from api.schemas.response import error_response
 from api.services.authentication import dashboard_origins
 from api.services.gic import MagnetometerMonitor
 from api.services.upstream import upstream_client
-
 
 PREFIX = '/api/v1'
 

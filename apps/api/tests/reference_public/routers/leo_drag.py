@@ -1,9 +1,13 @@
-from fastapi import APIRouter, HTTPException
+from api.schemas.response import ApiResponse, success_response
 from common.schemas.leo_drag import LeoDragRequest
+from fastapi import APIRouter, HTTPException
+
 from apps.api.tests.reference_public.schemas.leo_drag import LeoDragAssessment
-from common.schemas.response import ApiResponse, success_response
 from apps.api.tests.reference_public.services.errors import ArtifactNotReadyError
-from apps.api.tests.reference_public.services.intelligence.drag import assess_drag, DragDomainError
+from apps.api.tests.reference_public.services.intelligence.drag import (
+    DragDomainError,
+    assess_drag,
+)
 
 router = APIRouter(tags=['risks'])
 

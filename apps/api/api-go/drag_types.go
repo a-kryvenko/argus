@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/a-kryvenko/argus/apps/prophet/api-go/publicforecast"
+	"github.com/a-kryvenko/argus/publicforecast"
 	"time"
 )
 

@@ -1,9 +1,11 @@
+from api.schemas.response import ApiResponse, success_response
 from fastapi import APIRouter, HTTPException
 
 from apps.api.tests.reference_public.schemas.atmospheric_density import DensityForecast
-from common.schemas.response import ApiResponse, success_response
-from apps.api.tests.reference_public.services.forecasts.products import load_density_forecast
 from apps.api.tests.reference_public.services.errors import ArtifactNotReadyError
+from apps.api.tests.reference_public.services.forecasts.products import (
+    load_density_forecast,
+)
 
 router = APIRouter(tags=["forecasts"])
 

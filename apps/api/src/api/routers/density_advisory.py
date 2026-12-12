@@ -1,18 +1,25 @@
+# FastAPI interprets Depends and Query defaults as route metadata.
+# ruff: noqa: B008
 """Session-owned supplied-trajectory density exposure advisory transport."""
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from api.schemas.response import success_response
+from api.services.authentication import Principal, check_origin, current_user
+from api.services.intelligence.profiles import profile_response
+from api.services.intelligence.profiles import request as forward
+from api.services.upstream import IntelligenceClient
 from common.schemas.density_advisory import (
-    AdvisoryEvent, AdvisoryEventPage, AdvisoryItem, AdvisoryProfile,
-    AdvisoryRun, AdvisoryRunSummary, AdvisorySpacecraftInput,
+    AdvisoryEvent,
+    AdvisoryEventPage,
+    AdvisoryItem,
+    AdvisoryProfile,
+    AdvisoryRun,
+    AdvisoryRunSummary,
+    AdvisorySpacecraftInput,
 )
 from common.schemas.forecast_release import ForecastRelease
-from common.schemas.response import success_response
-
-from api.services.authentication import Principal, check_origin, current_user
-from api.services.intelligence.profiles import profile_response, request as forward
-from api.services.upstream import IntelligenceClient
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 router = APIRouter(prefix='/dashboard/density-advisory', tags=['dashboard'])
 SPACECRAFT_VALIDATION_ERROR = 'Invalid spacecraft parameters. Check orbital parameters, optional properties and density ratio thresholds.'

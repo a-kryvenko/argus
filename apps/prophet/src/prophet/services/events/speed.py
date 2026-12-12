@@ -3,14 +3,14 @@ import hashlib
 import io
 import logging
 
-from common.exceptions import ConfigurationException
+from prophet.exceptions import ConfigurationException
 
 logger = logging.getLogger(__name__)
 
 
 def calculate_speed(request, events, *, baseline=None):
     entry=request.registry.get('solar_event_speed')
-    unavailable=dict(model_version='cme-speed-v2',state='unavailable')
+    unavailable={'model_version': 'cme-speed-v2','state': 'unavailable'}
     source=request.inputs.solar_wind_events
     if source is None or not (any(p.endpoint in ('CME', 'WSAEnlilSimulations') and
                                  p.received_at <= request.inputs.as_of for p in source.polls)
@@ -19,14 +19,20 @@ def calculate_speed(request, events, *, baseline=None):
     if not entry:
         return dict(unavailable,reason='CME speed model is not configured')
     try:
+        from datetime import UTC
+
         import joblib
         import pandas as pd
         from forecast.calculation import calculate_snapshot
-        from forecast_core.inference.plasma.speed.dlinear_proswin import DlinearProswinPlasmaSpeedQuantileFS
-        from forecast_core.solar_events.speed_model import speed_outlook as forecast_cme_speed
+        from forecast_core.inference.plasma.speed.dlinear_proswin import (
+            DlinearProswinPlasmaSpeedQuantileFS,
+        )
         from forecast_core.solar_events.artifacts import cme_speed_model_bytes
+        from forecast_core.solar_events.speed_model import (
+            speed_outlook as forecast_cme_speed,
+        )
+
         from prophet.services.generation.models import load_model
-        from datetime import UTC
         path=request.workdir/'data/models'/(entry['model']+'.joblib')
         content=path.read_bytes() if path.is_file() else cme_speed_model_bytes(entry['model'])
         sha=hashlib.sha256(content).hexdigest()
@@ -52,17 +58,18 @@ def calculate_speed(request, events, *, baseline=None):
 def attach_speed_outlook(request, result):
     """Store the scenario with its own baseline release, never from another run."""
     from common.schemas.solar_wind_events import CMESpeedOutlook
+
     from prophet.services.events.arrival import forecast_events
     inputs=request.inputs
     if inputs.solar_wind_events is None:
-        output=dict(model_version='cme-speed-v2',state='unavailable',reason='Event inputs unavailable')
+        output={'model_version': 'cme-speed-v2','state': 'unavailable','reason': 'Event inputs unavailable'}
     else:
         try:
             report=forecast_events(inputs,registry=request.registry)
             output=calculate_speed(request,report.events,baseline=result)
         except ValueError:
             logger.exception('Normalized event inputs unavailable; retaining background speed')
-            output=dict(model_version='cme-speed-v2',state='unavailable',reason='Normalized event inputs unavailable')
+            output={'model_version': 'cme-speed-v2','state': 'unavailable','reason': 'Normalized event inputs unavailable'}
     outlook=CMESpeedOutlook.model_validate(output)
     result.frame['cme_speed_json']=''
     result.frame.loc[result.frame.index[0],'cme_speed_json']=outlook.model_dump_json()
@@ -73,9 +80,12 @@ def attach_speed_outlook(request, result):
 def integrate_speed_forecast(request, results, services, outlook):
     """Apply one same-issue CME increment to speed quantiles and probabilities."""
     import json
+
     import numpy as np
     import pandas as pd
-    from forecast_core.solar_events.speed_distribution import translated_speed_probabilities
+    from forecast_core.solar_events.speed_distribution import (
+        translated_speed_probabilities,
+    )
 
     policy = request.registry.get('solar_event_speed', {}).get('integration', {})
     if not policy.get('enabled', False):
@@ -109,7 +119,9 @@ def integrate_speed_forecast(request, results, services, outlook):
         bundle = services['plasma_speed_threshold'].models_bundle
         translation_frame = p
         if bundle.get('format') in ('proswin_revalidated', 'proswin_revalidated_raw'):
-            from forecast_core.inference.plasma.speed.dlinear_proswin import select_predictions
+            from forecast_core.inference.plasma.speed.dlinear_proswin import (
+                select_predictions,
+            )
             known = select_predictions(pd.Timestamp(q.issue_time.iloc[0]), pd.to_datetime(p.valid_time, utc=True),
                 request.inputs.proswin_predictions,
                 ready_at=request.inputs.proswin_ready_at or request.inputs.as_of,
@@ -126,17 +138,17 @@ def integrate_speed_forecast(request, results, services, outlook):
     q['v_background_q50'] = background
     outlook.integrated_into_speed = True
     q.loc[q.index[0], 'cme_speed_json'] = outlook.model_dump_json()
-    integration = dict(version=version, peak_weight=1., window_width_multiplier=1.,
-        late_extension_hours=12., corrected_hours=int(active.sum()), source_state=outlook.state,
-        cme_model_sha256=outlook.model_sha256,
-        uncertainty='Conditional translation of background residuals; CME timing/amplitude uncertainty is not calibrated')
+    integration = {'version': version, 'peak_weight': 1., 'window_width_multiplier': 1.,
+        'late_extension_hours': 12., 'corrected_hours': int(active.sum()), 'source_state': outlook.state,
+        'cme_model_sha256': outlook.model_sha256,
+        'uncertainty': 'Conditional translation of background residuals; CME timing/amplitude uncertainty is not calibrated'}
     # Commit both outputs together after the entire distribution has been checked.
     quantiles.frame, probabilities.frame = q, p
     for result in (quantiles, probabilities):
-        identity = dict(background_sha256=result.model_info['sha256'],
-            arrival_model=request.registry.get('cme_arrival', {}).get('model', 'argus-cme-arrival-enlil-v1'),
-            cme_model_sha256=request.registry['solar_event_speed']['sha256'],
-            integration_version=integration['version'], peak_weight=1., late_extension_hours=12.)
+        identity = {'background_sha256': result.model_info['sha256'],
+            'arrival_model': request.registry.get('cme_arrival', {}).get('model', 'argus-cme-arrival-enlil-v1'),
+            'cme_model_sha256': request.registry['solar_event_speed']['sha256'],
+            'integration_version': integration['version'], 'peak_weight': 1., 'late_extension_hours': 12.}
         result.model_info.update(background_model=dict(result.model_info), cme_integration=integration,
             model=result.model_info['model']+('+cme-arc-v3' if version == 'cme-arrival-arc-v3' else '+cme-window-v2'),
             sha256=hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest(),

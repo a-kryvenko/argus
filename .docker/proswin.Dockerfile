@@ -13,7 +13,6 @@ WORKDIR /var/www
 
 COPY packages/common/src /var/www/packages/common/src
 COPY packages/clio-contracts/src /var/www/packages/clio-contracts/src
-COPY apps/prophet/api-go/publicforecast/catalog.json /var/www/apps/prophet/api-go/publicforecast/catalog.json
 COPY packages/forecast/src /var/www/packages/forecast/src
 COPY packages/forecast-core/src/forecast_core/models/proswin.py /var/www/packages/forecast-core/src/forecast_core/models/proswin.py
 COPY apps/prophet/src /var/www/apps/prophet/src

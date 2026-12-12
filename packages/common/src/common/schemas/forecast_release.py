@@ -2,14 +2,21 @@
 import csv
 import hashlib
 import io
+import json
 import math
 from datetime import datetime, timedelta
+from importlib.resources import files
 from typing import Literal
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
-from common.publicforecast import FAST_L1_RELEASES, PRODUCT_ARTIFACTS
+_PRODUCTS = json.loads(files('common').joinpath('publicforecast', 'catalog.json').read_text(encoding='utf-8'))['products']
+PRODUCT_ARTIFACTS = {
+    item['name']: tuple(item.get('artifacts') or [var['artifact'] for var in item['variables']])
+    for item in _PRODUCTS if item['format'] != 'fast'
+}
+FAST_L1_RELEASES = {item['name']: tuple(item['artifacts']) for item in _PRODUCTS if item['format'] == 'fast'}
 
 FAST_L1_PRODUCT = 'geomagnetic-fast-l1'
 FAST_BT_PRODUCT = 'hmf-fast-l1'

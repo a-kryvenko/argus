@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/a-kryvenko/argus/apps/prophet/api-go/publicforecast"
+	"github.com/a-kryvenko/argus/publicforecast"
 )
 
 func TestSpeedPreparedL1PointExpiresAndRetainsScheduledDistribution(t *testing.T) {

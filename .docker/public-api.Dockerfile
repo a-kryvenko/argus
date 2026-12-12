@@ -2,7 +2,7 @@ FROM golang:1.26-alpine AS build
 
 WORKDIR /src/apps/api/api-go
 COPY apps/api/api-go/go.mod apps/api/api-go/go.sum ./
-COPY apps/prophet/api-go/publicforecast /src/apps/prophet/api-go/publicforecast
+COPY packages/common/src/common/publicforecast /src/packages/common/src/common/publicforecast
 COPY packages/clio-contracts/src/clio_contracts/observationcatalog /src/packages/clio-contracts/src/clio_contracts/observationcatalog
 RUN go mod download
 COPY apps/api/api-go/*.go ./

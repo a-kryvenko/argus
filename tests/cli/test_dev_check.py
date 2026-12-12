@@ -143,12 +143,12 @@ def test_lint_uses_existing_changed_files_and_go_packages_before_tests(repo):
 
 
 def test_shared_forecast_catalog_checks_python_and_go_consumers(repo):
-    catalog = repo / 'apps/prophet/api-go/publicforecast/catalog.json'
+    catalog = repo / 'packages/common/src/common/publicforecast/catalog.json'
     catalog.parent.mkdir(parents=True)
     catalog.write_text('{}')
     result = check(repo, '--explain')
     assert result.returncode == 0, result.stderr
-    for module in ('apps/prophet/api-go/publicforecast', 'apps/prophet/api-go', 'apps/api/api-go'):
+    for module in ('packages/common/src/common/publicforecast', 'apps/prophet/api-go', 'apps/api/api-go'):
         assert f'go -C {module} test ./...' in result.stdout
     assert '--project packages/common' in result.stdout
     assert '--project apps/prophet' in result.stdout

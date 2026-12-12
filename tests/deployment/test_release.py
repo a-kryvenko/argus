@@ -1,11 +1,11 @@
 """Check current release bundles, image planning and CI handoff."""
 import importlib.util
 import json
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -60,8 +60,8 @@ def test_registry_lookup_distinguishes_cache_misses_from_failures(monkeypatch, e
     ('apps/clio/api-go/history.go', {'clio-api'}),
     ('.docker/clio-api.Dockerfile', {'clio-api'}),
     ('apps/prophet/api-go/releases.go', {'prophet-api'}),
-    ('apps/prophet/api-go/publicforecast/catalog.go', {'prophet-api', 'public-api'}),
-    ('apps/prophet/api-go/publicforecast/catalog.json',
+    ('packages/common/src/common/publicforecast/catalog.go', {'prophet-api', 'public-api'}),
+    ('packages/common/src/common/publicforecast/catalog.json',
      {'prophet-api', 'public-api', 'api', 'clio', 'prophet', 'proswin', 'intelligence'}),
     ('.docker/prophet-api.Dockerfile', {'prophet-api'}),
     ('apps/web/src/app/page.tsx', {'frontend'}),
@@ -193,7 +193,7 @@ def test_demo_rebuild_exports_only_after_success(release_source, arguments, stat
         'exec python3 "$@"\n'
     )
     notebook_python.chmod(0o755)
-    result = subprocess.run([str(release_source / 'argus'), 'demo', *arguments], cwd=release_source.parent)
+    result = subprocess.run([str(release_source / 'argus'), 'demo', *arguments], cwd=release_source.parent, check=False)
     assert result.returncode == status
     assert (release_source / 'notebook-calls').read_text() == ' '.join(['-m', 'notebooks.workflows.demo.rebuild', *arguments]) + '\n'
     assert (release_source / 'data/demo/hourly/current.json').is_file() == exports

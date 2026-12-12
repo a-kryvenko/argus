@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/a-kryvenko/argus/apps/prophet/api-go/publicforecast"
+	"github.com/a-kryvenko/argus/publicforecast"
 )
 
 const metricsPath = "/internal/v1/public-forecast-metrics/"

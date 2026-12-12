@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/a-kryvenko/argus/apps/prophet/api-go/publicforecast"
+	"github.com/a-kryvenko/argus/publicforecast"
 	"github.com/jackc/pgx/v5"
 )
 

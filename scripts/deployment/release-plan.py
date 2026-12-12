@@ -30,9 +30,10 @@ def _default_service_files(service: str) -> list:
         f"apps/{service}/alembic.ini"
     ] + _default_files(service, "apps")
 
+PUBLIC_FORECAST_MODULE = "packages/common/src/common/publicforecast"
+
 _PACKAGES_TRACKABLE_FILES = {
-    "common": _default_files("common", "packages")
-        + ["apps/prophet/api-go/publicforecast/catalog.json"],
+    "common": _default_files("common", "packages"),
     "clio-contracts": _default_files("clio-contracts", "packages"),
     "forecast": _default_files("forecast", "packages"),
     "forecast-core": _default_files("forecast-core", "packages"),
@@ -62,7 +63,7 @@ SERVICES_TRACKABLE_FILES = {
     "clio-api": ["apps/clio/api-go", "./.docker/clio-api.Dockerfile", "packages/clio-contracts/src/clio_contracts/observationcatalog"],
     "public-api": [
         "apps/api/api-go", "./.docker/public-api.Dockerfile",
-        "apps/prophet/api-go/publicforecast",
+        PUBLIC_FORECAST_MODULE,
         "packages/clio-contracts/src/clio_contracts/observationcatalog",
     ],
     "prophet": _default_service_files("prophet")
@@ -72,12 +73,11 @@ SERVICES_TRACKABLE_FILES = {
         + _PACKAGES_TRACKABLE_FILES["forecast-core"]
         + ["./.docker/prophet.Dockerfile"]
     ,
-    "prophet-api": ["apps/prophet/api-go", "./.docker/prophet-api.Dockerfile"],
+    "prophet-api": ["apps/prophet/api-go", "./.docker/prophet-api.Dockerfile", PUBLIC_FORECAST_MODULE],
     "proswin": [
         "apps/prophet/src",
         "packages/common/src",
         "packages/clio-contracts/src",
-        "apps/prophet/api-go/publicforecast/catalog.json",
         "packages/forecast/src",
         "packages/forecast-core/src/forecast_core/models/proswin.py",
         "./.docker/proswin.Dockerfile"
@@ -142,6 +142,11 @@ def _find_important_files(p: str, files: set):
         return
 
     for _root, _dirs, _files in os.walk(p):
+        # Python services package the catalog. The Go APIs track the whole module
+        # by listing its directory directly.
+        if "publicforecast" in _dirs and Path(_root, "publicforecast") == ROOT / PUBLIC_FORECAST_MODULE:
+            _dirs.remove("publicforecast")
+            _find_important_files(f"{PUBLIC_FORECAST_MODULE}/catalog.json", files)
         _dirs[:] = [
             d for d in _dirs
             if d not in _IGNORED_ITEMS and not d.endswith(".egg-info")

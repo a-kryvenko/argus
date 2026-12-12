@@ -13,18 +13,21 @@ dependencies = [
 
 [project.optional-dependencies]
 storage = ["boto3>=1.43.123"]
+scheduler = ["apscheduler>=3.11.3,<4"]
+sentry = ["sentry-sdk>=2.61.1"]
+density = ["pandas>=2.2,<3"]
 
 [tool.setuptools.package-dir]
 "" = "src"
 
 [tool.setuptools.package-data]
-"common.publicforecast" = ["catalog.json"]
+common = ["publicforecast/catalog.json"]
 
 [tool.uv.workspace]
 members = []
 
 [dependency-groups]
-test = ["pytest>=8,<10", "pytest-xdist>=3,<4", "sentry-sdk", "common[storage]"]
+test = ["pytest>=8,<10", "pytest-xdist>=3,<4", "common[storage,sentry]"]
 
 [build-system]
 requires = ["setuptools>=68"]

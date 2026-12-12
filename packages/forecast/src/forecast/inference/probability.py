@@ -1,8 +1,9 @@
 """Contract and output conversion for exceedance probability services."""
 from abc import ABC, abstractmethod
 
-from common.schemas.forecast import Forecast, ForecastPoint
 import pandas as pd
+
+from forecast.schemas import Forecast, ForecastPoint
 
 
 class ProbabilityFS(ABC):

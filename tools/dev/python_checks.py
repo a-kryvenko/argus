@@ -75,9 +75,7 @@ def _pytest_targets(path: str, root: Path) -> Iterator[tuple[str, str]]:
         for project in (*APPS, COMMON):
             yield project, project + "/tests"
         return
-    if path == "apps/prophet/api-go/publicforecast/catalog.json":
-        owner = COMMON  # Also packaged by common.publicforecast via a symlink.
-    elif path == "configs/models_registry.yaml" or path.startswith(("configs/models/", "configs/evaluations/")):
+    if path == "configs/models_registry.yaml" or path.startswith(("configs/models/", "configs/evaluations/")):
         for project in ("apps/api", "apps/prophet", "apps/intelligence"):
             yield project, project + "/tests"
         return

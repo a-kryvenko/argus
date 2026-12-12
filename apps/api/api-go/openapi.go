@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/a-kryvenko/argus/apps/prophet/api-go/publicforecast"
 	"github.com/a-kryvenko/argus/observationcatalog"
+	"github.com/a-kryvenko/argus/publicforecast"
 	"github.com/danielgtaylor/huma/v2"
 )
 

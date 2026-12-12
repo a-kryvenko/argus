@@ -1,7 +1,7 @@
 """Return the public summary prepared by Prophet."""
+from api.schemas.response import ApiResponse, success_response
 from fastapi import APIRouter, HTTPException, Response
 
-from common.schemas.response import ApiResponse, success_response
 from apps.api.tests.reference_public.services.errors import ArtifactNotReadyError
 from apps.api.tests.reference_public.services.forecasts.client import read_summary
 

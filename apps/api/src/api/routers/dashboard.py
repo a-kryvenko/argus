@@ -1,31 +1,52 @@
-from datetime import UTC, datetime
+# FastAPI interprets Depends and Query defaults as route metadata.
+# ruff: noqa: B008
 import math
 import os
 import secrets
+from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from api.schemas.dashboard import Credentials, UserCreate, UserUpdate
-from sqlalchemy import delete, func, select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from api.db.session import get_request_db_session
 from api.db.models.dashboard import Group, Session, User
+from api.db.session import get_request_db_session
+from api.schemas.dashboard import Credentials, UserCreate, UserUpdate
+from api.schemas.response import success_response
 from api.services.authentication import (
-    COOKIE, DUMMY_HASH, LOGIN_LIMIT, LOGIN_WINDOW, SESSION_LIFETIME, Principal, check_origin, current_user,
-    digest, hash_password, password_work, prune_expired_sessions, require, reserve_login_attempt, verify_password,
+    COOKIE,
+    DUMMY_HASH,
+    LOGIN_LIMIT,
+    LOGIN_WINDOW,
+    SESSION_LIFETIME,
+    Principal,
+    check_origin,
+    current_user,
+    digest,
+    hash_password,
+    password_work,
+    prune_expired_sessions,
+    require,
+    reserve_login_attempt,
+    verify_password,
 )
 from api.services.dashboard_users import (
-    MANAGE_USERS, authorize_user_change, create_user, update_user as change_user, user_info, users_info,
+    MANAGE_USERS,
+    authorize_user_change,
+    create_user,
+    user_info,
+    users_info,
 )
-from common.schemas.response import success_response
+from api.services.dashboard_users import (
+    update_user as change_user,
+)
 from api.services.upstream import MonitoringClient
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix='/dashboard', tags=['dashboard'])
 
 
 def cookie_options():
-    return dict(httponly=True, secure=os.getenv('DASHBOARD_COOKIE_SECURE', 'true').lower() != 'false',
-                samesite='strict', path='/')
+    return {'httponly': True, 'secure': os.getenv('DASHBOARD_COOKIE_SECURE', 'true').lower() != 'false',
+                'samesite': 'strict', 'path': '/'}
 
 
 @router.post('/login', dependencies=[Depends(check_origin)])

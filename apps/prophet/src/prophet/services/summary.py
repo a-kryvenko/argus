@@ -1,7 +1,5 @@
 """Build the public summary, calculate risks and publish SVGs in S3."""
 import asyncio
-import csv
-import io
 import json
 import logging
 import math
@@ -16,7 +14,11 @@ import httpx
 from clio_contracts.sdo_browse import SDOBrowseCatalog
 from common.config import get_config
 from common.data import datamanager
-from common.schemas.forecast_release import PREDICTION_COLUMNS, ForecastRelease
+from common.schemas.forecast_release import (
+    PREDICTION_COLUMNS,
+    ForecastRelease,
+    forecast_csv_reader,
+)
 from common.schemas.solar_wind_events import SolarWindEventForecast
 
 from prophet.config import load_config
@@ -155,7 +157,7 @@ def render_charts(releases, current, histories, levels, now):
     for metric, (release, artifact, (_, median, threshold_columns, southward)) in selected.items():
         thresholds = sorted(threshold_columns)
         future = {}
-        for row in csv.DictReader(io.StringIO(artifact.csv_text)):
+        for row in forecast_csv_reader(artifact.csv_text):
             valid = timestamp(row['valid_time'])
             if valid <= now:
                 continue
@@ -278,7 +280,7 @@ async def read_event_forecast():
     release = await _read_summary_release('solar-wind-events')
     if release is None:
         return None
-    row = next(csv.DictReader(io.StringIO(release.artifacts[0].csv_text)))
+    row = next(forecast_csv_reader(release.artifacts[0].csv_text))
     return SolarWindEventForecast.model_validate_json(row['report_json'])
 
 

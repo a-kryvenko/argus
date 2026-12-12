@@ -46,6 +46,15 @@ PREDICTION_COLUMNS = {
 MAX_ARTIFACT_BYTES = 32 * 1024 * 1024
 
 
+def forecast_csv_reader(csv_text: str) -> csv.DictReader:
+    """Read CSV from a size-bounded forecast artifact."""
+    # Event reports place JSON in a single field. The CSV limit is shared by
+    # readers, so raise it to the artifact limit without lowering it later.
+    if csv.field_size_limit() < MAX_ARTIFACT_BYTES:
+        csv.field_size_limit(MAX_ARTIFACT_BYTES)
+    return csv.DictReader(io.StringIO(csv_text))
+
+
 class ForecastArtifact(BaseModel):
     name: str
     sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
@@ -55,7 +64,7 @@ class ForecastArtifact(BaseModel):
     model_info: dict
 
     def issue_time(self) -> datetime:
-        reader = csv.DictReader(io.StringIO(self.csv_text))
+        reader = forecast_csv_reader(self.csv_text)
         if reader.fieldnames != self.columns or len(set(self.columns)) != len(self.columns):
             raise ValueError('Artifact columns do not match')
         interval = FAST_INTERVAL_HOURS.get(self.name)

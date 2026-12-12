@@ -1,9 +1,11 @@
 """Verify the forecast writer against a disposable PostgreSQL and SeaweedFS."""
+import csv
 import gzip
 import hashlib
 import json
 from argparse import Namespace
 from datetime import UTC, datetime, timedelta
+from io import StringIO
 from unittest.mock import AsyncMock
 
 import pytest
@@ -11,14 +13,16 @@ from botocore.exceptions import ClientError
 from clio_contracts.observation import Observation
 from common import config as common_config
 from common.data import datamanager
+from common.schemas.solar_wind_events import SolarWindEventForecast
 from forecast.inputs import ForecastInputs
 from prophet.commands import artifact_storage, backfill_artifact_issue_time
-from prophet.services import verification
+from prophet.services import summary, verification
 from prophet.services.generation import cycle
 from prophet.services.generation.service import GenerationFailed
 from prophet.services.inputs import loader
 from prophet.services.releases.publication import read_release
 from prophet.services.releases.recording import RunRecorder
+from psycopg.types.json import Jsonb
 
 from tests.support.database import runtime
 
@@ -264,3 +268,53 @@ async def test_unreadable_failed_artifact_is_deferred_only_without_a_release(
         assert conn.execute('SELECT csv_gzip,object_key,issue_time FROM prophet.forecast_artifact').fetchone() == (
             damaged, None, None,
         )
+
+
+async def test_large_event_report_migrates_and_can_be_read(recorder_setup, forecast_s3, monkeypatch, capsys):
+    dsn, passwords, config, writer = recorder_setup
+    monkeypatch.setenv('ARGUS_WORKDIR', str(config.workdir))
+    monkeypatch.setenv('PROPHET_ARTIFACT_STORAGE', 's3')
+    issue = datetime(2026, 9, 13, tzinfo=UTC)
+    clock = issue.isoformat()
+    report = SolarWindEventForecast(
+        issue_time=issue, source_status={}, l1_detections=[],
+        events=[{'event_id': str(index), 'kind': 'cme', 'status': 'detected',
+                 'source': 'DONKI', 'available_at': clock} for index in range(1200)],
+    )
+    report_json = report.model_dump_json()
+    assert len(report_json) > 128 * 1024
+    columns = ['issue_time', 'valid_time', 'lead_hours', 'event_count', 'detection_count', 'report_json']
+    stream = StringIO()
+    csv_writer = csv.writer(stream)
+    csv_writer.writerow(columns)
+    csv_writer.writerow((clock, clock, 0, len(report.events), 0, report_json))
+    content = stream.getvalue().encode()
+    compressed = gzip.compress(content, mtime=0)
+    product = 'solar-wind-events'
+    name = 'solar_wind_events'
+    old = await RunRecorder.begin(product, 'manual', config, writer=writer)
+    await old.finish(error=ValueError('Legacy run failed'))
+    with runtime(dsn, 'prophet', passwords) as conn:
+        conn.execute("""INSERT INTO prophet.forecast_artifact
+            (run_id,name,status,created_at,csv_gzip,sha256,row_count,columns,model_info)
+            VALUES (%s,%s,'stored',now(),%s,%s,1,%s,'{}')""",
+            (old.run_id, name, compressed, hashlib.sha256(content).hexdigest(), Jsonb(columns)))
+    fresh = await RunRecorder.begin(product, 'manual', config, writer=writer)
+    old_key, fresh_key = (f'prophet/forecasts/{product}/{run_id}/{name}.csv.gz'
+                          for run_id in (old.run_id, fresh.run_id))
+    try:
+        with monkeypatch.context() as storage:
+            storage.setattr(datamanager, 's3_client', forecast_s3)
+            assert await artifact_storage.run(Namespace(batch=1, dry_run=False)) == 0
+            result = json.loads(capsys.readouterr().out)
+            assert (result['migrated'], result['remaining']) == (1, 0)
+            await fresh.store(name, content, {}, 1, columns)
+            await fresh.finish()
+        with runtime(dsn, 'prophet', passwords) as conn:
+            assert conn.execute("""SELECT object_key,issue_time,csv_gzip FROM prophet.forecast_artifact
+                WHERE run_id=%s""", (old.run_id,)).fetchone() == (old_key, issue, None)
+        assert datamanager.read_file('argus-private', old_key) == compressed
+        assert await summary.read_event_forecast() == report
+    finally:
+        for key in (old_key, fresh_key):
+            forecast_s3.delete_object(Bucket='argus-private', Key=key)

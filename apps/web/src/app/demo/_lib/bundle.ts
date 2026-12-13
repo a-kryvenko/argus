@@ -1,11 +1,13 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { products, productsBySlug } from '@/forecast/products';
+import { productsBySlug } from '@/forecast/products';
 import { LEGACY_REPLAY_OFFSETS, parseOffset, type DemoIssue, type DemoManifest, type DemoPageBundle } from './replay';
 
 type DemoSection = { key?: string; product?: string; includeObservations?: boolean; includeDensity?: boolean };
 
+// The Now page combines three hourly releases; the other sections each read one directory.
+const NOW_KEY = 'now';
 const emptyIssue = JSON.stringify({ forecast: null, solarEvents: null, densityReleases: {} } satisfies DemoIssue);
 
 function demoDirectory() {
@@ -16,8 +18,8 @@ function demoDirectory() {
 }
 
 export function isDemoSectionPath(sectionPath: string): boolean {
-  return ['/', '/forecast', '/risk/drag', '/risk/gic', '/forecast/solar-events'].includes(sectionPath) ||
-    (sectionPath.startsWith('/forecast/') && Object.hasOwn(productsBySlug, sectionPath.slice('/forecast/'.length)));
+  return ['/', '/forecasts', '/impacts/satellite-drag', '/impacts/power-grid', '/forecasts/solar-events'].includes(sectionPath) ||
+    (sectionPath.startsWith('/forecasts/') && Object.hasOwn(productsBySlug, sectionPath.slice('/forecasts/'.length)));
 }
 
 export function isDemoVersion(version: unknown): version is string {
@@ -25,15 +27,14 @@ export function isDemoVersion(version: unknown): version is string {
 }
 
 function demoSection(manifest: DemoManifest, sectionPath: string): DemoSection {
-  if (sectionPath === '/risk/drag') return { key: 'leo', includeDensity: manifest.density_scenario_available };
-  if (sectionPath === '/forecast/solar-events') return { key: 'solar-events' };
+  if (sectionPath === '/impacts/satellite-drag') return { key: 'leo', includeDensity: manifest.density_scenario_available };
+  if (sectionPath === '/forecasts/solar-events') return { key: 'solar-events' };
   const available = manifest.available_variables_by_product;
-  if (sectionPath === '/risk/gic') {
+  if (sectionPath === '/impacts/power-grid') {
     return { key: Object.hasOwn(available, 'geomagnetic-activity') ? 'geomagnetic-activity' : undefined };
   }
-  const product = sectionPath === '/'
-    ? products.find(product => Object.hasOwn(available, product.slug))?.slug
-    : sectionPath.startsWith('/forecast/') ? sectionPath.slice('/forecast/'.length) : undefined;
+  if (sectionPath === '/') return { key: NOW_KEY, includeObservations: true };
+  const product = sectionPath.startsWith('/forecasts/') ? sectionPath.slice('/forecasts/'.length) : undefined;
   return { product, key: product && Object.hasOwn(available, product) ? product : undefined, includeObservations: !!product };
 }
 
@@ -74,6 +75,22 @@ function readIssue(directory: string, key: string, offset: number) {
   return readFile(path.join(directory, key, `${offset}.json`), 'utf8');
 }
 
+async function readNowIssue(directory: string, manifest: DemoManifest, offset: number) {
+  // A published hour exists for every product directory (gaps are null releases), so a
+  // missing file means the archive was pruned and is reported like any other missing hour.
+  const read = async (key: string) => Object.hasOwn(manifest.available_variables_by_product, key) || key === 'solar-events'
+    ? JSON.parse(await readIssue(directory, key, offset)) as DemoIssue : null;
+  const [geomagnetic, speed, events] = await Promise.all([read('geomagnetic-activity'), read('solar-wind-speed'), read('solar-events')]);
+  return JSON.stringify({
+    forecast: null, solarEvents: events?.solarEvents ?? null, densityReleases: {},
+    outlook: { geomagnetic: geomagnetic?.forecast ?? null, speed: speed?.forecast ?? null },
+  } satisfies DemoIssue);
+}
+
+function readSectionIssue(directory: string, manifest: DemoManifest, key: string, offset: number) {
+  return key === NOW_KEY ? readNowIssue(directory, manifest, offset) : readIssue(directory, key, offset);
+}
+
 export async function readDemoBundle(sectionPath: string, offsetText: string | null): Promise<DemoPageBundle | null> {
   try {
     const root = demoDirectory();
@@ -87,7 +104,7 @@ export async function readDemoBundle(sectionPath: string, offsetText: string | n
     const [observations, density_scenario, issue] = await Promise.all([
       includeObservations ? readJson<DemoPageBundle['observations']>(path.join(directory, 'observations.json')) : [],
       includeDensity ? readJson<DemoPageBundle['density_scenario']>(path.join(directory, 'density.json')) : undefined,
-      key ? readIssue(directory, key, offset) : null,
+      key ? readSectionIssue(directory, manifest, key, offset) : null,
     ]);
     return {
       version: manifest.version,
@@ -122,7 +139,7 @@ export async function readDemoIssue(sectionPath: string, offset: number, version
       const { key } = demoSection(manifest, sectionPath);
       if (!key) return { body: emptyIssue };
       try {
-        return { body: await readIssue(directory, key, offset) };
+        return { body: await readSectionIssue(directory, manifest, key, offset) };
       } catch (error) {
         if (!isMissing(error)) throw error;
       }

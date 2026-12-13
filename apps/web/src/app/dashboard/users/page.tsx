@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { PageHeader } from "@/components/ui/Page";
 import { Loader2, Pencil, Plus, ShieldCheck, UsersRound } from "lucide-react";
 import { Button } from "@/app/dashboard/_components/ui/button";
 import { Badge } from "@/app/dashboard/_components/ui/badge";
@@ -26,7 +27,6 @@ import {
 import {
   EmptyState,
   Message,
-  PageHeading,
   Pagination,
   selectClass,
   TableLoading,
@@ -83,10 +83,10 @@ export default function Users() {
   }
   return (
     <>
-      <PageHeading
+      <PageHeader
         title="Users & access"
         description="Manage workspace accounts and the groups that control their access."
-        action={
+        actions={
           <Button disabled={loading || !!error} onClick={() => edit(null)}>
             <Plus className="mr-2 size-4" />
             Create user

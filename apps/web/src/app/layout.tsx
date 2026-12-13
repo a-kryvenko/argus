@@ -3,9 +3,21 @@ import localFont from "next/font/local";
 import "./globals.css";
 
 const font = localFont({
-  src: "../fonts/GeistVF.woff",
+  src: "../fonts/GeistVF.woff2",
   display: "swap",
   weight: "100 900",
+  variable: "--font-sans",
+});
+
+// Geist and Geist Mono 1.10 (SIL OFL 1.1, see fonts/OFL.txt) from the `geist` package.
+const mono = localFont({
+  src: "../fonts/GeistMonoVF.woff2",
+  display: "swap",
+  weight: "100 900",
+  variable: "--font-mono",
+  // Keep aligned columns while the font loads or if it fails.
+  adjustFontFallback: false,
+  fallback: ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
 });
 
 export const metadata: Metadata = {
@@ -30,7 +42,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className={font.className}>{children}</body>
+      <body className={`${font.className} ${font.variable} ${mono.variable}`}>{children}</body>
     </html>
   );
 }

@@ -2,42 +2,42 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Tailwind preflight is disabled. Theme/reset only the dashboard, including portals. */
+/* Tailwind preflight is disabled. Theme/reset only the dashboard, including portals.
+   shadcn variable names map onto the shared tokens in app/globals.css. */
 .dashboard {
-  --background: 212 29% 9%;
-  --foreground: 208 35% 93%;
-  --card: 212 29% 12%;
-  --card-foreground: 208 35% 93%;
-  --popover: 211 29% 15%;
-  --popover-foreground: 208 35% 93%;
-  --primary: 206 58% 70%;
-  --primary-foreground: 212 35% 12%;
-  --secondary: 211 28% 19%;
-  --secondary-foreground: 208 35% 93%;
-  --muted: 213 25% 16%;
-  --muted-foreground: 210 19% 65%;
-  --accent: 210 30% 21%;
-  --accent-foreground: 208 35% 93%;
-  --destructive: 0 63% 45%;
-  --destructive-foreground: 0 0% 100%;
-  --border: 211 23% 21%;
-  --input: 210 22% 28%;
-  --ring: 206 58% 70%;
-  --sidebar-background: 214 29% 9%;
-  --sidebar-foreground: 210 20% 72%;
-  --sidebar-primary: 206 58% 70%;
-  --sidebar-primary-foreground: 212 35% 12%;
-  --sidebar-accent: 212 28% 16%;
-  --sidebar-accent-foreground: 208 35% 95%;
-  --sidebar-border: 212 28% 16%;
-  --sidebar-ring: 206 58% 70%;
-  --radius: 0.25rem;
+  --background: var(--c-bg);
+  --foreground: var(--c-text);
+  --card: var(--c-surface);
+  --card-foreground: var(--c-text);
+  --popover: var(--c-surface-raised);
+  --popover-foreground: var(--c-text);
+  --primary: var(--c-accent);
+  --primary-foreground: var(--c-surface);
+  --secondary: var(--c-selected);
+  --secondary-foreground: var(--c-text);
+  --muted: var(--c-surface-hover);
+  --muted-foreground: var(--c-text-muted);
+  --accent: var(--c-selected);
+  --accent-foreground: var(--c-text);
+  --destructive: var(--c-danger-solid);
+  --destructive-foreground: var(--c-text);
+  --border: var(--c-border);
+  --input: var(--c-border-strong);
+  --ring: var(--c-accent);
+  --sidebar-background: var(--c-bg);
+  --sidebar-foreground: var(--c-text-secondary);
+  --sidebar-primary: var(--c-accent);
+  --sidebar-primary-foreground: var(--c-surface);
+  --sidebar-accent: var(--c-surface-hover);
+  --sidebar-accent-foreground: var(--c-text);
+  --sidebar-border: var(--c-border-subtle);
+  --sidebar-ring: var(--c-accent);
   width: 100%;
   min-height: 100svh;
   color: hsl(var(--foreground));
   background: hsl(var(--background));
   color-scheme: dark;
-  font-size: 14px;
+  font-size: var(--text-base);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
@@ -93,7 +93,7 @@
   accent-color: hsl(var(--primary));
 }
 .dashboard :where(input[type="datetime-local"]) {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .dashboard :where(::selection) {
   background: hsl(var(--primary) / 0.3);
@@ -110,13 +110,13 @@
 
 /* The shared shell owns navigation; Tailwind and portal tokens stay inside this pane. */
 .dashboard-pane { min-height: calc(100svh - 52px); }
-.dashboard .dashboard-content { display: flex; flex-direction: column; gap: 24px; width: 100%; max-width: 1900px; margin: 0 auto; padding: 27px 26px 22px; }
+/* Same box as ui/Page .page; children are spaced by the flex gap instead of header and footer margins. */
+.dashboard .dashboard-content { --page-header-gap: 0; --page-footer-gap: 0; display: flex; flex-direction: column; gap: var(--space-6); width: 100%; max-width: calc(var(--content-max) + 2 * var(--page-gutter)); margin: 0 auto; padding: var(--space-6) var(--page-gutter) var(--space-8); }
 .dashboard .dashboard-pending { display: flex; min-height: calc(100svh - 52px); flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 24px; }
-.dashboard .dashboard-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; border-top: 1px solid hsl(var(--border)); margin-top: 8px; padding-top: 15px; font-size: 10px; color: hsl(var(--muted-foreground)); }
 .dashboard [role="dialog"] { border-radius: 4px; }
 .dashboard .dashboard-login { display: grid; place-items: center; min-height: calc(100svh - 52px); padding: 40px 20px; }
 .dashboard .login-card { width: 100%; max-width: 420px; padding: 28px; border: 1px solid hsl(var(--border)); background: hsl(var(--card)); border-radius: 4px; }
 @media (max-width: 760px) {
-  .dashboard .dashboard-content { padding: 22px 16px 16px; gap: 20px; }
+  .dashboard .dashboard-content { padding-top: var(--space-4); }
   .dashboard-pane, .dashboard .dashboard-login, .dashboard .dashboard-pending { min-height: calc(100svh - var(--mobile-header-height)); }
 }

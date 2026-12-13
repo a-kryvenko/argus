@@ -11,7 +11,7 @@ const source = await readFile(
 const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext },
 }).outputText;
-const { formatForecastTime, probabilityData, quantileData, forecastWindow, formatProbability } = await import(
+const { formatForecastTime, probabilityData, quantileData, forecastWindow, formatProbability, formatMeasurement, formatShortTime } = await import(
   `data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`
 );
 
@@ -32,8 +32,10 @@ test('probabilities distinguish missing, zero and very small positive values', (
   assert.equal(formatProbability(null), '—');
   assert.equal(formatProbability(0), '0%');
   assert.equal(formatProbability(1), '100%');
-  assert.equal(formatProbability(.725), '72.5%');
-  assert.equal(formatProbability(.0005), '<0.1%');
+  assert.equal(formatProbability(.725), '73%');
+  assert.equal(formatProbability(.0005), '<1%');
+  assert.equal(formatProbability(.004), '<1%');
+  assert.equal(formatProbability(.997), '>99%');
 });
 
 test("forecast timestamps preserve historical dates and normalize offsets to UTC", () => {
@@ -87,8 +89,8 @@ test("heatmap maps unordered thresholds to labelled rows and preserves zero prob
     ],
   };
   assert.deepEqual(probabilityData(forecast, "v", [450, 500, 600]), [
-    [0, 0, 73],
-    [0, 2, 0],
+    [0, 0, 73, 0.725],
+    [0, 2, 0, 0],
   ]);
 });
 
@@ -101,8 +103,8 @@ test("heatmap accepts the current API payload without an operator", () => {
     ] } } }],
   };
   assert.deepEqual(probabilityData(forecast, "kp", [4, 5, 6]), [
-    [0, 0, 73],
-    [0, 1, 0],
+    [0, 0, 73, 0.725],
+    [0, 1, 0, 0],
   ]);
 });
 
@@ -119,4 +121,19 @@ test('CME scenarios align by absolute valid time and preserve missing hours and 
   assert.deepEqual(rows[0].cmeRange, [400, 1000]);
   assert.equal(rows[1].cmeNominal, null);
   assert.equal(speedScenarioData({ ...forecast, cme_speed: { ...forecast.cme_speed, state: 'unavailable' } })[0].cmeNominal, null);
+});
+
+test('measurements show only the precision each unit supports', () => {
+  assert.equal(formatMeasurement(618.947, 'km/s'), '619');
+  assert.equal(formatMeasurement(74972, 'K'), '75,000');
+  assert.equal(formatMeasurement(2.894, 'cm⁻³'), '2.9');
+  assert.equal(formatMeasurement(-0.04, 'nT'), '0');
+  assert.equal(formatMeasurement(104.413, 'sfu'), '104');
+  assert.equal(formatMeasurement(2.333), '2.3');
+  assert.equal(formatMeasurement(null, 'nT'), '—');
+});
+
+test('short times name the weekday and drop the year', () => {
+  assert.equal(formatShortTime('2026-12-14T18:00:00Z'), 'Mon 14 Dec, 18:00 UTC');
+  assert.equal(formatShortTime('nope'), 'Time unavailable');
 });

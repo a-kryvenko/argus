@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { PageHeader } from "@/components/ui/Page";
 import { Badge } from "@/app/dashboard/_components/ui/badge";
 import { Card } from "@/app/dashboard/_components/ui/card";
 import {
@@ -13,7 +14,6 @@ import {
 import { dashboardRequest } from "../session";
 import {
   Message,
-  PageHeading,
   Pending,
 } from "./presentation";
 
@@ -147,7 +147,7 @@ export default function ProjectOverview() {
   const healthy = !old && project?.status === "ok";
   return (
     <>
-      <PageHeading
+      <PageHeader
         title="Project overview"
         description="Observation freshness and forecasts. All times are UTC."
       />

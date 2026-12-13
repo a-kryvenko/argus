@@ -37,7 +37,7 @@ test('density advisories are default and save spacecraft without trajectory or r
     return route.fulfill({ json: envelope(saved ? [{ profile, latest: null, attention: 'not_assessed', data_status: 'unavailable' }] : []) });
   });
   await page.goto('/dashboard/risk/leo');
-  await expect(page.getByRole('heading', { name: 'Drag risk' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Spacecraft drag' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Experimental loss monitoring' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Calculator', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Add spacecraft', exact: true }).click();

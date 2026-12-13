@@ -11,7 +11,7 @@ const highWindow = 2;
 const missingWindow = 3;
 const forecastPath = '/api/v1/forecasts/geomagnetic-activity';
 const currentThresholdColumn = referenceRiskModel.current_thresholds_a.indexOf(1);
-const percentFormat = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 });
+const percentFormat = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
 const expectedRisk = (weights: number[]) => percentFormat.format(weights.reduce((total, weight, index) =>
   total + weight * referenceRiskModel.exceedance_by_kp_band[index][currentThresholdColumn], 0));
 const highRisk = expectedRisk([0.04, 0.08, 0.23, 0.65]);
@@ -73,7 +73,7 @@ test('shows station screening and lets the reader inspect unavailable coverage',
   await mockSession(page);
   await page.route('**/api/v1/dashboard/risk/gic', route => route.fulfill({ json: envelope(snapshot) }));
   await page.goto('/dashboard/risk/gic');
-  await expect(page.getByRole('heading', { name: 'GIC risk for a Montana power line' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Power-grid GIC', exact: true })).toBeVisible();
   const model = page.getByRole('region', { name: 'Montana reference line' });
   await expect(model.getByText('Western Montana, USA · Illustrative transmission corridor')).toBeVisible();
   await expect(model.getByText('Estimate available')).toBeVisible();
@@ -179,8 +179,10 @@ test('public GIC shows the dashboard station view without a session', async ({ p
     return route.fulfill({ status: 401, json: { success: false, data: null, error: null } });
   });
   await page.route('**/api/v1/risk/gic', route => route.fulfill({ json: envelope(snapshot) }));
-  await page.goto('/risk/gic');
-  await expect(page.getByRole('heading', { name: 'GIC risk for a Montana power line' })).toBeVisible();
+  await page.goto('/impacts/power-grid');
+  await expect(page.getByRole('heading', { level: 1, name: 'Power grid', exact: true })).toBeVisible();
+  // The dashboard CSS loaded on this page must not reset the shared page footer.
+  await expect(page.locator('main footer')).toHaveCSS('border-top-width', '1px');
   const model = page.getByRole('region', { name: 'Montana reference line' });
   await expect(model.getByText('0.36 A', { exact: true })).toBeVisible();
   await expect(model.getByText('1.24 A', { exact: true })).toBeVisible();
@@ -211,7 +213,7 @@ test('public GIC keeps history and withdraws current estimates when a refresh fa
   await page.route('**/api/v1/risk/gic', route => reads++ === 0
     ? route.fulfill({ json: envelope(snapshot) })
     : route.fulfill({ status: 503, json: { success: false, data: null, error: null } }));
-  await page.goto('/risk/gic');
+  await page.goto('/impacts/power-grid');
   const outlook = page.getByRole('region', { name: 'GIC risk outlook' });
   await expect(outlook.getByRole('status')).toHaveText('Forecast available');
   const model = page.getByRole('region', { name: 'Montana reference line' });
@@ -243,7 +245,7 @@ test('both GIC pages show the line-current forecast above the reference line', a
   await page.route('**/api/v1/dashboard/risk/gic', route => route.fulfill({ json: envelope(snapshot) }));
   await page.route('**/api/v1/risk/gic', route => route.fulfill({ json: envelope(snapshot) }));
 
-  for (const path of ['/risk/gic', '/dashboard/risk/gic']) {
+  for (const path of ['/impacts/power-grid', '/dashboard/risk/gic']) {
     await page.goto(path);
     const outlook = page.getByRole('region', { name: 'GIC risk outlook' });
     const model = page.getByRole('region', { name: 'Montana reference line' });
@@ -292,7 +294,7 @@ test('a failed geomagnetic forecast keeps the line estimate and stations visible
     status: 503, json: { success: false, data: null, error: { message: 'Unavailable' } },
   }));
   await page.route('**/api/v1/risk/gic', route => route.fulfill({ json: envelope(snapshot) }));
-  await page.goto('/risk/gic');
+  await page.goto('/impacts/power-grid');
   const outlook = page.getByRole('region', { name: 'GIC risk outlook' });
   await expect(outlook.getByRole('status')).toHaveText('Forecast unavailable');
   await expect(outlook.getByRole('region', { name: 'GIC threshold exceedance probability' })).toHaveCount(0);
@@ -308,7 +310,7 @@ test('a failed initial GIC snapshot still shows the independently available fore
   await page.route('**/api/v1/risk/gic', route => route.fulfill({
     status: 503, json: { success: false, data: null, error: { message: 'Unavailable' } },
   }));
-  await page.goto('/risk/gic');
+  await page.goto('/impacts/power-grid');
   const outlook = page.getByRole('region', { name: 'GIC risk outlook' });
   await expect(outlook.getByRole('status')).toHaveText('Forecast available');
   await expect(page.getByRole('main').getByRole('alert')).toContainText('Magnetometer data could not be loaded');
@@ -327,7 +329,7 @@ test('a failed refresh switches from the cached server outlook to the independen
       outlook: { status: 'partial', thresholdA: 1, rows: [row], issuedAt: forecastNow, peak: row },
     }) });
   });
-  await page.goto('/risk/gic');
+  await page.goto('/impacts/power-grid');
   const outlook = page.getByRole('region', { name: 'GIC risk outlook' });
   await expect(outlook.getByRole('status')).toHaveText('Partial forecast');
   await page.clock.fastForward(60_000);

@@ -1,12 +1,11 @@
-import Link from 'next/link';
 import WorkspaceShell from '../components/WorkspaceShell';
-import styles from '../components/forecast.module.css';
+import { Page, PageAction, PageHeader } from '../components/ui/Page';
 
 export default function NotFound() {
-  return <WorkspaceShell section="Page not found" contentId="not-found-content" status="404">
-    <main id="not-found-content" className={styles.page}>
-      <div className={styles.pageHeading}><div><h1>Page not found</h1><p>This address does not match an available page.</p></div></div>
-      <Link className={styles.headingLink} href="/">Return to forecast overview →</Link>
-    </main>
+  return <WorkspaceShell section="Page not found" contentId="not-found-content">
+    <Page id="not-found-content">
+      <PageHeader title="Page not found" description="This address does not match an available page."
+        actions={<PageAction href="/">Return to overview</PageAction>} />
+    </Page>
   </WorkspaceShell>;
 }

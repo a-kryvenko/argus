@@ -5,7 +5,8 @@ import { Button } from '@/app/dashboard/_components/ui/button';
 import { Card } from '@/app/dashboard/_components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/app/dashboard/_components/ui/dialog';
 import { apiRequest } from '../../../lib/http';
-import { EmptyState, Message, PageHeading } from './presentation';
+import { EmptyState, Message } from './presentation';
+import { PageHeader } from '@/components/ui/Page';
 import { utc, spacecraftStatus, attentionLabel, statusLabel, type DensityItem, type DensityProfile, type DensityProfileInput, type DensityRun, type DensityRunSummary, type DensityEventPage } from './density-advisory';
 
 const endpoint = '/dashboard/density-advisory';
@@ -76,10 +77,10 @@ function RunDetails({ run }: { run: DensityRun }) {
       <ResponsiveContainer width="100%" height="100%"><ScatterChart margin={{ top: 15, right: 20, bottom: 20, left: 5 }}>
         <CartesianGrid strokeDasharray="3 3" /><XAxis type="number" dataKey="time" domain={[Date.parse(a.samples[0]?.time ?? a.computed_at), Date.parse(a.samples.at(-1)?.time ?? a.computed_at)]} tickFormatter={v => new Date(v).toISOString().slice(11, 16)} name="UTC" />
         <YAxis type="number" dataKey="ratio" name="Density / reference" /><Tooltip labelFormatter={v => utc(new Date(Number(v)).toISOString())} />
-        <ReferenceLine y={run.profile_snapshot.policy.review_ratio} stroke="#f59e0b" label="Review" />
-        <ReferenceLine y={run.profile_snapshot.policy.high_ratio} stroke="#f87171" label="High" />
-        {watches.map((w, i) => w.start === w.end ? <ReferenceLine key={i} x={Date.parse(w.start)} stroke="#a78bfa" label="CME" /> : <ReferenceArea key={i} x1={Date.parse(w.start)} x2={Date.parse(w.end)} fill="#a78bfa" fillOpacity={0.15} />)}
-        <Scatter data={points} fill="#38bdf8" isAnimationActive={false} />
+        <ReferenceLine y={run.profile_snapshot.policy.review_ratio} stroke="var(--color-status-watch)" label="Review" />
+        <ReferenceLine y={run.profile_snapshot.policy.high_ratio} stroke="var(--color-status-severe)" label="High" />
+        {watches.map((w, i) => w.start === w.end ? <ReferenceLine key={i} x={Date.parse(w.start)} stroke="var(--color-chart-4)" label="CME" /> : <ReferenceArea key={i} x1={Date.parse(w.start)} x2={Date.parse(w.end)} fill="var(--color-chart-4)" fillOpacity={0.15} />)}
+        <Scatter data={points} fill="var(--color-chart-1)" isAnimationActive={false} />
       </ScatterChart></ResponsiveContainer>
     </div>
     <p className="text-xs text-muted-foreground">{orbit ? "Dots show the largest density ratio across the orbital envelope at each forecast time. They do not show spacecraft position or exposure. Purple marks show separate CME arrival context." : "Dots are forecast values at supplied samples, not observations. Purple marks show separate CME arrival context. No continuous trajectory or sub-sample crossing is inferred."}</p>
@@ -147,7 +148,7 @@ export default function DensityAdvisoryView() {
     setSelected(run ?? null);
   }
   return <div className="space-y-5">
-    <PageHeading title="Drag risk" description="Density warnings across the altitude and latitude range of your orbit, relative to the published model background, with separate CME arrival context." action={<Button onClick={() => setEditor(null)}>Add spacecraft</Button>} />
+    <PageHeader title="Spacecraft drag" description="Density warnings across the altitude and latitude range of your orbit, relative to the published model background, with separate CME arrival context." actions={<Button onClick={() => setEditor(null)}>Add spacecraft</Button>} />
     {error && <Message>{error}</Message>}
     {editor !== undefined && <Editor key={editor?.id ?? 'new'} profile={editor} busy={busy} cancel={() => setEditor(undefined)} save={async body => {
       setBusy(true);

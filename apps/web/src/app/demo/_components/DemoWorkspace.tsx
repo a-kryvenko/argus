@@ -1,20 +1,24 @@
 'use client';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import Link from 'next/link';
+import { Pause, Play } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import WorkspaceShell from '../../../components/WorkspaceShell';
+import { Page, PageFooter, PageHeader } from '../../../components/ui/Page';
 import ForecastBoard from '../../../components/ForecastBoard';
 import DensityScenario from './DensityScenario';
 import DemoCME from './DemoCME';
 import DemoFastL1 from './DemoFastL1';
 import DemoGicRisk from './DemoGicRisk';
-import { products, productsBySlug } from '../../../forecast/products';
+import { productsBySlug } from '../../../forecast/products';
+import { forecastHeadline } from '../../../forecast/outlook';
+import ProductCatalog from '../../../components/ProductCatalog';
+import DemoNow from './DemoNow';
 import { formatForecastTime } from '../../../forecast/format';
 import { countdown, demoHref, LEGACY_REPLAY_OFFSETS, parseOffset, replayTime, type DemoPageBundle } from '../_lib/replay';
 import { DemoContext } from './DemoContext';
 import { useDemoIssue } from './useDemoIssue';
 import styles from './demo.module.css';
-import forecastStyles from '../../../components/forecast.module.css';
 
 const subscribeToHydration = () => () => {};
 const PLAYBACK_INTERVAL_MS = 500;
@@ -96,54 +100,70 @@ export default function DemoWorkspace({ bundle, sectionPath }: { bundle: DemoPag
     }, delay);
     return () => window.clearTimeout(timer);
   }, [playing, offset, bundle, endOffset, loading, error, setOffset]);
-  const availableProducts = products.filter(product => bundle && product.slug in bundle.available_variables_by_product);
   const selectedProduct = bundle?.product ? productsBySlug[bundle.product] : undefined;
-  const catalog = sectionPath === '/forecast';
-  const density = sectionPath === '/risk/drag';
-  const gic = sectionPath === '/risk/gic';
-  const solarEvents = sectionPath === '/forecast/solar-events';
+  const nowPage = sectionPath === '/';
+  const catalog = sectionPath === '/forecasts';
+  const density = sectionPath === '/impacts/satellite-drag';
+  const gic = sectionPath === '/impacts/power-grid';
+  const solarEvents = sectionPath === '/forecasts/solar-events';
   const eventReport = issue?.solarEvents ?? null;
   const forecast = issue?.forecast ?? null;
   const forecastResource = useMemo(() => ({ data: forecast, error: forecast ? null : 'No demo release is available at this time.', retry }), [forecast, retry]);
-  const title = solarEvents ? 'Historical solar events · CME' : density ? 'Drag risk' : gic ? 'GIC risk' : catalog ? 'Demo forecast products' : sectionPath === '/' ? 'Forecast overview' : selectedProduct?.title ?? 'Forecast unavailable';
-  const content = bundle && now != null ? <WorkspaceShell section={title}>
-    <main id="forecast-content" className={forecastStyles.page}>
-      <div className={forecastStyles.pageHeading}><div><h1>{title}</h1><p>{bundle.event.description}</p></div></div>
+  // Titles match the live pages so the replay reads as the same product at an earlier time.
+  const header = solarEvents ? { title: 'Solar events', description: 'Archived ENLIL arrival predictions as they were published.' }
+    : density ? { title: 'Satellite drag', description: 'Reference example: atmospheric density at low Earth orbit during the event.' }
+      : gic ? { title: 'Power grid', description: 'Reference example: induced current risk for a power line during the event.' }
+        : catalog ? { title: 'Forecasts', description: 'The forecasts that were available at the simulated time.' }
+          : selectedProduct ? { title: selectedProduct.title,
+            description: (forecast && forecastHeadline(forecast, selectedProduct.headline)) ?? selectedProduct.description }
+            : { title: 'Forecast unavailable', description: undefined };
+  const section = nowPage ? 'Now' : header.title;
+  const futureToggle = <label className={styles.toggle}><input type="checkbox" disabled={!interactive} checked={showFuture} onChange={event => setShowFuture(event.target.checked)} />Show actual future values</label>;
+  const content = bundle && now != null ? <WorkspaceShell section={section}>
+    <Page id="forecast-content">
+      {!nowPage && <PageHeader title={header.title} description={header.description} />}
       {error && <div className="state-message" role="alert">
         <p>{error.reload ? 'A new demo dataset was published. Reload to continue.' : 'The selected demo hour could not be loaded.'}</p>
         <button type="button" className="retry-button" onClick={error.reload ? () => window.location.reload() : retry}>{error.reload ? 'Reload demo' : 'Try again'}</button>
       </div>}
       {(gic || selectedProduct?.slug === 'geomagnetic-activity') && issue?.l1Front && <DemoFastL1 front={issue.l1Front} />}
-      {solarEvents ? <ReplayCME report={eventReport} /> : density ? <>
-        <label className={styles.toggle}><input type="checkbox" disabled={!interactive} checked={showFuture} onChange={event => setShowFuture(event.target.checked)} />Show actual future values</label>
-        <ReplayDensityScenario scenario={bundle.density_scenario ?? null} releases={issue?.densityReleases} now={now} eventTime={Date.parse(bundle.event.starts_at)} showFuture={showFuture} interactive={interactive} />
-        <ReplayCME report={eventReport} compact />
-      </> : gic ? <>
-        <label className={styles.toggle}><input type="checkbox" disabled={!interactive} checked={showFuture} onChange={event => setShowFuture(event.target.checked)} />Show actual future values</label>
-        <ReplayGicRisk forecast={forecast} now={now} gic={issue?.gic} showFuture={showFuture} />
-      </> : catalog ? <div className={forecastStyles.catalogGrid}><Link href={href('/forecast/solar-events')} className={forecastStyles.productCard}><h2>Solar events · CME</h2><p>Historical ENLIL arrivals and conditional speed scenarios.</p><span>Explore demo forecast →</span></Link>{availableProducts.map(product => <Link key={product.slug} href={href(`/forecast/${product.slug}`)} className={forecastStyles.productCard}><h2>{product.title}</h2><p>{product.description}</p><span>Explore demo forecast →</span></Link>)}</div> : <>
-        <nav className={forecastStyles.variableTabs} aria-label="Demo forecast products">{availableProducts.map(product => <Link className={forecastStyles.headingLink} key={product.slug} href={href(`/forecast/${product.slug}`)} aria-current={selectedProduct?.slug === product.slug ? 'page' : undefined}>{product.title}</Link>)}</nav>
-        <label className={styles.toggle}><input type="checkbox" disabled={!interactive} checked={showFuture} onChange={event => setShowFuture(event.target.checked)} />Show actual future values</label>
-        {selectedProduct && <ReplayForecastBoard key={selectedProduct.slug} product={selectedProduct} resource={forecastResource} />}
-      </>}
-    </main>
+      {nowPage ? <DemoNow observations={bundle.observations} now={now} issue={issue} loadFailed={!!error} href={href} eventDescription={bundle.event.description} />
+        : solarEvents ? <ReplayCME report={eventReport} /> : density ? <>
+          {futureToggle}
+          <ReplayDensityScenario scenario={bundle.density_scenario ?? null} releases={issue?.densityReleases} now={now} eventTime={Date.parse(bundle.event.starts_at)} showFuture={showFuture} interactive={interactive} />
+          <ReplayCME report={eventReport} compact />
+        </> : gic ? <>
+          {futureToggle}
+          <ReplayGicRisk forecast={forecast} now={now} gic={issue?.gic} showFuture={showFuture} />
+        </> : catalog ? <ProductCatalog href={href} available={product => product.slug in bundle.available_variables_by_product} /> : <>
+          {futureToggle}
+          {selectedProduct && <ReplayForecastBoard key={selectedProduct.slug} product={selectedProduct} resource={forecastResource} />}
+        </>}
+      <PageFooter note="Historical replay · all times UTC" />
+    </Page>
   </WorkspaceShell> : <main className={styles.unavailable}><h1>Historical demo is not published yet</h1><p>The event, historical observations and model forecasts are being prepared. Return to the live site for current conditions.</p></main>;
   return <div className={styles.root} style={{ '--demo-panel-height': `${panelHeight}px` } as CSSProperties}>
     <section ref={panel} className={styles.panel} aria-label="Demo time controls">
-      <div className={styles.top}><div className={styles.event}><strong className={styles.badge}>DEMO</strong><strong>{bundle?.event.name ?? 'Historical event replay'}</strong>{bundle && <span>Event begins: {formatForecastTime(bundle.event.starts_at)}</span>}</div><Link className={styles.exit} href={sectionPath}>Exit demo</Link></div>
-      {bundle && now != null ? <>
-        <div className={styles.time}><time dateTime={new Date(now).toISOString()}>{formatForecastTime(new Date(now).toISOString())} · Simulated now</time><output htmlFor="demo-time">{countdown(displayedOffset)}</output></div>
-        <div className={styles.range}><span>T{signedHour(startOffset)} h</span><input id="demo-time" aria-label="Hours relative to event" aria-valuetext={`${countdown(offset)}, ${formatForecastTime(new Date(replayTime(bundle, offset)).toISOString())}`} type="range" disabled={!interactive} min={startOffset} max={endOffset} step={1} value={offset} onChange={event => seek(Number(event.target.value))} /><span>T{signedHour(endOffset)} h</span></div>
-        <div className={styles.controls}>
-          <button disabled={!interactive || startOffset === endOffset} aria-label={playing ? 'Pause replay' : 'Play replay'} onClick={togglePlayback}>{playing ? 'Pause' : 'Play'}</button>
-          {[...shortcuts].map(value =>
-            <button key={value} disabled={!interactive} aria-pressed={offset === value} onClick={() => seek(value)}>
-              {value === 0 ? 'T0' : `${signedHour(value)}h`}
-            </button>
-          )}
-          <span className={styles.loadingStatus} role="status">{loading ? 'Loading the selected demo hour…' : null}</span>
+      <div className={styles.event}>
+        <strong className={styles.badge}>Demo</strong>
+        <strong className={styles.eventName} title={bundle?.event.description}>{bundle?.event.name ?? 'Historical event replay'}</strong>
+      </div>
+      {bundle && now != null ? <div className={styles.controls}>
+        <div className={styles.time}>
+          <time dateTime={new Date(now).toISOString()}>{formatForecastTime(new Date(now).toISOString())} · Simulated now</time>
+          <output htmlFor="demo-time">{countdown(displayedOffset)}</output>
         </div>
-      </> : <p>Demo data unavailable · Live forecasts are available on the normal site.</p>}
+        <button type="button" className={styles.play} disabled={!interactive || startOffset === endOffset} aria-label={playing ? 'Pause replay' : 'Play replay'} onClick={togglePlayback}>
+          {playing ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
+        </button>
+        <input id="demo-time" className={styles.scrubber} aria-label="Hours relative to event" aria-valuetext={`${countdown(offset)}, ${formatForecastTime(new Date(replayTime(bundle, offset)).toISOString())}`} type="range" disabled={!interactive} min={startOffset} max={endOffset} step={1} value={offset} onChange={event => seek(Number(event.target.value))} />
+        <select className={styles.jump} aria-label="Jump to" disabled={!interactive} value={shortcuts.has(offset) ? String(offset) : ''} onChange={event => seek(Number(event.target.value))}>
+          {!shortcuts.has(offset) && <option value="" disabled>Jump to…</option>}
+          {[...shortcuts].map(value => <option key={value} value={value}>{value === 0 ? 'T0 · event begins' : `T${signedHour(value)} h`}</option>)}
+        </select>
+        <span className={styles.loadingStatus} role="status">{loading ? 'Loading…' : null}</span>
+      </div> : <p>Demo data unavailable · Live forecasts are available on the normal site.</p>}
+      <Link className={styles.exit} href={sectionPath}>Exit demo</Link>
     </section>
     {context ? <DemoContext.Provider value={context}>{content}</DemoContext.Provider> : content}
   </div>;

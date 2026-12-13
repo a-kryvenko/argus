@@ -266,7 +266,7 @@ test('one missing SDO channel hides the whole block without hiding observations'
   delete assets['094'];
   await mock(page, assets);
   await page.goto('/');
-  await expect(page.getByRole('region', { name: 'plasma', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Current conditions', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'SDO AIA', exact: true })).toHaveCount(0);
 });
 
@@ -276,7 +276,7 @@ test('a failed thumbnail hides the whole SDO block', async ({ page }) => {
   const failed = page.waitForResponse(response => response.url().includes('/argus-public/images/') && response.status() === 404);
   await page.goto('/');
   await failed;
-  await expect(page.getByRole('region', { name: 'plasma', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Current conditions', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'SDO AIA', exact: true })).toHaveCount(0);
 });
 
@@ -293,7 +293,7 @@ test('an open page periodically discovers new hourly images', async ({ page }) =
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Open AIA 094 Å' })).toBeEnabled();
   expect(reads).toBe(1);
-  expect(requests).toEqual(['/api/v1/summary']);
+  expect(requests.filter(path => !path.startsWith('/api/v1/forecasts/'))).toEqual(['/api/v1/summary']);
   await page.clock.fastForward(5 * 60 * 1000);
   await expect.poll(() => reads).toBe(2);
   await expect(page.getByRole('button', { name: 'Open AIA 094 Å' })).toBeEnabled();

@@ -1,7 +1,113 @@
-:root { color-scheme: dark; }
+/*
+ * Design tokens: the only place raw colors and type sizes are defined.
+ * Colors are HSL channel triplets so the dashboard's Tailwind theme can apply
+ * opacity modifiers (bg-muted/50); everything else uses the --color-* forms.
+ */
+:root {
+  --c-bg: 212 29% 9%;
+  --c-bg-sunken: 213 30% 7%;
+  --c-surface: 212 29% 12%;
+  --c-surface-raised: 211 30% 15%;
+  --c-surface-hover: 210 30% 16%;
+  --c-selected: 210 33% 20%;
+  --c-border-subtle: 211 25% 18%;
+  --c-border: 211 23% 21%;
+  --c-border-strong: 208 24% 31%;
+  --c-text: 208 35% 93%;
+  --c-text-secondary: 209 24% 76%;
+  --c-text-muted: 210 19% 63%;
+  --c-accent: 206 58% 70%;
+  --c-link: 205 52% 78%;
+  /* Status levels; used only to signal severity, never for decoration. */
+  --c-status-ok: 160 39% 65%;
+  --c-status-watch: 38 70% 66%;
+  --c-status-warning: 24 82% 66%;
+  --c-status-severe: 3 79% 73%;
+  --c-status-extreme: 349 77% 68%;
+  --c-danger-solid: 0 63% 45%;
+  /* Categorical chart series, in assignment order. */
+  --c-chart-1: 205 69% 69%;
+  --c-chart-2: 39 81% 71%;
+  --c-chart-3: 163 44% 62%;
+  --c-chart-4: 265 75% 78%;
+  --c-chart-5: 16 85% 70%;
+  /* Sequential probability ramp, low to high. */
+  --c-seq-1: 208 34% 16%;
+  --c-seq-2: 205 45% 26%;
+  --c-seq-3: 199 47% 40%;
+  --c-seq-4: 190 37% 67%;
+  --c-seq-5: 41 63% 67%;
+  --c-demo: 39 81% 71%;
+  --c-demo-ink: 35 44% 10%;
+
+  --color-bg: hsl(var(--c-bg));
+  --color-bg-sunken: hsl(var(--c-bg-sunken));
+  --color-surface: hsl(var(--c-surface));
+  --color-surface-raised: hsl(var(--c-surface-raised));
+  --color-surface-hover: hsl(var(--c-surface-hover));
+  --color-selected: hsl(var(--c-selected));
+  --color-border-subtle: hsl(var(--c-border-subtle));
+  --color-border: hsl(var(--c-border));
+  --color-border-strong: hsl(var(--c-border-strong));
+  --color-text: hsl(var(--c-text));
+  --color-text-secondary: hsl(var(--c-text-secondary));
+  --color-text-muted: hsl(var(--c-text-muted));
+  --color-accent: hsl(var(--c-accent));
+  --color-link: hsl(var(--c-link));
+  --color-status-ok: hsl(var(--c-status-ok));
+  --color-status-watch: hsl(var(--c-status-watch));
+  --color-status-warning: hsl(var(--c-status-warning));
+  --color-status-severe: hsl(var(--c-status-severe));
+  --color-status-extreme: hsl(var(--c-status-extreme));
+  --color-chart-1: hsl(var(--c-chart-1));
+  --color-chart-2: hsl(var(--c-chart-2));
+  --color-chart-3: hsl(var(--c-chart-3));
+  --color-chart-4: hsl(var(--c-chart-4));
+  --color-chart-5: hsl(var(--c-chart-5));
+  --color-seq-1: hsl(var(--c-seq-1));
+  --color-seq-2: hsl(var(--c-seq-2));
+  --color-seq-3: hsl(var(--c-seq-3));
+  --color-seq-4: hsl(var(--c-seq-4));
+  --color-seq-5: hsl(var(--c-seq-5));
+  --color-demo: hsl(var(--c-demo));
+  --color-demo-ink: hsl(var(--c-demo-ink));
+  --color-notice-bg: color-mix(in srgb, var(--color-status-watch) 12%, var(--color-bg));
+
+  /* 12px is the floor for any readable text. */
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 16px;
+  --text-lg: 20px;
+  --text-xl: 24px;
+  --text-2xl: 28px;
+  --text-3xl: 36px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  /* Tight tracking only for text of 24px and up; caps only for uppercase labels. */
+  --tracking-tight: -0.02em;
+  --tracking-caps: 0.05em;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --radius: 4px;
+  --radius-sm: 2px;
+  /* Page content stops growing here so lines and card grids stay readable. */
+  --content-max: 1280px;
+  --page-gutter: var(--space-6);
+
+  color-scheme: dark;
+}
+@media (max-width: 760px) { :root { --page-gutter: var(--space-4); } }
 * { box-sizing: border-box; padding: 0; margin: 0; }
 html, body { width: 100%; }
-body { min-height: 100svh; color: #e6edf3; background: #10161d; }
+body { min-height: 100svh; color: var(--color-text); background: var(--color-bg); font-size: var(--text-base); }
 a { color: inherit; text-underline-offset: 3px; }
 button, input, select, textarea { font: inherit; }
-a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid #85b8df; outline-offset: 3px; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }

@@ -4,6 +4,7 @@ import { CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer,
 import { formatForecastTime } from '../../../forecast/format';
 import { densityRows, visibleDensityJournal, type DensityScenario as Scenario, type DensityVariant } from '../_lib/density';
 import type { DemoIssue } from '../_lib/replay';
+import { axisTick, chartColor, CHART_FONT_SIZE, tooltipStyle } from '../../../components/chartTheme';
 import styles from './density.module.css';
 
 const labels = { within_reference: 'Below review threshold', review: 'Review', high: 'High', not_assessed: 'Not assessed' };
@@ -40,16 +41,16 @@ export default function DensityScenario({ scenario, releases, now, eventTime, sh
       <h2>Density relative to the shared reference</h2>
       <p>Blue: selected forecast · Gold: actual future{!showFuture && ' (hidden)'}</p>
       <div className={styles.plot}><ResponsiveContainer width="100%" height="100%"><ComposedChart data={rows} margin={{ top: 20, right: 35, left: 0, bottom: 5 }}>
-        <CartesianGrid vertical={false} stroke="#26333f" />
-        <XAxis dataKey="timestamp" type="number" domain={rows.length === 1 ? [now - 3600000, now + 3600000] : ['dataMin', 'dataMax']} minTickGap={50} tickFormatter={value => new Date(value).toISOString().slice(5, 16).replace('T', ' ')} tick={{ fill: '#92a4b5', fontSize: 10 }} />
-        <YAxis domain={[0, 'auto']} tick={{ fill: '#92a4b5', fontSize: 11 }} tickFormatter={value => `${value}×`} />
-        <Tooltip labelFormatter={value => formatForecastTime(new Date(Number(value)).toISOString())} formatter={value => value == null ? '—' : `${Number(value).toFixed(2)}×`} />
-        <Line dataKey="forecast" name="Forecast" stroke="#79b9e6" dot={false} connectNulls={false} isAnimationActive={false} />
-        {showFuture && <Line dataKey="actual" name="Actual future" stroke="#f1c777" strokeDasharray="5 3" dot={false} connectNulls={false} isAnimationActive={false} />}
-        <ReferenceLine y={2} ifOverflow="extendDomain" stroke="#f1c777" strokeDasharray="3 3" label={{ value: 'Review 2×', fill: '#f1c777', fontSize: 10 }} />
-        <ReferenceLine y={4} ifOverflow="extendDomain" stroke="#f17c77" strokeDasharray="3 3" label={{ value: 'High 4×', fill: '#f17c77', fontSize: 10 }} />
-        <ReferenceLine x={now} stroke="#e6edf3" label={{ value: 'Now', fill: '#e6edf3', fontSize: 11 }} />
-        <ReferenceLine x={eventTime} stroke="#f1c777" strokeDasharray="4 4" />
+        <CartesianGrid vertical={false} stroke={chartColor.grid} />
+        <XAxis dataKey="timestamp" type="number" domain={rows.length === 1 ? [now - 3600000, now + 3600000] : ['dataMin', 'dataMax']} minTickGap={50} tickFormatter={value => new Date(value).toISOString().slice(5, 16).replace('T', ' ')} tick={axisTick} />
+        <YAxis domain={[0, 'auto']} tick={axisTick} tickFormatter={value => `${value}×`} />
+        <Tooltip contentStyle={tooltipStyle} labelFormatter={value => formatForecastTime(new Date(Number(value)).toISOString())} formatter={value => value == null ? '—' : `${Number(value).toFixed(2)}×`} />
+        <Line dataKey="forecast" name="Forecast" stroke={chartColor.series[0]} dot={false} connectNulls={false} isAnimationActive={false} />
+        {showFuture && <Line dataKey="actual" name="Actual future" stroke={chartColor.series[1]} strokeDasharray="5 3" dot={false} connectNulls={false} isAnimationActive={false} />}
+        <ReferenceLine y={2} ifOverflow="extendDomain" stroke={chartColor.watch} strokeDasharray="3 3" label={{ value: 'Review 2×', fill: chartColor.watch, fontSize: CHART_FONT_SIZE }} />
+        <ReferenceLine y={4} ifOverflow="extendDomain" stroke={chartColor.severe} strokeDasharray="3 3" label={{ value: 'High 4×', fill: chartColor.severe, fontSize: CHART_FONT_SIZE }} />
+        <ReferenceLine x={now} stroke={chartColor.now} label={{ value: 'Now', fill: chartColor.now, fontSize: CHART_FONT_SIZE }} />
+        <ReferenceLine x={eventTime} stroke={chartColor.series[1]} strokeDasharray="4 4" />
       </ComposedChart></ResponsiveContainer></div>
     </section>
     <section><h2>Warning sample spans · Selected issue</h2>

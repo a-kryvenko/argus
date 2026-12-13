@@ -20,8 +20,10 @@ Update model hashes and cutoff evidence in `configs/demo/january-2026.json` afte
 
 The research bundle is `data/demo/current.json`. The frontend reads versioned JSON
 files under `data/demo/hourly`, generated on rebuild and included in deployments.
-Publication switches the current version after all hourly files are ready.
-Run artifacts are under `data/demo/runs/`. Rebuilds run locally.
+Local publication keeps the current and previous bundle and hourly versions, plus
+the current bundle's run artifacts. Refreshing a legacy bundle without an evidence
+run ID keeps its existing run directories. If hourly publication fails, run
+`./argus demo --export-only` to finish publishing the saved bundle.
 
 Retrospective archives use assumed availability; this previously inspected event
 is not a blind holdout. Training/calibration must end before T−96.

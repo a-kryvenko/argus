@@ -2,6 +2,9 @@ import type { Forecast, ForecastPoint } from '@/forecast/types';
 import type { DensityRelease, DensityScenario, DensityVariant } from './density';
 
 export type DemoObservation = { time: string; values: Record<string, number | null> };
+type ReplayOffsets = readonly [number, number];
+export const LEGACY_REPLAY_OFFSETS: ReplayOffsets = [-96, 72];
+
 export type DemoEventReport = {
   issue_time: string;
   events: Array<{ event_id: string; status: string; available_at: string; arrival_at: string | null }>;
@@ -14,6 +17,7 @@ type DemoMetadata = {
   observation_source: string;
   input_source: string;
   models: Record<string, { model?: string | null; sha256: string; training_end: string | null; training_evidence: string }>;
+  replay_offsets?: ReplayOffsets;
 };
 
 export type DemoBundle = DemoMetadata & {
@@ -56,15 +60,16 @@ export type DemoManifest = DemoMetadata & {
 };
 
 export type DemoPageBundle = Omit<DemoManifest, 'schema_version' | 'density_scenario_available'> & {
+  replay_offsets: ReplayOffsets;
   product?: string;
   observations: DemoObservation[];
   density_scenario?: Omit<DensityScenario, 'releases'>;
   initialIssue: { offset: number; data: DemoIssue } | null;
 };
 
-export function parseOffset(value: string | null): number {
-  if (value === null || !/^-?\d+$/.test(value)) return -96;
-  return Math.min(72, Math.max(-96, Number(value)));
+export function parseOffset(value: string | null, [start, end] = LEGACY_REPLAY_OFFSETS): number {
+  if (value === null || !/^-?\d+$/.test(value)) return start;
+  return Math.min(end, Math.max(start, Number(value)));
 }
 
 export function replayTime(bundle: Pick<DemoMetadata, 'event'>, offset: number): number {

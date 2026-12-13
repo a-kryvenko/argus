@@ -4,7 +4,11 @@ import json
 
 import pytest
 
-from scripts.deployment.demo_archive import install_hourly_archive, publish_hourly_archive
+from scripts.deployment.demo_archive import (
+    install_hourly_archive,
+    prune_hourly_archive,
+    publish_hourly_archive,
+)
 
 
 def _read(path):
@@ -161,3 +165,28 @@ def test_rejects_version_paths_without_writing_a_pointer(tmp_path):
     with pytest.raises(ValueError, match='Invalid demo archive version'):
         publish_hourly_archive(source, output)
     assert not (output / 'current.json').exists()
+
+
+def test_pruning_keeps_live_and_preceding_builds_and_leaves_staging(tmp_path):
+    source, output = tmp_path / 'source.json', tmp_path / 'archive'
+    oldest, previous, current, orphan = [f'2026010{day}T000000000000Z' for day in range(1, 5)]
+    for version in (oldest, previous, current):
+        _write(source, {**_bundle(version), 'replay_offsets': [-1, 2]})
+        publish_hourly_archive(source, output)
+    for name in ('.demo-interrupted', 'keep-me', orphan):
+        (output / name).mkdir()
+    link = output / '20260105T000000000000Z'
+    link.symlink_to(output / 'keep-me', target_is_directory=True)
+
+    kept, removed = prune_hourly_archive(output)
+
+    assert kept == {previous, current}
+    assert removed > 0
+    assert {path.name for path in output.iterdir()} == {
+        previous, current, 'current.json', '.publish.lock', '.demo-interrupted', 'keep-me', link.name,
+    }
+    assert _read(output / current / 'manifest.json')['replay_offsets'] == [-1, 2]
+    assert {path.name for path in (output / current / 'leo').iterdir()} == {
+        '-1.json', '0.json', '1.json', '2.json',
+    }
+    install_hourly_archive(output, tmp_path / 'installed')

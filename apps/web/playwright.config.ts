@@ -10,7 +10,13 @@ const demoDirectory = mkdtempSync(path.join(tmpdir(), 'argus-demo-test-'));
 const demoBundle = path.join(demoDirectory, 'current.json');
 const demoHourly = path.join(demoDirectory, 'hourly');
 const demoExporter = fileURLToPath(new URL('../../scripts/deployment/demo_archive.py', import.meta.url));
-writeFileSync(demoBundle, JSON.stringify(demoFixture()));
+const fixture = demoFixture();
+writeFileSync(demoBundle, JSON.stringify({ ...fixture, version: 'pruned-version', replay_offsets: [-47, 0] }));
+execFileSync('python3', [demoExporter, demoBundle, demoHourly]);
+unlinkSync(path.join(demoHourly, 'pruned-version/dst/-47.json'));
+writeFileSync(demoBundle, JSON.stringify({ ...fixture, version: 'previous-version' }));
+execFileSync('python3', [demoExporter, demoBundle, demoHourly]);
+writeFileSync(demoBundle, JSON.stringify({ ...fixture, replay_offsets: [-96, 71] }));
 execFileSync('python3', [demoExporter, demoBundle, demoHourly]);
 unlinkSync(demoBundle);
 

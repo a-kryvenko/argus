@@ -176,12 +176,13 @@ def test_demo_export_only_uses_existing_data_without_notebooks(release_source):
     assert json.loads(pointer.read_text()) == {'version': 'demo-fixture'}
 
 
-@pytest.mark.parametrize('arguments,status,exports', [
-    (['--help'], 0, False),
-    ([], 0, True),
-    (['--refresh-data'], 7, False),
+@pytest.mark.parametrize(('arguments', 'status'), [
+    (['--help'], 0),
+    ([], 0),
+    (['--refresh-fast-l1'], 0),
+    (['--refresh-data'], 7),
 ])
-def test_demo_rebuild_exports_only_after_success(release_source, arguments, status, exports):
+def test_demo_rebuild_delegates_to_notebook_process(release_source, arguments, status):
     notebook_python = release_source / 'notebooks/.venv/bin/python'
     notebook_python.parent.mkdir(parents=True)
     notebook_python.write_text(
@@ -196,7 +197,7 @@ def test_demo_rebuild_exports_only_after_success(release_source, arguments, stat
     result = subprocess.run([str(release_source / 'argus'), 'demo', *arguments], cwd=release_source.parent, check=False)
     assert result.returncode == status
     assert (release_source / 'notebook-calls').read_text() == ' '.join(['-m', 'notebooks.workflows.demo.rebuild', *arguments]) + '\n'
-    assert (release_source / 'data/demo/hourly/current.json').is_file() == exports
+    assert not (release_source / 'data/demo/hourly/current.json').exists()
 
 
 @pytest.mark.parametrize('missing', ['models', 'metrics', 'demo/current.json'])

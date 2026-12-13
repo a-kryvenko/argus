@@ -12,10 +12,15 @@ test('demo renders one issue from hourly files and reads the requested hour and 
   const gap = await request.get(`${endpoint}&offset=-96&version=browser-test-only`);
   expect(gap.ok()).toBe(true);
   expect((await gap.json()).forecast).toBeNull();
-  const last = await request.get(`${endpoint}&offset=72&version=browser-test-only`);
+  const last = await request.get(`${endpoint}&offset=71&version=browser-test-only`);
   expect(last.ok()).toBe(true);
-  expect((await last.json()).forecast.issue_time).toBe('2026-01-22T19:00:00.000Z');
-  expect((await request.get(`${endpoint}&offset=-47&version=previous-version`)).status()).toBe(409);
+  expect((await last.json()).forecast.issue_time).toBe('2026-01-22T18:00:00.000Z');
+  expect((await request.get(`${endpoint}&offset=72&version=browser-test-only`)).status()).toBe(400);
+  const previous = await request.get(`${endpoint}&offset=72&version=previous-version`);
+  expect(previous.ok()).toBe(true);
+  expect((await previous.json()).forecast.issue_time).toBe('2026-01-22T19:00:00.000Z');
+  expect((await request.get(`${endpoint}&offset=-47&version=expired-version`)).status()).toBe(409);
+  expect((await request.get(`${endpoint}&offset=-47&version=pruned-version`)).status()).toBe(409);
 });
 
 test('scrubbing preserves the displayed forecast and observations until the latest hour is ready', async ({ page }) => {
@@ -270,6 +275,8 @@ test('invalid offsets recover safely, unavailable products do not show a differe
   await expect(page.getByRole('slider', { name: 'Hours relative to event' })).toHaveValue('-96');
   await expect(page.getByRole('heading', { name: 'Dst Index', exact: true })).toBeVisible();
   await expect(page.getByText('No demo release is available at this time.')).toBeVisible();
+  await page.goto('/demo?offset=999');
+  await expect(page.getByRole('slider', { name: 'Hours relative to event' })).toHaveValue('71');
   await page.goto('/demo/not-a-page');
   await expect(page.getByRole('region', { name: 'Demo time controls' })).toHaveCount(0);
 });
@@ -294,12 +301,12 @@ test('playback advances each replay hour after 500 milliseconds', async ({ page 
   await expect(slider).toHaveValue('-10');
 });
 
-test('playback stops at T+72 and can restart from the beginning', async ({ page }) => {
-  await page.goto('/demo?offset=71');
+test('playback stops at the published replay limit and can restart from the beginning', async ({ page }) => {
+  await page.goto('/demo?offset=70');
   await page.getByRole('button', { name: 'Play replay' }).click();
-  await expect(page.getByRole('slider', { name: 'Hours relative to event' })).toHaveValue('72');
+  await expect(page.getByRole('slider', { name: 'Hours relative to event' })).toHaveValue('71');
   await expect(page.getByRole('button', { name: 'Play replay' })).toBeVisible();
-  await expect(page.getByText('T+72 h · Since event', { exact: true })).toBeVisible();
+  await expect(page.getByText('T+71 h · Since event', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Play replay' }).click();
   await expect(page.getByRole('slider', { name: 'Hours relative to event' })).toHaveValue('-96');
   await page.getByRole('button', { name: 'Pause replay' }).click();

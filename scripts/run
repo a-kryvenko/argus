@@ -13,7 +13,7 @@ if [[ "${1:-}" == demo ]]; then
     demo_hourly="$root/data/demo/hourly"
     if [[ "${1:-}" == --export-only ]]; then
         [[ $# == 1 ]] || { echo 'Usage: ./argus demo --export-only' >&2; exit 2; }
-        exec python3 "$demo_exporter" "$demo_source" "$demo_hourly"
+        exec flock "$root/data/demo/.build.lock" python3 "$demo_exporter" "$demo_source" "$demo_hourly"
     fi
     demo_python="$root/notebooks/.venv/bin/python"
     [[ -x "$demo_python" ]] || { echo 'Demo rebuild requires the private notebooks checkout and its Python environment.' >&2; exit 2; }
@@ -24,8 +24,7 @@ if [[ "${1:-}" == demo ]]; then
             exec "$demo_python" -m notebooks.workflows.demo.rebuild "$@"
         fi
     done
-    "$demo_python" -m notebooks.workflows.demo.rebuild "$@"
-    exec "$demo_python" "$demo_exporter" "$demo_source" "$demo_hourly"
+    exec "$demo_python" -m notebooks.workflows.demo.rebuild "$@"
 fi
 compose=(docker compose --project-directory "$root")
 for file in "$root/.env" "$root/.env.local"; do

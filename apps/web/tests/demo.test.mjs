@@ -25,6 +25,15 @@ test('offset is a bounded integer, links retain it and T0 is the precise event t
   assert.equal(new Date(replayTime(bundle, 72)).toISOString(), '2026-01-22T19:38:00.000Z');
 });
 
+test('offset parsing uses the published replay window when available', () => {
+  const offsets = [-24, 96];
+  assert.equal(parseOffset(null, offsets), -24);
+  assert.equal(parseOffset('bad', offsets), -24);
+  assert.equal(parseOffset('-96', offsets), -24);
+  assert.equal(parseOffset('90', offsets), 90);
+  assert.equal(parseOffset('999', offsets), 96);
+});
+
 test('comparison shows future outcomes without adding observation history to the forecast', () => {
   const now = Date.parse('2026-01-19T19:38:00Z');
   const observations = [18, 19, 20, 21].map(hour => ({ time: `2026-01-19T${hour}:00:00Z`, values: { v: hour === 21 ? null : 400 + hour } }));

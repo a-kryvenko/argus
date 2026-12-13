@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { products, productsBySlug } from '@/forecast/products';
-import type { DemoIssue, DemoManifest, DemoPageBundle } from './replay';
+import { LEGACY_REPLAY_OFFSETS, parseOffset, type DemoIssue, type DemoManifest, type DemoPageBundle } from './replay';
 
 type DemoSection = { key?: string; product?: string; includeObservations?: boolean; includeDensity?: boolean };
 
@@ -51,14 +51,19 @@ async function currentVersion(root: string) {
   return pointer.version;
 }
 
-async function readManifest(directory: string, version: string): Promise<DemoManifest | null> {
+async function readManifest(directory: string, version: string) {
   try {
     const manifest = await readJson<DemoManifest>(path.join(directory, 'manifest.json'));
     if (manifest?.schema_version !== 1 || manifest.version !== version || !Number.isFinite(Date.parse(manifest.event?.starts_at)) ||
       !manifest.available_variables_by_product || !manifest.models || typeof manifest.density_scenario_available !== 'boolean') {
       throw new Error('Invalid demo manifest');
     }
-    return manifest;
+    const offsets = manifest.replay_offsets === undefined ? LEGACY_REPLAY_OFFSETS : manifest.replay_offsets;
+    if (!Array.isArray(offsets) || offsets.length !== 2 ||
+      !Number.isSafeInteger(offsets[0]) || !Number.isSafeInteger(offsets[1]) || offsets[0] > 0 || offsets[1] < 0) {
+      throw new Error('Invalid demo replay offsets');
+    }
+    return { ...manifest, replay_offsets: offsets };
   } catch (error) {
     if (isMissing(error)) return null;
     throw error;
@@ -69,7 +74,7 @@ function readIssue(directory: string, key: string, offset: number) {
   return readFile(path.join(directory, key, `${offset}.json`), 'utf8');
 }
 
-export async function readDemoBundle(sectionPath: string, offset: number): Promise<DemoPageBundle | null> {
+export async function readDemoBundle(sectionPath: string, offsetText: string | null): Promise<DemoPageBundle | null> {
   try {
     const root = demoDirectory();
     const version = await currentVersion(root);
@@ -77,6 +82,7 @@ export async function readDemoBundle(sectionPath: string, offset: number): Promi
     const manifest = await readManifest(directory, version);
     if (!manifest) return null;
 
+    const offset = parseOffset(offsetText, manifest.replay_offsets);
     const { product, key, includeObservations, includeDensity } = demoSection(manifest, sectionPath);
     const [observations, density_scenario, issue] = await Promise.all([
       includeObservations ? readJson<DemoPageBundle['observations']>(path.join(directory, 'observations.json')) : [],
@@ -90,6 +96,7 @@ export async function readDemoBundle(sectionPath: string, offset: number): Promi
       observation_source: manifest.observation_source,
       input_source: manifest.input_source,
       models: manifest.models,
+      replay_offsets: manifest.replay_offsets,
       available_variables_by_product: manifest.available_variables_by_product,
       product,
       observations,
@@ -102,18 +109,28 @@ export async function readDemoBundle(sectionPath: string, offset: number): Promi
   }
 }
 
-export async function readDemoIssue(sectionPath: string, offset: number, version: string): Promise<{ body: string } | 'version_mismatch' | null> {
+export async function readDemoIssue(sectionPath: string, offset: number, version: string): Promise<{ body: string } | 'invalid_offset' | 'version_mismatch' | null> {
   try {
     const root = demoDirectory();
-    const published = await currentVersion(root);
+    await currentVersion(root);
     const directory = path.join(root, version);
     const manifest = await readManifest(directory, version);
-    if (!manifest) {
-      return version !== published && await readManifest(path.join(root, published), published) ? 'version_mismatch' : null;
+    if (manifest) {
+      const [start, end] = manifest.replay_offsets;
+      if (offset < start || offset > end) return 'invalid_offset';
+
+      const { key } = demoSection(manifest, sectionPath);
+      if (!key) return { body: emptyIssue };
+      try {
+        return { body: await readIssue(directory, key, offset) };
+      } catch (error) {
+        if (!isMissing(error)) throw error;
+      }
     }
 
-    const { key } = demoSection(manifest, sectionPath);
-    return { body: key ? await readIssue(directory, key, offset) : emptyIssue };
+    // Pruning can remove an expired archive between reading its manifest and its hour.
+    const published = await currentVersion(root);
+    return version !== published && await readManifest(path.join(root, published), published) ? 'version_mismatch' : null;
   } catch (error) {
     if (!isMissing(error)) console.error('Demo issue unavailable:', error);
     return null;

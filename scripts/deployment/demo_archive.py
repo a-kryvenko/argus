@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Publish the historical demo as versioned hourly JSON files."""
 
 import argparse
@@ -13,10 +12,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
-
-_OFFSETS = range(-96, 73)
-_HOUR_FILES = {f'{offset}.json' for offset in _OFFSETS}
+_LEGACY_OFFSETS = [-96, 72]
 _VERSION = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}')
+_BUILD_VERSION = re.compile(r'[0-9]{8}T[0-9]{12}Z')
 _PRODUCT = re.compile(r'[a-z0-9][a-z0-9-]{0,127}')
 _SCENARIOS = {'solar-events', 'leo'}
 _METADATA_FIELDS = ('generated_at', 'event', 'observation_source', 'input_source', 'models')
@@ -29,24 +27,25 @@ _DENSITY_FIELDS = (
 
 def _object(value: Any, label: str) -> dict:
     if not isinstance(value, dict):
-        raise ValueError(f'{label} must be an object')
+        # Invalid archive content is consistently reported as a value error.
+        raise ValueError(f'{label} must be an object')  # noqa: TRY004
     return value
 
 
 def _array(value: Any, label: str) -> list:
     if not isinstance(value, list):
-        raise ValueError(f'{label} must be an array')
+        raise ValueError(f'{label} must be an array')  # noqa: TRY004
     return value
 
 
 def _timestamp(value: str) -> datetime:
     if not isinstance(value, str):
-        raise ValueError('Demo timestamps must be strings with a time zone')
+        raise ValueError('Demo timestamps must be strings with a time zone')  # noqa: TRY004
     iso_time = value[:-1] + '+00:00' if value.endswith('Z') else value
     instant = datetime.fromisoformat(iso_time)
     if instant.tzinfo is None:
         raise ValueError(f'Demo timestamp is missing a time zone: {value}')
-    return instant.astimezone(timezone.utc)
+    return instant.astimezone(timezone.utc)  # noqa: UP017 - Deployment also uses system Python 3.10.
 
 
 def _version(data: dict) -> str:
@@ -54,6 +53,14 @@ def _version(data: dict) -> str:
     if not isinstance(version, str) or not _VERSION.fullmatch(version) or version == 'current.json':
         raise ValueError('Invalid demo archive version')
     return version
+
+
+def _replay_offsets(data: dict) -> range:
+    bounds = data.get('replay_offsets', _LEGACY_OFFSETS)
+    if (not isinstance(bounds, list) or len(bounds) != 2
+            or any(type(bound) is not int for bound in bounds) or not bounds[0] <= 0 <= bounds[1]):
+        raise ValueError('Invalid demo replay offsets')
+    return range(bounds[0], bounds[1] + 1)
 
 
 def _product(name: str) -> str:
@@ -173,7 +180,7 @@ def _build_version(bundle: dict, output: Path, version: str) -> None:
     # T0 is the storm marker. Releases are indexed by the exact top-of-hour issue time.
     event_time = _timestamp(event.get('starts_at'))
     origin = event_time.replace(minute=0, second=0, microsecond=0)
-    timeline = {offset: origin + timedelta(hours=offset) for offset in _OFFSETS}
+    timeline = {offset: origin + timedelta(hours=offset) for offset in _replay_offsets(bundle)}
     releases = _object(bundle.get('releases'), 'Demo forecast releases')
     observations = _array(bundle.get('observations'), 'Demo observations')
     events = _releases_by_time(bundle.get('event_releases', []), 'Demo CME releases')
@@ -224,7 +231,7 @@ def _build_version(bundle: dict, output: Path, version: str) -> None:
 
     _write_json(output / 'observations.json', observations)
     _write_json(output / 'manifest.json', {
-        **_pick(bundle, *_METADATA_FIELDS),
+        **_pick(bundle, *_METADATA_FIELDS, 'replay_offsets'),
         'schema_version': 1,
         'version': version,
         'available_variables_by_product': available,
@@ -241,6 +248,7 @@ def _validate_version(directory: Path, version: str) -> None:
         raise ValueError('Demo manifest does not match the archive version')
     if not all(field in manifest for field in _METADATA_FIELDS):
         raise ValueError('Demo manifest metadata is incomplete')
+    hour_files = {f'{offset}.json' for offset in _replay_offsets(manifest)}
 
     metadata_files = {'manifest.json', 'observations.json'}
     if manifest.get('density_scenario_available') is True:
@@ -256,7 +264,7 @@ def _validate_version(directory: Path, version: str) -> None:
         if not product_dir.is_dir():
             raise ValueError(f'Demo section is not a directory: {name}')
         paths = list(product_dir.iterdir())
-        if _HOUR_FILES != {path.name for path in paths} or any(not path.is_file() or path.is_symlink() for path in paths):
+        if hour_files != {path.name for path in paths} or any(not path.is_file() or path.is_symlink() for path in paths):
             raise ValueError(f'Demo section must have one file per hour: {name}')
         optional = {'l1Front'} if name == 'geomagnetic-activity' else set()
         for path in paths:
@@ -296,7 +304,7 @@ def _activate_version(stage: Path, destination: Path, version: str) -> None:
     pointer.replace(destination / 'current.json')
 
 
-def publish_hourly_archive(source_bundle: Path, destination: Path) -> None:
+def publish_hourly_archive(source_bundle: Path, destination: Path) -> str | None:
     """Export all replay hours from a schema-1 demo bundle and switch the current version."""
     destination.mkdir(parents=True, exist_ok=True)
     with (destination / '.publish.lock').open('a') as lock:
@@ -304,6 +312,10 @@ def publish_hourly_archive(source_bundle: Path, destination: Path) -> None:
         fcntl.flock(lock, fcntl.LOCK_EX)
         bundle = _object(_read_json(source_bundle), 'Demo bundle')
         version = _version(bundle)
+        try:
+            previous = _version(_object(_read_json(destination / 'current.json'), 'Demo archive pointer'))
+        except (FileNotFoundError, ValueError):
+            previous = None
         with TemporaryDirectory(prefix='.demo-', dir=destination) as directory:
             stage = Path(directory)
             try:
@@ -311,6 +323,32 @@ def publish_hourly_archive(source_bundle: Path, destination: Path) -> None:
             except (KeyError, TypeError) as error:
                 raise ValueError(f'Invalid demo bundle: {error}') from error
             _activate_version(stage, destination, version)
+        return previous
+
+
+def prune_hourly_archive(destination: Path, *, previous: str | None = None) -> tuple[set[str], int]:
+    """Keep the live archive and the most recent preceding build."""
+    with (destination / '.publish.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        current = _version(_object(_read_json(destination / 'current.json'), 'Demo archive pointer'))
+        if not (destination / current).is_dir() or (destination / current).is_symlink():
+            raise ValueError(f'Missing demo archive version {current}')
+        versions = {
+            path.name: path for path in destination.iterdir()
+            if _BUILD_VERSION.fullmatch(path.name) and not path.is_symlink() and path.is_dir()
+        }
+        keep = {current}
+        if previous is None or previous == current:
+            previous = max((version for version in versions if version < current), default=None)
+        if previous is not None:
+            keep.add(previous)
+        removed = 0
+        for version in versions.keys() - keep:
+            path = versions[version]
+            removed += sum(entry.stat().st_size for entry in path.rglob('*')
+                           if not entry.is_symlink() and entry.is_file())
+            shutil.rmtree(path)
+        return keep, removed
 
 
 def install_hourly_archive(source_archive: Path, destination: Path) -> None:

@@ -1,0 +1,457 @@
+{
+  "period": [
+    "2026-08-01T00:00:00+00:00",
+    "2026-11-26T00:00:00+00:00"
+  ],
+  "threshold_a": 1.0,
+  "warning_probability": 0.2,
+  "frozen_training_report_sha256": "7feb2a290ae4511025f0207abdacc121e9abdcd0d49334823d9a75ad6fb04910",
+  "training_sha256": {
+    "data/mnt/experiments/cme-l1-kp-trained-2026-11-26/archive/2017/l1_wind_minutes.parquet": "a5b21dc1dd2f0762b38b18a25ba6751fc6514736f1632a500fbb033377dc5f02",
+    "newport-def-2017.csv": "3c84f690b58a8a1ba19c100f0f305c5cee042afda8daa44d9500345c49217541",
+    "data/mnt/experiments/cme-l1-kp-trained-2026-11-26/archive/2018/l1_wind_minutes.parquet": "b258b18cf8414671290f758f0df9678ba31da023df851e605caed2a6ec1fb232",
+    "newport-def-2018.csv": "4afd01a6ce94c59e38d377a8f933a794f1587a33f7acac0dcba929e11880b0d4",
+    "data/mnt/experiments/cme-l1-kp-trained-2026-11-26/archive/2019/l1_wind_minutes.parquet": "677548ece1474ec03d93ab67318b28c5537964e2336aa83d795ca9bf39046ea0",
+    "newport-def-2019.csv": "1301784406bd758e93260c48c7e0ec9fd0f09f6c33089044c71e34e75cb3d025",
+    "data/mnt/experiments/cme-l1-kp-trained-2026-11-26/archive/2020/l1_wind_minutes.parquet": "d0a5e74f3d089650209a2d021dab77614590864751f53299aba507008d84d632",
+    "newport-def-2020.csv": "46a908791a70c0ff1edcfd72fb4ba451d9e3124fee0efe37bdcb683729d0e1a2",
+    "data/mnt/experiments/cme-l1-kp-trained-2026-11-26/archive/2021/l1_wind_minutes.parquet": "6f7fcf490c6ea7fecab19581d344b147a6d958c97e1a4c8957f96090861764a5",
+    "newport-def-2021.csv": "84f9a22dd5f0f5d4edd26269e8788eb21110d5b48a32ccf90d02567b404efdbe",
+    "data/mnt/experiments/cme-l1-kp-trained-2026-11-26/archive/2022/l1_wind_minutes.parquet": "c568ddafb2a064c46b87e263f532738aaea6d4887834af7749280f71580ad44d",
+    "newport-def-2022.csv": "e80ca0b0a784983e658a1ef40635424787139bc3d9134b403a656fc8b281643b",
+    "data/mnt/experiments/cme-l1-kp-trained-2026-11-26/archive/2023/l1_wind_minutes.parquet": "012c059f4eda462c187f68ed3fff821a5d95dee56104bef2646e348b58b6d63d",
+    "newport-def-2023.csv": "7d3e5f03a96d12cb74fc9e29289063382bb571cf72b0c64ba9700862c2a7978b",
+    "data/mnt/experiments/cme-l1-kp-trained-2026-11-26/archive/2024/l1_wind_minutes.parquet": "b29cdd9f5e4c1116444a02ba901936ea82d28dbf47481db16aac903fb679e6bf",
+    "newport-qd-2024.csv": "8f1cbaa44a3ac686e28ebb9a2c0dde95c962f2e9ac19106525d3d631f4fbd6ae"
+  },
+  "heldout_sources": {
+    "plasma-2026-08-01.csv": {
+      "sha256": "b089ed8ad76de9054fa87bb5e142c60641b6881acd07de62733c80474ed51209",
+      "url": "https://tlv-swpc.woc.noaa.gov/hapi/data?id=active-plasma-pt1m&time.min=2026-08-01T00%3A00%3A00Z&time.max=2026-09-01T00%3A00%3A00Z&format=csv&include=header"
+    },
+    "mag-2026-08-01.csv": {
+      "sha256": "0387eadaf2c2ecf4f96df5fd7ba989ccdcfcf1381cd1f381702955f3b0f75d51",
+      "url": "https://tlv-swpc.woc.noaa.gov/hapi/data?id=active-mag-pt1m&time.min=2026-08-01T00%3A00%3A00Z&time.max=2026-09-01T00%3A00%3A00Z&format=csv&include=header&parameters=bt%2Cbx_gsm%2Cby_gsm%2Cbz_gsm%2Cquality%2Cactive"
+    },
+    "plasma-2026-09-01.csv": {
+      "sha256": "ab97d8e965066bbd0b2eaf6f4085692d532bd50ceda5cff37bc130ff35178d8f",
+      "url": "https://tlv-swpc.woc.noaa.gov/hapi/data?id=active-plasma-pt1m&time.min=2026-09-01T00%3A00%3A00Z&time.max=2026-10-01T00%3A00%3A00Z&format=csv&include=header"
+    },
+    "mag-2026-09-01.csv": {
+      "sha256": "b685a69c7d5a8dca2a272068c6085dc67ef558ce61fb2ed2ff4a8a24fc98654d",
+      "url": "https://tlv-swpc.woc.noaa.gov/hapi/data?id=active-mag-pt1m&time.min=2026-09-01T00%3A00%3A00Z&time.max=2026-10-01T00%3A00%3A00Z&format=csv&include=header&parameters=bt%2Cbx_gsm%2Cby_gsm%2Cbz_gsm%2Cquality%2Cactive"
+    },
+    "plasma-2026-10-01.csv": {
+      "sha256": "e3811a19c1ab3fd69fa20f68bbdaab01468de40a9b9d2cd24e866e51d2e8c546",
+      "url": "https://tlv-swpc.woc.noaa.gov/hapi/data?id=active-plasma-pt1m&time.min=2026-10-01T00%3A00%3A00Z&time.max=2026-11-01T00%3A00%3A00Z&format=csv&include=header"
+    },
+    "mag-2026-10-01.csv": {
+      "sha256": "24c8f6df24ac051004e005b84fc2bca855807f2bc971a5c199904e61bd34872a",
+      "url": "https://tlv-swpc.woc.noaa.gov/hapi/data?id=active-mag-pt1m&time.min=2026-10-01T00%3A00%3A00Z&time.max=2026-11-01T00%3A00%3A00Z&format=csv&include=header&parameters=bt%2Cbx_gsm%2Cby_gsm%2Cbz_gsm%2Cquality%2Cactive"
+    },
+    "plasma-2026-11-01.csv": {
+      "sha256": "15e7ead6866a28f2fd0029fa9aa299321625b4fd407dc295957b5be31262cc57",
+      "url": "https://tlv-swpc.woc.noaa.gov/hapi/data?id=active-plasma-pt1m&time.min=2026-11-01T00%3A00%3A00Z&time.max=2026-12-01T00%3A00%3A00Z&format=csv&include=header"
+    },
+    "mag-2026-11-01.csv": {
+      "sha256": "9ed86e481822897f1744520a5f5c97c43738e422ff77d1449b528cd9d2d80be0",
+      "url": "https://tlv-swpc.woc.noaa.gov/hapi/data?id=active-mag-pt1m&time.min=2026-11-01T00%3A00%3A00Z&time.max=2026-12-01T00%3A00%3A00Z&format=csv&include=header&parameters=bt%2Cbx_gsm%2Cby_gsm%2Cbz_gsm%2Cquality%2Cactive"
+    },
+    "newport-quasi-def-2026-08-01.csv": {
+      "sha256": "cd0bf22a8f07e8945fe99eae4950046d3039d69a394ce73ea1026972fd8463a2",
+      "url": "https://imag-data.bgs.ac.uk/GIN_V1/hapi/data?id=NEW/quasi-def/PT1M/XYZF&time.min=2026-08-01T00:00:00Z&time.max=2026-09-01T00:00:00Z&format=csv",
+      "usable_minutes": 44628,
+      "total_minutes": 44640
+    },
+    "newport-adjusted-2026-09-01.csv": {
+      "sha256": "e71686f7f52c61bc7d15ecb528a4ef8652c7c0f6383cad65b4fb35a3c1007b66",
+      "url": "https://imag-data.bgs.ac.uk/GIN_V1/hapi/data?id=NEW/adjusted/PT1M/XYZF&time.min=2026-09-01T00:00:00Z&time.max=2026-10-01T00:00:00Z&format=csv",
+      "usable_minutes": 43196,
+      "total_minutes": 43200
+    },
+    "newport-adjusted-2026-10-01.csv": {
+      "sha256": "46c8885f463d88f33a9c0c1ec4ee0517fb3a5f03b046708c0db805a5ca6dfc18",
+      "url": "https://imag-data.bgs.ac.uk/GIN_V1/hapi/data?id=NEW/adjusted/PT1M/XYZF&time.min=2026-10-01T00:00:00Z&time.max=2026-11-01T00:00:00Z&format=csv",
+      "usable_minutes": 44640,
+      "total_minutes": 44640
+    },
+    "newport-adjusted-2026-11-01.csv": {
+      "sha256": "98e6dd60a4331d06ccf97e63022e1ec873eb3e1e4df80cc277d0ac5e68af1f1a",
+      "url": "https://imag-data.bgs.ac.uk/GIN_V1/hapi/data?id=NEW/adjusted/PT1M/XYZF&time.min=2026-11-01T00:00:00Z&time.max=2026-12-01T00:00:00Z&format=csv",
+      "usable_minutes": 43200,
+      "total_minutes": 43200
+    }
+  },
+  "baseline_sha256": {
+    "geomagnetic-ordinal-v1.json": "db808e56fdd73d0a4ad80a0f274ab3ea2b55ed8e5e106bfe045d042f00cd800b",
+    "gic-reference-line-v1.json": "13babad9c780be8aab2e5996e57496d130af4f42cebcce27411df8cce9803234",
+    "raw.parquet": "1d09acd44c13786e881d52d5f8a93d1a6b738ea9b8aed721a2fae5ec43bb8c44",
+    "prior.parquet": "20f478d4717ac0b4fd245d2096945d38f35c46f5d8c10dc67e873fe19f898005"
+  },
+  "complete_ground_windows": 922,
+  "all_ground_onsets": [
+    "2026-10-10T15:00:00+00:00"
+  ],
+  "total": {
+    "matched_pairs": 5456,
+    "verified_windows": 920,
+    "exceedance_windows": 1,
+    "unscored_onsets": [],
+    "methods": {
+      "direct_l1": {
+        "probability_scores": {
+          "brier": 0.001478305854985955,
+          "events": 6,
+          "reliability": [
+            {
+              "bin_start": 0.0,
+              "n": 5442,
+              "mean_probability": 0.0006941009275063447,
+              "frequency": 0.0011025358324145535
+            },
+            {
+              "bin_start": 0.1,
+              "n": 6,
+              "mean_probability": 0.15142381978893557,
+              "frequency": 0.0
+            },
+            {
+              "bin_start": 0.2,
+              "n": 4,
+              "mean_probability": 0.2698937386200821,
+              "frequency": 0.0
+            },
+            {
+              "bin_start": 0.6,
+              "n": 4,
+              "mean_probability": 0.6356133668792198,
+              "frequency": 0.0
+            }
+          ],
+          "calibration_error": 0.0012377701783800024
+        },
+        "pairs": {
+          "hits": 0,
+          "misses": 6,
+          "false_alarms": 8
+        },
+        "target_windows": {
+          "hits": 0,
+          "misses": 1,
+          "false_alarms": 5
+        },
+        "onsets_warned": 0,
+        "onsets_missed": 1,
+        "onsets": [
+          {
+            "onset_utc": "2026-10-10T15:00:00+00:00",
+            "warning_lead_hours": null,
+            "max_probability_before_onset": 0.0008265971948173476
+          }
+        ]
+      },
+      "kp_screening": {
+        "probability_scores": {
+          "brier": 0.0011115506328795565,
+          "events": 6,
+          "reliability": [
+            {
+              "bin_start": 0.0,
+              "n": 5456,
+              "mean_probability": 0.002251517914376713,
+              "frequency": 0.0010997067448680353
+            }
+          ],
+          "calibration_error": 0.0011518111695086777
+        },
+        "pairs": {
+          "hits": 0,
+          "misses": 6,
+          "false_alarms": 0
+        },
+        "target_windows": {
+          "hits": 0,
+          "misses": 1,
+          "false_alarms": 0
+        },
+        "onsets_warned": 0,
+        "onsets_missed": 1,
+        "onsets": [
+          {
+            "onset_utc": "2026-10-10T15:00:00+00:00",
+            "warning_lead_hours": null,
+            "max_probability_before_onset": 0.0031060948697251706
+          }
+        ]
+      },
+      "persistence": {
+        "probability_scores": {
+          "brier": 0.0010997067448680353,
+          "events": 6,
+          "reliability": [
+            {
+              "bin_start": 0.0,
+              "n": 5456,
+              "mean_probability": 0.0,
+              "frequency": 0.0010997067448680353
+            }
+          ],
+          "calibration_error": 0.0010997067448680353
+        },
+        "pairs": {
+          "hits": 0,
+          "misses": 6,
+          "false_alarms": 0
+        },
+        "target_windows": {
+          "hits": 0,
+          "misses": 1,
+          "false_alarms": 0
+        },
+        "onsets_warned": 0,
+        "onsets_missed": 1,
+        "onsets": [
+          {
+            "onset_utc": "2026-10-10T15:00:00+00:00",
+            "warning_lead_hours": null,
+            "max_probability_before_onset": 0.0
+          }
+        ]
+      }
+    }
+  },
+  "test_by_source": {
+    "august_quasi_definitive": {
+      "matched_pairs": 1417,
+      "verified_windows": 239,
+      "exceedance_windows": 0,
+      "unscored_onsets": [],
+      "methods": {
+        "direct_l1": {
+          "probability_scores": {
+            "brier": 0.00017271219475533886,
+            "events": 0,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 1413,
+                "mean_probability": 0.0007260248381255435,
+                "frequency": 0.0
+              },
+              {
+                "bin_start": 0.1,
+                "n": 2,
+                "mean_probability": 0.19297801493135777,
+                "frequency": 0.0
+              },
+              {
+                "bin_start": 0.2,
+                "n": 2,
+                "mean_probability": 0.28771184324553933,
+                "frequency": 0.0
+              }
+            ],
+            "calibration_error": 0.0014024367061575068
+          },
+          "pairs": {
+            "hits": 0,
+            "misses": 0,
+            "false_alarms": 2
+          },
+          "target_windows": {
+            "hits": 0,
+            "misses": 0,
+            "false_alarms": 2
+          },
+          "onsets_warned": 0,
+          "onsets_missed": 0,
+          "onsets": []
+        },
+        "kp_screening": {
+          "probability_scores": {
+            "brier": 1.0384391943265277e-05,
+            "events": 0,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 1417,
+                "mean_probability": 0.0021923958510647818,
+                "frequency": 0.0
+              }
+            ],
+            "calibration_error": 0.0021923958510647818
+          },
+          "pairs": {
+            "hits": 0,
+            "misses": 0,
+            "false_alarms": 0
+          },
+          "target_windows": {
+            "hits": 0,
+            "misses": 0,
+            "false_alarms": 0
+          },
+          "onsets_warned": 0,
+          "onsets_missed": 0,
+          "onsets": []
+        },
+        "persistence": {
+          "probability_scores": {
+            "brier": 0.0,
+            "events": 0,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 1417,
+                "mean_probability": 0.0,
+                "frequency": 0.0
+              }
+            ],
+            "calibration_error": 0.0
+          },
+          "pairs": {
+            "hits": 0,
+            "misses": 0,
+            "false_alarms": 0
+          },
+          "target_windows": {
+            "hits": 0,
+            "misses": 0,
+            "false_alarms": 0
+          },
+          "onsets_warned": 0,
+          "onsets_missed": 0,
+          "onsets": []
+        }
+      }
+    },
+    "september_november_adjusted": {
+      "matched_pairs": 4039,
+      "verified_windows": 681,
+      "exceedance_windows": 1,
+      "unscored_onsets": [],
+      "methods": {
+        "direct_l1": {
+          "probability_scores": {
+            "brier": 0.0019363465127098431,
+            "events": 6,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 4029,
+                "mean_probability": 0.00068290497672329,
+                "frequency": 0.0014892032762472078
+              },
+              {
+                "bin_start": 0.1,
+                "n": 4,
+                "mean_probability": 0.13064672221772447,
+                "frequency": 0.0
+              },
+              {
+                "bin_start": 0.2,
+                "n": 2,
+                "mean_probability": 0.25207563399462485,
+                "frequency": 0.0
+              },
+              {
+                "bin_start": 0.6,
+                "n": 4,
+                "mean_probability": 0.6356133668792198,
+                "frequency": 0.0
+              }
+            ],
+            "calibration_error": 0.001687984024055185
+          },
+          "pairs": {
+            "hits": 0,
+            "misses": 6,
+            "false_alarms": 6
+          },
+          "target_windows": {
+            "hits": 0,
+            "misses": 1,
+            "false_alarms": 3
+          },
+          "onsets_warned": 0,
+          "onsets_missed": 1,
+          "onsets": [
+            {
+              "onset_utc": "2026-10-10T15:00:00+00:00",
+              "warning_lead_hours": null,
+              "max_probability_before_onset": 0.0008265971948173476
+            }
+          ]
+        },
+        "kp_screening": {
+          "probability_scores": {
+            "brier": 0.001497872139046113,
+            "events": 6,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 4039,
+                "mean_probability": 0.002272259673156858,
+                "frequency": 0.0014855162168853676
+              }
+            ],
+            "calibration_error": 0.0007867434562714903
+          },
+          "pairs": {
+            "hits": 0,
+            "misses": 6,
+            "false_alarms": 0
+          },
+          "target_windows": {
+            "hits": 0,
+            "misses": 1,
+            "false_alarms": 0
+          },
+          "onsets_warned": 0,
+          "onsets_missed": 1,
+          "onsets": [
+            {
+              "onset_utc": "2026-10-10T15:00:00+00:00",
+              "warning_lead_hours": null,
+              "max_probability_before_onset": 0.0031060948697251706
+            }
+          ]
+        },
+        "persistence": {
+          "probability_scores": {
+            "brier": 0.0014855162168853676,
+            "events": 6,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 4039,
+                "mean_probability": 0.0,
+                "frequency": 0.0014855162168853676
+              }
+            ],
+            "calibration_error": 0.0014855162168853676
+          },
+          "pairs": {
+            "hits": 0,
+            "misses": 6,
+            "false_alarms": 0
+          },
+          "target_windows": {
+            "hits": 0,
+            "misses": 1,
+            "false_alarms": 0
+          },
+          "onsets_warned": 0,
+          "onsets_missed": 1,
+          "onsets": [
+            {
+              "onset_utc": "2026-10-10T15:00:00+00:00",
+              "warning_lead_hours": null,
+              "max_probability_before_onset": 0.0
+            }
+          ]
+        }
+      }
+    }
+  }
+}

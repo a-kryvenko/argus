@@ -13,8 +13,8 @@ import GicForecastView from './GicForecastView';
 import GicReferenceLine, { referenceLineMethod, type ReferenceLineSnapshot } from './GicReferenceLine';
 import HistoryChart, { historyMinutes, utcClock } from './HistoryChart';
 import GicStationMap from './GicStationMap';
-import { buildGicOutlook } from './gicOutlook';
-import referenceRiskModel from './gic-reference-line-v1.json';
+import { buildGicOutlook, type GicOutlook } from './gicOutlook';
+import referenceRiskModel from '../../../../../configs/models/gic-reference-line-v1.json';
 
 type Source = { name: string; url: string; license: string; license_url: string };
 type Rate = { time: string; nt_per_min: number };
@@ -33,7 +33,7 @@ type Station = {
   peak_30m_at: string | null;
   series: Rate[];
 };
-type Snapshot = ReferenceLineSnapshot & { stations: Station[] };
+type Snapshot = ReferenceLineSnapshot & { stations: Station[]; outlook?: GicOutlook | null };
 
 const screeningThreshold = 100;
 const rateFormat = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });
@@ -51,7 +51,9 @@ function StationHistory({ station, generatedAt }: { station: Station; generatedA
 
 export default function GicRiskView({ endpoint }: { endpoint: '/risk/gic' | '/dashboard/risk/gic' }) {
   const { data, failed, loading } = useLiveQuery<Snapshot>(endpoint);
-  const geomagnetic = useLiveQuery<Forecast>('/forecasts/geomagnetic-activity');
+  const publishedOutlook = failed ? undefined : data?.outlook;
+  const needsForecast = !publishedOutlook && (data !== undefined || failed);
+  const geomagnetic = useLiveQuery<Forecast>(needsForecast ? '/forecasts/geomagnetic-activity' : null);
   const now = useClock();
   const [selectedCode, setSelectedCode] = useState<string>();
   const stations = (data?.stations ?? []).map(station => failed
@@ -68,7 +70,7 @@ export default function GicRiskView({ endpoint }: { endpoint: '/risk/gic' | '/da
   return <>
     <PageHeading title="GIC risk for a Montana power line"
       description="Explore estimated current in an illustrative western Montana transmission line and compare magnetometer observations." />
-    <GicForecastView outlook={buildGicOutlook(now, geomagnetic, referenceRiskModel)} />
+    <GicForecastView outlook={publishedOutlook ?? buildGicOutlook(now, geomagnetic, referenceRiskModel)} />
     {loading && <Pending label="Loading magnetometer observations…" />}
     {failed && <Message>{data ? 'Refresh failed. The last available observation history is shown.' : 'Magnetometer data could not be loaded. Retrying automatically.'}</Message>}
     {!loading && <GicReferenceLine snapshot={data} failed={failed} />}

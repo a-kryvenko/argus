@@ -51,6 +51,11 @@ def _pytest_targets(path: str, root: Path) -> Iterator[tuple[str, str]]:
         yield RUNTIME, BOUNDARIES
         return
 
+    if path.startswith("packages/gic/"):
+        yield "apps/api", "apps/api/tests"
+        yield RUNTIME, BOUNDARIES
+        return
+
     owner = "/".join(path.split("/")[:2])
     if path.startswith("tests/"):
         project, suite = RUNTIME, "tests"

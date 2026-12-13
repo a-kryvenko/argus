@@ -1,0 +1,1050 @@
+{
+  "training": {
+    "intervals": 66922,
+    "counts": [
+      61930,
+      3387,
+      1122,
+      327,
+      110,
+      46
+    ],
+    "events": [
+      [
+        4,
+        0,
+        0
+      ],
+      [
+        41,
+        1,
+        0
+      ],
+      [
+        96,
+        14,
+        1
+      ],
+      [
+        123,
+        30,
+        3
+      ],
+      [
+        83,
+        46,
+        11
+      ],
+      [
+        45,
+        42,
+        23
+      ]
+    ]
+  },
+  "kp_cutoffs": [
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "current_thresholds_a": [
+    0.5,
+    1.0,
+    2.0
+  ],
+  "candidate": {
+    "prior_count": null,
+    "global": [
+      [
+        6.496319084987522e-05,
+        1.2835523640005652e-07,
+        3.6672924685730434e-08
+      ],
+      [
+        0.012097738207636736,
+        0.0002972425695108231,
+        6.698026887307663e-07
+      ],
+      [
+        0.08527835724875325,
+        0.012440452533935347,
+        0.0008901166082748544
+      ],
+      [
+        0.3716719947495353,
+        0.0906584578646864,
+        0.009070306045067934
+      ],
+      [
+        0.7282757040534752,
+        0.4035785048527298,
+        0.09651115176243409
+      ],
+      [
+        0.9004686052419234,
+        0.840158991064224,
+        0.4600454260183497
+      ]
+    ],
+    "utc_rates": null
+  },
+  "training_sha256": {
+    "newport-def-2000.csv": "5286b86e2edfa729e2af8bc1d14223b2203970c7f62fe93b2cd544c728aae407",
+    "newport-def-2001.csv": "69894187819cd64bd47d99e4dedb75b623522c9dfda99a0181c067b5342160c4",
+    "newport-def-2002.csv": "51a7586607cf0c97b863bad61fa64a7397310cf72362683c3508e44c58afe2d6",
+    "newport-def-2003.csv": "26f8492b24e784362c4b95b2604e645fbe86d144e8dd1a7bf8dd4f5694228034",
+    "newport-def-2004.csv": "a60ab4986c6c0fed1906040d776218cf5b3124063e1c37e9d5e5c9f899e96541",
+    "newport-def-2005.csv": "4c7d02276d13df76b33b320a1716389bd6ad466b3376f839d2ebadf0ae0d3592",
+    "newport-def-2006.csv": "4d3e54056ec96a24d9555d1c77f385c6ac010b65c3f89f222a2ac31d7c2da4be",
+    "newport-def-2007.csv": "fbf92e2f0ee9915e9029ca988f0d7fad216e6df7a9a5b88294041a237c7e2e1d",
+    "newport-def-2008.csv": "6f2ec8c5b0467661e222c3356ca95119dfdeac0abaecb654e70f55bc7e3b3fa8",
+    "newport-def-2009.csv": "0a9bfa641bcf227c7d3169211ef69a5cb846e441de6accba6c1aa7f1cde2574b",
+    "newport-def-2010.csv": "4e803096b7a3d1231be69e1d2f9cec8348bc818c3215c473455410fb6528531f",
+    "newport-def-2011.csv": "04b13a2ee812fcfc0c724c53537c70ae66118828dc1c4e4157468c196610755a",
+    "newport-def-2012.csv": "409a6e30d87b7ddf49cd493d0c9375001147bb97a6cb8cd30b620eb8cebebade",
+    "newport-def-2013.csv": "cfe3b0923090727a8725ab6625ac49dbf717e5110230c245250574dc5f8f776b",
+    "newport-def-2014.csv": "727232118d43ab5c53728a6c394d7823b71c7b5fa6583acd1fad31a8449d0266",
+    "newport-def-2015.csv": "3c324932c1a3405d05aadaaee475eb3a62af20aa53d0f6d46642fa391590c106",
+    "newport-def-2016.csv": "e68259339b199f047798f40ac18aacbc32cec58bc612a012920e536cd4dac0b1",
+    "newport-def-2017.csv": "3c84f690b58a8a1ba19c100f0f305c5cee042afda8daa44d9500345c49217541",
+    "newport-def-2018.csv": "4afd01a6ce94c59e38d377a8f933a794f1587a33f7acac0dcba929e11880b0d4",
+    "newport-def-2019.csv": "1301784406bd758e93260c48c7e0ec9fd0f09f6c33089044c71e34e75cb3d025",
+    "newport-def-2020.csv": "46a908791a70c0ff1edcfd72fb4ba451d9e3124fee0efe37bdcb683729d0e1a2",
+    "newport-def-2021.csv": "84f9a22dd5f0f5d4edd26269e8788eb21110d5b48a32ccf90d02567b404efdbe",
+    "newport-def-2022.csv": "e80ca0b0a784983e658a1ef40635424787139bc3d9134b403a656fc8b281643b",
+    "newport-def-2023.csv": "7d3e5f03a96d12cb74fc9e29289063382bb571cf72b0c64ba9700862c2a7978b",
+    "newport-qd-2024.csv": "8f1cbaa44a3ac686e28ebb9a2c0dde95c962f2e9ac19106525d3d631f4fbd6ae",
+    "gfz-kp.txt": "5ef58822031edd6258308dc5d220b793b3c4e6499866cb3064a57da904382afd"
+  },
+  "selection_2025": {
+    "baseline": {
+      "n": 14542,
+      "forecast_kp": [
+        {
+          "brier": 0.011028199544480652,
+          "events": 167,
+          "reliability": [
+            {
+              "bin_start": 0.0,
+              "n": 14513,
+              "mean_probability": 0.012586122307364568,
+              "frequency": 0.010886791152759595
+            },
+            {
+              "bin_start": 0.1,
+              "n": 27,
+              "mean_probability": 0.13425323849603074,
+              "frequency": 0.25925925925925924
+            },
+            {
+              "bin_start": 0.2,
+              "n": 2,
+              "mean_probability": 0.21421971195400774,
+              "frequency": 1.0
+            }
+          ]
+        },
+        {
+          "brier": 0.0034085922975943097,
+          "events": 51,
+          "reliability": [
+            {
+              "bin_start": 0.0,
+              "n": 14540,
+              "mean_probability": 0.00458812864820427,
+              "frequency": 0.0033700137551581845
+            },
+            {
+              "bin_start": 0.1,
+              "n": 2,
+              "mean_probability": 0.11332547665628484,
+              "frequency": 1.0
+            }
+          ]
+        },
+        {
+          "brier": 4.191852691928296e-06,
+          "events": 0,
+          "reliability": [
+            {
+              "bin_start": 0.0,
+              "n": 14542,
+              "mean_probability": 0.0015345084899543472,
+              "frequency": 0.0
+            }
+          ]
+        }
+      ],
+      "observed_kp": [
+        {
+          "brier": 0.005305025418303421,
+          "events": 167,
+          "reliability": [
+            {
+              "bin_start": 0.0,
+              "n": 13810,
+              "mean_probability": 0.004661672993482982,
+              "frequency": 0.0005068790731354091
+            },
+            {
+              "bin_start": 0.1,
+              "n": 565,
+              "mean_probability": 0.10811823,
+              "frequency": 0.061946902654867256
+            },
+            {
+              "bin_start": 0.6,
+              "n": 167,
+              "mean_probability": 0.6197023300000001,
+              "frequency": 0.7485029940119761
+            }
+          ]
+        },
+        {
+          "brier": 0.002979348968935269,
+          "events": 51,
+          "reliability": [
+            {
+              "bin_start": 0.0,
+              "n": 14375,
+              "mean_probability": 0.0013998126580869563,
+              "frequency": 0.00048695652173913045
+            },
+            {
+              "bin_start": 0.4,
+              "n": 167,
+              "mean_probability": 0.41700711,
+              "frequency": 0.2634730538922156
+            }
+          ]
+        },
+        {
+          "brier": 0.0003195360880316982,
+          "events": 0,
+          "reliability": [
+            {
+              "bin_start": 0.0,
+              "n": 14375,
+              "mean_probability": 0.0001812851735652174,
+              "frequency": 0.0
+            },
+            {
+              "bin_start": 0.1,
+              "n": 167,
+              "mean_probability": 0.16679760999999996,
+              "frequency": 0.0
+            }
+          ]
+        }
+      ]
+    },
+    "candidates": [
+      {
+        "prior_count": null,
+        "n": 14542,
+        "forecast_kp": [
+          {
+            "brier": 0.011122819816700283,
+            "events": 167,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14531,
+                "mean_probability": 0.007959195143851776,
+                "frequency": 0.01107976051200881
+              },
+              {
+                "bin_start": 0.1,
+                "n": 11,
+                "mean_probability": 0.12299559781688188,
+                "frequency": 0.5454545454545454
+              }
+            ]
+          },
+          {
+            "brier": 0.0034543954212779104,
+            "events": 51,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14542,
+                "mean_probability": 0.0023518589273790226,
+                "frequency": 0.003507082932196397
+              }
+            ]
+          },
+          {
+            "brier": 7.178174376605834e-07,
+            "events": 0,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14542,
+                "mean_probability": 0.0006873480554778795,
+                "frequency": 0.0
+              }
+            ]
+          }
+        ],
+        "observed_kp": [
+          {
+            "brier": 0.005342951520141286,
+            "events": 167,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14375,
+                "mean_probability": 0.0047141783034610335,
+                "frequency": 0.002921739130434783
+              },
+              {
+                "bin_start": 0.3,
+                "n": 113,
+                "mean_probability": 0.3716719947495353,
+                "frequency": 0.6283185840707964
+              },
+              {
+                "bin_start": 0.7,
+                "n": 49,
+                "mean_probability": 0.7282757040534752,
+                "frequency": 1.0
+              },
+              {
+                "bin_start": 0.9,
+                "n": 5,
+                "mean_probability": 0.9004686052419235,
+                "frequency": 1.0
+              }
+            ]
+          },
+          {
+            "brier": 0.0026899796884613443,
+            "events": 51,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14488,
+                "mean_probability": 0.0012242167573830686,
+                "frequency": 0.0022087244616234127
+              },
+              {
+                "bin_start": 0.4,
+                "n": 49,
+                "mean_probability": 0.4035785048527297,
+                "frequency": 0.2857142857142857
+              },
+              {
+                "bin_start": 0.8,
+                "n": 5,
+                "mean_probability": 0.840158991064224,
+                "frequency": 1.0
+              }
+            ]
+          },
+          {
+            "brier": 0.0001048245704755066,
+            "events": 0,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14537,
+                "mean_probability": 0.00043051500355924277,
+                "frequency": 0.0
+              },
+              {
+                "bin_start": 0.4,
+                "n": 5,
+                "mean_probability": 0.4600454260183497,
+                "frequency": 0.0
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "prior_count": 25,
+        "n": 14542,
+        "forecast_kp": [
+          {
+            "brier": 0.011144684398082935,
+            "events": 167,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14532,
+                "mean_probability": 0.008070403165507906,
+                "frequency": 0.01128543903110377
+              },
+              {
+                "bin_start": 0.1,
+                "n": 10,
+                "mean_probability": 0.1257395109156728,
+                "frequency": 0.3
+              }
+            ]
+          },
+          {
+            "brier": 0.003464933663650549,
+            "events": 51,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14542,
+                "mean_probability": 0.0023828096193464743,
+                "frequency": 0.003507082932196397
+              }
+            ]
+          },
+          {
+            "brier": 7.923131922151843e-07,
+            "events": 0,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14542,
+                "mean_probability": 0.0007075876358514423,
+                "frequency": 0.0
+              }
+            ]
+          }
+        ],
+        "observed_kp": [
+          {
+            "brier": 0.005368954951793905,
+            "events": 167,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14288,
+                "mean_probability": 0.003594988947651742,
+                "frequency": 0.0024496080627099664
+              },
+              {
+                "bin_start": 0.1,
+                "n": 87,
+                "mean_probability": 0.1686216761815918,
+                "frequency": 0.08045977011494253
+              },
+              {
+                "bin_start": 0.2,
+                "n": 41,
+                "mean_probability": 0.21992869451076852,
+                "frequency": 0.4878048780487805
+              },
+              {
+                "bin_start": 0.3,
+                "n": 47,
+                "mean_probability": 0.3790466786345165,
+                "frequency": 0.851063829787234
+              },
+              {
+                "bin_start": 0.5,
+                "n": 25,
+                "mean_probability": 0.5347871547590677,
+                "frequency": 0.44
+              },
+              {
+                "bin_start": 0.7,
+                "n": 14,
+                "mean_probability": 0.7247031573989651,
+                "frequency": 1.0
+              },
+              {
+                "bin_start": 0.8,
+                "n": 35,
+                "mean_probability": 0.816921668174883,
+                "frequency": 1.0
+              },
+              {
+                "bin_start": 0.9,
+                "n": 5,
+                "mean_probability": 0.9289061466013738,
+                "frequency": 1.0
+              }
+            ]
+          },
+          {
+            "brier": 0.002831858923000515,
+            "events": 51,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14463,
+                "mean_probability": 0.0008779111733608485,
+                "frequency": 0.0022125423494434074
+              },
+              {
+                "bin_start": 0.1,
+                "n": 25,
+                "mean_probability": 0.17675652703318495,
+                "frequency": 0.0
+              },
+              {
+                "bin_start": 0.3,
+                "n": 14,
+                "mean_probability": 0.3949092233002992,
+                "frequency": 0.0
+              },
+              {
+                "bin_start": 0.4,
+                "n": 35,
+                "mean_probability": 0.46288417929925996,
+                "frequency": 0.4
+              },
+              {
+                "bin_start": 0.8,
+                "n": 5,
+                "mean_probability": 0.8572564221887313,
+                "frequency": 1.0
+              }
+            ]
+          },
+          {
+            "brier": 0.0001284992507443154,
+            "events": 0,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14502,
+                "mean_probability": 0.0001774507610107812,
+                "frequency": 0.0
+              },
+              {
+                "bin_start": 0.1,
+                "n": 35,
+                "mean_probability": 0.14353651420398086,
+                "frequency": 0.0
+              },
+              {
+                "bin_start": 0.4,
+                "n": 5,
+                "mean_probability": 0.4428895900131069,
+                "frequency": 0.0
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "prior_count": 100,
+        "n": 14542,
+        "forecast_kp": [
+          {
+            "brier": 0.01113801924685413,
+            "events": 167,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14531,
+                "mean_probability": 0.007996019912487225,
+                "frequency": 0.011148578900282155
+              },
+              {
+                "bin_start": 0.1,
+                "n": 11,
+                "mean_probability": 0.11927893137574497,
+                "frequency": 0.45454545454545453
+              }
+            ]
+          },
+          {
+            "brier": 0.0034611783542833298,
+            "events": 51,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14542,
+                "mean_probability": 0.0023568482765736775,
+                "frequency": 0.003507082932196397
+              }
+            ]
+          },
+          {
+            "brier": 7.26563699245465e-07,
+            "events": 0,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14542,
+                "mean_probability": 0.0006913505616155541,
+                "frequency": 0.0
+              }
+            ]
+          }
+        ],
+        "observed_kp": [
+          {
+            "brier": 0.005336032247978281,
+            "events": 167,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14288,
+                "mean_probability": 0.0037147713087651506,
+                "frequency": 0.0024496080627099664
+              },
+              {
+                "bin_start": 0.1,
+                "n": 87,
+                "mean_probability": 0.14865123234784455,
+                "frequency": 0.08045977011494253
+              },
+              {
+                "bin_start": 0.2,
+                "n": 41,
+                "mean_probability": 0.2798273656576502,
+                "frequency": 0.4878048780487805
+              },
+              {
+                "bin_start": 0.3,
+                "n": 47,
+                "mean_probability": 0.37643385207282226,
+                "frequency": 0.851063829787234
+              },
+              {
+                "bin_start": 0.4,
+                "n": 25,
+                "mean_probability": 0.4682999971464865,
+                "frequency": 0.44
+              },
+              {
+                "bin_start": 0.7,
+                "n": 49,
+                "mean_probability": 0.7520271217446332,
+                "frequency": 1.0
+              },
+              {
+                "bin_start": 0.9,
+                "n": 5,
+                "mean_probability": 0.909516913856294,
+                "frequency": 1.0
+              }
+            ]
+          },
+          {
+            "brier": 0.002764603278799561,
+            "events": 51,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14463,
+                "mean_probability": 0.000952646649334305,
+                "frequency": 0.0022125423494434074
+              },
+              {
+                "bin_start": 0.1,
+                "n": 25,
+                "mean_probability": 0.14166220536124263,
+                "frequency": 0.0
+              },
+              {
+                "bin_start": 0.3,
+                "n": 14,
+                "mean_probability": 0.39969007709759546,
+                "frequency": 0.0
+              },
+              {
+                "bin_start": 0.4,
+                "n": 35,
+                "mean_probability": 0.42646973321232695,
+                "frequency": 0.4
+              },
+              {
+                "bin_start": 0.8,
+                "n": 5,
+                "mean_probability": 0.8455990827856581,
+                "frequency": 1.0
+              }
+            ]
+          },
+          {
+            "brier": 0.00011197636595580952,
+            "events": 0,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14502,
+                "mean_probability": 0.00018458683960546549,
+                "frequency": 0.0
+              },
+              {
+                "bin_start": 0.1,
+                "n": 35,
+                "mean_probability": 0.11403343935662184,
+                "frequency": 0.0
+              },
+              {
+                "bin_start": 0.4,
+                "n": 5,
+                "mean_probability": 0.45458675092577244,
+                "frequency": 0.0
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "prior_count": 400,
+        "n": 14542,
+        "forecast_kp": [
+          {
+            "brier": 0.01113067594712104,
+            "events": 167,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14532,
+                "mean_probability": 0.007957953625980719,
+                "frequency": 0.011147811725846408
+              },
+              {
+                "bin_start": 0.1,
+                "n": 10,
+                "mean_probability": 0.12089718493909292,
+                "frequency": 0.5
+              }
+            ]
+          },
+          {
+            "brier": 0.0034574673710244946,
+            "events": 51,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14542,
+                "mean_probability": 0.002348622041298314,
+                "frequency": 0.003507082932196397
+              }
+            ]
+          },
+          {
+            "brier": 7.127481868798081e-07,
+            "events": 0,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14542,
+                "mean_probability": 0.0006872036855677786,
+                "frequency": 0.0
+              }
+            ]
+          }
+        ],
+        "observed_kp": [
+          {
+            "brier": 0.005322126197792015,
+            "events": 167,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14288,
+                "mean_probability": 0.003935576195664019,
+                "frequency": 0.0024496080627099664
+              },
+              {
+                "bin_start": 0.1,
+                "n": 87,
+                "mean_probability": 0.11763677471370527,
+                "frequency": 0.08045977011494253
+              },
+              {
+                "bin_start": 0.3,
+                "n": 88,
+                "mean_probability": 0.3561112980603664,
+                "frequency": 0.6818181818181818
+              },
+              {
+                "bin_start": 0.4,
+                "n": 25,
+                "mean_probability": 0.4084066072310209,
+                "frequency": 0.44
+              },
+              {
+                "bin_start": 0.7,
+                "n": 49,
+                "mean_probability": 0.7351169947887428,
+                "frequency": 1.0
+              },
+              {
+                "bin_start": 0.9,
+                "n": 5,
+                "mean_probability": 0.9028962002360228,
+                "frequency": 1.0
+              }
+            ]
+          },
+          {
+            "brier": 0.0027150165515512545,
+            "events": 51,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14463,
+                "mean_probability": 0.001022048350628645,
+                "frequency": 0.0022125423494434074
+              },
+              {
+                "bin_start": 0.1,
+                "n": 25,
+                "mean_probability": 0.11004831228486481,
+                "frequency": 0.0
+              },
+              {
+                "bin_start": 0.4,
+                "n": 49,
+                "mean_probability": 0.4079693255791148,
+                "frequency": 0.2857142857142857
+              },
+              {
+                "bin_start": 0.8,
+                "n": 5,
+                "mean_probability": 0.8416185278675355,
+                "frequency": 1.0
+              }
+            ]
+          },
+          {
+            "brier": 0.00010659580424836615,
+            "events": 0,
+            "reliability": [
+              {
+                "bin_start": 0.0,
+                "n": 14516,
+                "mean_probability": 0.0002852277814910431,
+                "frequency": 0.0
+              },
+              {
+                "bin_start": 0.1,
+                "n": 21,
+                "mean_probability": 0.10406792531019964,
+                "frequency": 0.0
+              },
+              {
+                "bin_start": 0.4,
+                "n": 5,
+                "mean_probability": 0.4585809034325362,
+                "frequency": 0.0
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "test_2026_excluding_demo": {
+    "baseline": {
+      "n": 13224,
+      "forecast_kp": [
+        {
+          "brier": 0.006619367063543212,
+          "events": 91,
+          "reliability": [
+            {
+              "bin_start": 0.0,
+              "n": 13212,
+              "mean_probability": 0.009117907304828133,
+              "frequency": 0.0065849227974568575
+            },
+            {
+              "bin_start": 0.1,
+              "n": 12,
+              "mean_probability": 0.13885566816935693,
+              "frequency": 0.3333333333333333
+            }
+          ]
+        },
+        {
+          "brier": 0.00105323168984865,
+          "events": 14,
+          "reliability": [
+            {
+              "bin_start": 0.0,
+              "n": 13224,
+              "mean_probability": 0.003455845792383445,
+              "frequency": 0.001058681185722928
+            }
+          ]
+        },
+        {
+          "brier": 0.000528653028495325,
+          "events": 7,
+          "reliability": [
+            {
+              "bin_start": 0.0,
+              "n": 13224,
+              "mean_probability": 0.0012028677117508905,
+              "frequency": 0.000529340592861464
+            }
+          ]
+        }
+      ],
+      "observed_kp": [
+        {
+          "brier": 0.007157693729070771,
+          "events": 91,
+          "reliability": [
+            {
+              "bin_start": 0.0,
+              "n": 12790,
+              "mean_probability": 0.002677411412040656,
+              "frequency": 0.002736512900703675
+            },
+            {
+              "bin_start": 0.1,
+              "n": 308,
+              "mean_probability": 0.10811823000000001,
+              "frequency": 0.06818181818181818
+            },
+            {
+              "bin_start": 0.6,
+              "n": 126,
+              "mean_probability": 0.6197023299999996,
+              "frequency": 0.2777777777777778
+            }
+          ]
+        },
+        {
+          "brier": 0.0018444345931649994,
+          "events": 14,
+          "reliability": [
+            {
+              "bin_start": 0.0,
+              "n": 13098,
+              "mean_probability": 0.0009081988303557794,
+              "frequency": 0.0
+            },
+            {
+              "bin_start": 0.4,
+              "n": 126,
+              "mean_probability": 0.41700711000000007,
+              "frequency": 0.1111111111111111
+            }
+          ]
+        },
+        {
+          "brier": 0.0006178790591563971,
+          "events": 7,
+          "reliability": [
+            {
+              "bin_start": 0.0,
+              "n": 13098,
+              "mean_probability": 0.00019046116506336847,
+              "frequency": 0.0
+            },
+            {
+              "bin_start": 0.1,
+              "n": 126,
+              "mean_probability": 0.16679760999999999,
+              "frequency": 0.05555555555555555
+            }
+          ]
+        }
+      ]
+    },
+    "candidate": {
+      "n": 13224,
+      "forecast_kp": [
+        {
+          "brier": 0.006664920595880619,
+          "events": 91,
+          "reliability": [
+            {
+              "bin_start": 0.0,
+              "n": 13218,
+              "mean_probability": 0.0058374209024624184,
+              "frequency": 0.0066575881373884096
+            },
+            {
+              "bin_start": 0.1,
+              "n": 6,
+              "mean_probability": 0.11531992010681179,
+              "frequency": 0.5
+            }
+          ]
+        },
+        {
+          "brier": 0.0010493871623518632,
+          "events": 14,
+          "reliability": [
+            {
+              "bin_start": 0.0,
+              "n": 13224,
+              "mean_probability": 0.0017814674877898032,
+              "frequency": 0.001058681185722928
+            }
+          ]
+        },
+        {
+          "brier": 0.0005281529141648005,
+          "events": 7,
+          "reliability": [
+            {
+              "bin_start": 0.0,
+              "n": 13224,
+              "mean_probability": 0.0005358256830404666,
+              "frequency": 0.000529340592861464
+            }
+          ]
+        }
+      ],
+      "observed_kp": [
+        {
+          "brier": 0.005966866227442642,
+          "events": 91,
+          "reliability": [
+            {
+              "bin_start": 0.0,
+              "n": 13098,
+              "mean_probability": 0.0028009417416372754,
+              "frequency": 0.004275461902580546
+            },
+            {
+              "bin_start": 0.3,
+              "n": 105,
+              "mean_probability": 0.3716719947495353,
+              "frequency": 0.2
+            },
+            {
+              "bin_start": 0.7,
+              "n": 21,
+              "mean_probability": 0.7282757040534752,
+              "frequency": 0.6666666666666666
+            }
+          ]
+        },
+        {
+          "brier": 0.000862961183875827,
+          "events": 14,
+          "reliability": [
+            {
+              "bin_start": 0.0,
+              "n": 13203,
+              "mean_probability": 0.0010292538929405762,
+              "frequency": 0.0005301825342725138
+            },
+            {
+              "bin_start": 0.4,
+              "n": 21,
+              "mean_probability": 0.4035785048527297,
+              "frequency": 0.3333333333333333
+            }
+          ]
+        },
+        {
+          "brier": 0.0004426292161654372,
+          "events": 7,
+          "reliability": [
+            {
+              "bin_start": 0.0,
+              "n": 13224,
+              "mean_probability": 0.0002460863496839518,
+              "frequency": 0.000529340592861464
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

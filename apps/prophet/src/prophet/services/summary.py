@@ -11,6 +11,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 import httpx
+from clio_contracts.observationcatalog import HOURLY_HISTORY_METRICS
 from clio_contracts.sdo_browse import SDOBrowseCatalog
 from common.config import get_config
 from common.data import datamanager
@@ -206,10 +207,11 @@ def read_observations(now):
     if not url or not token:
         raise RuntimeError('Observation service is not configured')
     metrics = tuple(metric for _, variables in GROUPS.values() for metric, _, _ in variables)
+    history_metrics = tuple(metric for metric in metrics if metric in HOURLY_HISTORY_METRICS)
     with httpx.Client(timeout=httpx.Timeout(30, connect=5), follow_redirects=False, trust_env=False) as client:
         latest = read_latest_samples(client.get, url, token, metrics)
         try:
-            history = read_hourly_history(client.get, url, token, now-timedelta(hours=12), now, metrics)
+            history = read_hourly_history(client.get, url, token, now-timedelta(hours=12), now, history_metrics)
         except (httpx.HTTPError, ValueError):
             logger.warning('Summary observation history is unavailable')
             history = []

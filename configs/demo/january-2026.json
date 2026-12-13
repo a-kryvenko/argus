@@ -57,6 +57,11 @@
       "training_evidence": "argus-bs-revalidated-2026-v2: train 2011-2024; selection Jan-Sep 2025; calibration Oct-Dec 2025. Frozen evidence: data/revalidation/frozen/2026-10-15-imf-v2/bs/manifest.json. January 2026 was previously inspected in retrospective tests; this event is not an untouched holdout."
     }
   },
+  "gic_archive": {
+    "path": "data/demo/january-2026/newport-adjusted-1m.csv.gz",
+    "sha256": "03b5702f7c5f64c8a34ab4d387de003954d67149e7036e7a6c7e7d32fc966a6a",
+    "source_url": "https://imag-data.bgs.ac.uk/GIN_V1/hapi/data?id=NEW/adjusted/PT1M/XYZF&time.min=2026-01-15T12:00:00Z&time.max=2026-01-23T21:00:00Z&format=csv"
+  },
   "l1_archives": {
     "plasma": {
       "path": "data/demo/january-2026/swpc-hapi-active-plasma.csv.gz",

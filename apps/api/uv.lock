@@ -65,6 +65,7 @@ dependencies = [
     { name = "clio-contracts" },
     { name = "common", extra = ["sentry"] },
     { name = "fastapi" },
+    { name = "gic" },
     { name = "httpx" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
@@ -88,6 +89,7 @@ requires-dist = [
     { name = "clio-contracts", editable = "../../packages/clio-contracts" },
     { name = "common", extras = ["sentry"], editable = "../../packages/common" },
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "gic", editable = "../../packages/gic" },
     { name = "httpx", specifier = ">=0.28,<1" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2,<4" },
     { name = "pydantic", specifier = ">=2.13.4" },
@@ -213,6 +215,11 @@ sdist = { url = "https://files.pythonhosted.org/packages/e2/29/cc5819dc24d3daa80
 wheels = [
     { url = "https://files.pythonhosted.org/packages/2f/ed/0c6b644e99fb5697d8bdcd36cdb47c52e77a63fc7a1514b1f03a6ecab955/fastapi-0.137.2-py3-none-any.whl", hash = "sha256:791d36261e916a98b25ac85ee591bc3db159394070f6d3d096d94fb378f60ce2", size = 122252, upload-time = "2026-06-18T06:58:26.074Z" },
 ]
+
+[[package]]
+name = "gic"
+version = "0.1.0"
+source = { editable = "../../packages/gic" }
 
 [[package]]
 name = "greenlet"

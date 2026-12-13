@@ -10,6 +10,7 @@ RUN uv sync --frozen --no-cache --no-install-local
 
 COPY packages/common /var/www/packages/common
 COPY packages/clio-contracts /var/www/packages/clio-contracts
+COPY packages/gic /var/www/packages/gic
 
 COPY apps/api/src ./src
 COPY apps/api/alembic.ini ./alembic.ini

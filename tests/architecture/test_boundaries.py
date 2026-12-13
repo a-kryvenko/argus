@@ -41,7 +41,7 @@ def imports(path):
 
 def test_package_dependency_direction():
     forbidden = {
-        'common': {'clio_contracts', 'api', 'clio', 'forecast', 'forecast_core', 'intelligence_core', 'fastapi', 'sqlalchemy', 'psycopg', 'prophet', 'intelligence'},
+        'common': {'clio_contracts', 'api', 'clio', 'forecast', 'forecast_core', 'gic', 'intelligence_core', 'fastapi', 'sqlalchemy', 'psycopg', 'prophet', 'intelligence'},
         'forecast': {'api', 'clio', 'forecast_core', 'intelligence_core', 'fastapi', 'sqlalchemy', 'psycopg', 'prophet', 'intelligence'},
     }
     violations = []
@@ -67,9 +67,10 @@ def dependency_names(config):
 
 @pytest.mark.parametrize(('path', 'allowed', 'required'), [
     ('packages/forecast', {'common', 'clio-contracts'}, {'common', 'clio-contracts'}),
-    ('apps/api', {'common', 'clio-contracts'}, {'common', 'clio-contracts'}),
+    ('apps/api', {'common', 'clio-contracts', 'gic'}, {'common', 'clio-contracts', 'gic'}),
     ('apps/clio', {'common', 'clio-contracts'}, {'common', 'clio-contracts'}),
     ('packages/common', set(), set()),
+    ('packages/gic', set(), set()),
     ('packages/clio-contracts', {'common'}, {'common'}),
     ('apps/intelligence', {'common', 'intelligence-core'}, {'common', 'intelligence-core'}),
     ('packages/intelligence-core', {'common'}, {'common'}),
@@ -82,7 +83,7 @@ def test_declared_package_boundaries(path, allowed, required):
     if not manifest.exists() and path in {'packages/forecast-core', 'packages/intelligence-core'}:
         pytest.skip('Private checkout is not required for public CI')
     names = dependency_names(tomllib.loads(manifest.read_text()))
-    internal = {'common', 'clio-contracts', 'forecast', 'forecast-core', 'intelligence-core',
+    internal = {'common', 'clio-contracts', 'forecast', 'forecast-core', 'gic', 'intelligence-core',
                 'api', 'clio', 'prophet', 'intelligence'}
     assert names & internal <= allowed, (path, names & internal - allowed)
     assert required <= names, (path, required - names)

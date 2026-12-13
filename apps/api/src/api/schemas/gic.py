@@ -59,7 +59,22 @@ class ReferenceLine(BaseModel):
     projection_expires_at: datetime | None = None
 
 
+class GicOutlookWindow(BaseModel):
+    start: datetime
+    end: datetime
+    probability: float | None = Field(ge=0, le=1)
+
+
+class GicOutlook(BaseModel):
+    status: Literal['available', 'partial', 'unavailable']
+    thresholdA: float
+    rows: list[GicOutlookWindow]
+    issuedAt: datetime | None
+    peak: GicOutlookWindow | None
+
+
 class GicSnapshot(BaseModel):
     generated_at: datetime
     stations: list[StationVariation]
     reference_line: ReferenceLine
+    outlook: GicOutlook | None = None

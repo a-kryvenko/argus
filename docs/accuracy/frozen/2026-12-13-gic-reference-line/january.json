@@ -1,0 +1,575 @@
+{
+  "demo_version": "20261213T140655372801Z",
+  "evidence_run": "20261213T135456851055Z",
+  "ordinal_model_sha256": "db808e56fdd73d0a4ad80a0f274ab3ea2b55ed8e5e106bfe045d042f00cd800b",
+  "pinned_newport": {
+    "url": "https://imag-data.bgs.ac.uk/GIN_V1/hapi/data?id=NEW/adjusted/PT1M/XYZF&time.min=2026-01-15T12:00:00Z&time.max=2026-01-23T21:00:00Z&format=csv",
+    "sha256": "03b5702f7c5f64c8a34ab4d387de003954d67149e7036e7a6c7e7d32fc966a6a"
+  },
+  "diagnostics": [
+    {
+      "offset_h": 3,
+      "issue_time": "2026-01-19T22:00:00+00:00",
+      "lead_to_next_bin_h": 2,
+      "available_latest_inputs": {
+        "time": "2026-01-19T22:00:00+00:00",
+        "by": -17.310166666666664,
+        "bz": 50.299,
+        "kp": 8.333333333333334,
+        "dst": 26.0,
+        "f10_7": 154.1
+      },
+      "original_p6": 0.0217918953586355,
+      "original_p6_before_calibration": 0.030989649329589353,
+      "candidate_p6": 0.3152543267510448,
+      "original_ap_q90": 48,
+      "candidate_ap_q90": 236
+    },
+    {
+      "offset_h": 6,
+      "issue_time": "2026-01-20T01:00:00+00:00",
+      "lead_to_next_bin_h": 2,
+      "available_latest_inputs": {
+        "time": "2026-01-20T01:00:00+00:00",
+        "n": 3.9373333333333336,
+        "v": 1035.3185,
+        "by": 22.23966666666667,
+        "bz": 49.216833333333334,
+        "kp": 8.666666666666666,
+        "dst": -105.0,
+        "f10_7": 224.4
+      },
+      "original_p6": 0.038684866506625816,
+      "original_p6_before_calibration": 0.050534580363866585,
+      "candidate_p6": 0.3270794065546381,
+      "original_ap_q90": 48,
+      "candidate_ap_q90": 300
+    },
+    {
+      "offset_h": 9,
+      "issue_time": "2026-01-20T04:00:00+00:00",
+      "lead_to_next_bin_h": 2,
+      "available_latest_inputs": {
+        "time": "2026-01-20T04:00:00+00:00",
+        "n": 2.417111111111111,
+        "v": 905.2368888888888,
+        "by": 38.46116666666667,
+        "bz": 10.215333333333332,
+        "kp": 6.666666666666667,
+        "dst": -122.0,
+        "f10_7": 224.4
+      },
+      "original_p6": 0.04072740341297058,
+      "original_p6_before_calibration": 0.05279560670336139,
+      "candidate_p6": 0.04072740341297058,
+      "original_ap_q90": 56,
+      "candidate_ap_q90": 56
+    },
+    {
+      "offset_h": 12,
+      "issue_time": "2026-01-20T07:00:00+00:00",
+      "lead_to_next_bin_h": 2,
+      "available_latest_inputs": {
+        "time": "2026-01-20T07:00:00+00:00",
+        "by": 23.169500000000003,
+        "bz": -19.634666666666664,
+        "kp": 5.666666666666667,
+        "dst": -96.0,
+        "f10_7": 224.4
+      },
+      "original_p6": 0.030188423653139944,
+      "original_p6_before_calibration": 0.040916549495472514,
+      "candidate_p6": 0.030188423653139944,
+      "original_ap_q90": 48,
+      "candidate_ap_q90": 48
+    },
+    {
+      "offset_h": 15,
+      "issue_time": "2026-01-20T10:00:00+00:00",
+      "lead_to_next_bin_h": 2,
+      "available_latest_inputs": {
+        "time": "2026-01-20T10:00:00+00:00",
+        "n": 2.5087234042553193,
+        "v": 927.0734042553191,
+        "by": 14.0785,
+        "bz": -13.882666666666667,
+        "kp": 7.333333333333333,
+        "dst": -116.0,
+        "f10_7": 224.4
+      },
+      "original_p6": 0.04875139473754751,
+      "original_p6_before_calibration": 0.06151760545274087,
+      "candidate_p6": 0.33412597631628327,
+      "original_ap_q90": 56,
+      "candidate_ap_q90": 154
+    },
+    {
+      "offset_h": 18,
+      "issue_time": "2026-01-20T13:00:00+00:00",
+      "lead_to_next_bin_h": 2,
+      "available_latest_inputs": {
+        "time": "2026-01-20T13:00:00+00:00",
+        "n": 2.825625,
+        "v": 939.4039583333333,
+        "by": 12.513333333333332,
+        "bz": -3.6603333333333334,
+        "kp": 7.666666666666667,
+        "dst": -204.0,
+        "f10_7": 224.4
+      },
+      "original_p6": 0.07225173496687852,
+      "original_p6_before_calibration": 0.08592070856917838,
+      "candidate_p6": 0.350576214476815,
+      "original_ap_q90": 67,
+      "candidate_ap_q90": 179
+    },
+    {
+      "offset_h": 21,
+      "issue_time": "2026-01-20T16:00:00+00:00",
+      "lead_to_next_bin_h": 2,
+      "available_latest_inputs": {
+        "time": "2026-01-20T16:00:00+00:00",
+        "by": 10.935862068965516,
+        "bz": -6.210689655172414,
+        "kp": 7.333333333333333,
+        "dst": -235.0,
+        "f10_7": 224.4
+      },
+      "original_p6": 0.04276267535020863,
+      "original_p6_before_calibration": 0.05503123768364673,
+      "candidate_p6": 0.329933872745146,
+      "original_ap_q90": 48,
+      "candidate_ap_q90": 154
+    },
+    {
+      "offset_h": 24,
+      "issue_time": "2026-01-20T19:00:00+00:00",
+      "lead_to_next_bin_h": 2,
+      "available_latest_inputs": {
+        "time": "2026-01-20T19:00:00+00:00",
+        "by": 2.0036666666666667,
+        "bz": -14.250833333333333,
+        "kp": 7.333333333333333,
+        "dst": -194.0,
+        "f10_7": 224.4
+      },
+      "original_p6": 0.037322009307097365,
+      "original_p6_before_calibration": 0.04901571967777942,
+      "candidate_p6": 0.32612540651496813,
+      "original_ap_q90": 48,
+      "candidate_ap_q90": 154
+    }
+  ],
+  "original_scorecard_metrics": {
+    "forecast": [
+      {
+        "threshold_a": 0.5,
+        "issue_window_pairs": 1465,
+        "brier": 0.23197272721970208,
+        "hits": 0,
+        "misses": 364,
+        "false_alarms": 0,
+        "reliability": [
+          {
+            "bin_start": 0.0,
+            "count": 1459,
+            "mean_probability": 0.01934173887235704,
+            "observed_frequency": 0.24674434544208362
+          },
+          {
+            "bin_start": 0.1,
+            "count": 6,
+            "mean_probability": 0.1295057876036721,
+            "observed_frequency": 0.6666666666666666
+          }
+        ]
+      },
+      {
+        "threshold_a": 1.0,
+        "issue_window_pairs": 1465,
+        "brier": 0.17291981192867645,
+        "hits": 0,
+        "misses": 260,
+        "false_alarms": 0,
+        "reliability": [
+          {
+            "bin_start": 0.0,
+            "count": 1465,
+            "mean_probability": 0.007535989570640053,
+            "observed_frequency": 0.17747440273037543
+          }
+        ]
+      },
+      {
+        "threshold_a": 2.0,
+        "issue_window_pairs": 1465,
+        "brier": 0.10580285260692229,
+        "hits": 0,
+        "misses": 156,
+        "false_alarms": 0,
+        "reliability": [
+          {
+            "bin_start": 0.0,
+            "count": 1465,
+            "mean_probability": 0.002537250665092272,
+            "observed_frequency": 0.10648464163822526
+          }
+        ]
+      }
+    ],
+    "observed_kp": [
+      {
+        "threshold_a": 0.5,
+        "issue_window_pairs": 1465,
+        "brier": 0.0521366457297972,
+        "hits": 338,
+        "misses": 26,
+        "false_alarms": 0,
+        "reliability": [
+          {
+            "bin_start": 0.0,
+            "count": 1030,
+            "mean_probability": 0.009278839106796118,
+            "observed_frequency": 0.02524271844660194
+          },
+          {
+            "bin_start": 0.1,
+            "count": 97,
+            "mean_probability": 0.10811822999999998,
+            "observed_frequency": 0.0
+          },
+          {
+            "bin_start": 0.6,
+            "count": 338,
+            "mean_probability": 0.61970233,
+            "observed_frequency": 1.0
+          }
+        ]
+      },
+      {
+        "threshold_a": 1.0,
+        "issue_window_pairs": 1465,
+        "brier": 0.08440638107729594,
+        "hits": 234,
+        "misses": 26,
+        "false_alarms": 104,
+        "reliability": [
+          {
+            "bin_start": 0.0,
+            "count": 1127,
+            "mean_probability": 0.0027334839219165926,
+            "observed_frequency": 0.023070097604259095
+          },
+          {
+            "bin_start": 0.4,
+            "count": 338,
+            "mean_probability": 0.41700711,
+            "observed_frequency": 0.6923076923076923
+          }
+        ]
+      },
+      {
+        "threshold_a": 2.0,
+        "issue_window_pairs": 1465,
+        "brier": 0.08329404106432013,
+        "hits": 0,
+        "misses": 156,
+        "false_alarms": 0,
+        "reliability": [
+          {
+            "bin_start": 0.0,
+            "count": 1127,
+            "mean_probability": 0.0001604894676131322,
+            "observed_frequency": 0.023070097604259095
+          },
+          {
+            "bin_start": 0.1,
+            "count": 338,
+            "mean_probability": 0.16679761,
+            "observed_frequency": 0.38461538461538464
+          }
+        ]
+      }
+    ],
+    "persistence": [
+      {
+        "threshold_a": 0.5,
+        "issue_window_pairs": 1465,
+        "brier": 0.23686006825938566,
+        "hits": 34,
+        "misses": 330,
+        "false_alarms": 17,
+        "reliability": [
+          {
+            "bin_start": 0.0,
+            "count": 1414,
+            "mean_probability": 0.0,
+            "observed_frequency": 0.2333804809052334
+          },
+          {
+            "bin_start": 0.9,
+            "count": 51,
+            "mean_probability": 1.0,
+            "observed_frequency": 0.6666666666666666
+          }
+        ]
+      },
+      {
+        "threshold_a": 1.0,
+        "issue_window_pairs": 1465,
+        "brier": 0.178839590443686,
+        "hits": 12,
+        "misses": 248,
+        "false_alarms": 14,
+        "reliability": [
+          {
+            "bin_start": 0.0,
+            "count": 1439,
+            "mean_probability": 0.0,
+            "observed_frequency": 0.1723419041000695
+          },
+          {
+            "bin_start": 0.9,
+            "count": 26,
+            "mean_probability": 1.0,
+            "observed_frequency": 0.46153846153846156
+          }
+        ]
+      },
+      {
+        "threshold_a": 2.0,
+        "issue_window_pairs": 1465,
+        "brier": 0.110580204778157,
+        "hits": 1,
+        "misses": 155,
+        "false_alarms": 7,
+        "reliability": [
+          {
+            "bin_start": 0.0,
+            "count": 1457,
+            "mean_probability": 0.0,
+            "observed_frequency": 0.10638297872340426
+          },
+          {
+            "bin_start": 0.9,
+            "count": 8,
+            "mean_probability": 1.0,
+            "observed_frequency": 0.125
+          }
+        ]
+      }
+    ]
+  },
+  "candidate_scorecard_metrics": {
+    "forecast": [
+      {
+        "threshold_a": 0.5,
+        "issue_window_pairs": 1465,
+        "brier": 0.22374614409487897,
+        "hits": 32,
+        "misses": 332,
+        "false_alarms": 5,
+        "reliability": [
+          {
+            "bin_start": 0.0,
+            "count": 1411,
+            "mean_probability": 0.018463954164504203,
+            "observed_frequency": 0.22678951098511693
+          },
+          {
+            "bin_start": 0.1,
+            "count": 17,
+            "mean_probability": 0.17616622145305744,
+            "observed_frequency": 0.7058823529411765
+          },
+          {
+            "bin_start": 0.2,
+            "count": 37,
+            "mean_probability": 0.22975439599821496,
+            "observed_frequency": 0.8648648648648649
+          }
+        ]
+      },
+      {
+        "threshold_a": 1.0,
+        "issue_window_pairs": 1465,
+        "brier": 0.16937177093387132,
+        "hits": 0,
+        "misses": 260,
+        "false_alarms": 0,
+        "reliability": [
+          {
+            "bin_start": 0.0,
+            "count": 1415,
+            "mean_probability": 0.00712803408521264,
+            "observed_frequency": 0.16537102473498233
+          },
+          {
+            "bin_start": 0.1,
+            "count": 50,
+            "mean_probability": 0.1384589238657651,
+            "observed_frequency": 0.52
+          }
+        ]
+      },
+      {
+        "threshold_a": 2.0,
+        "issue_window_pairs": 1465,
+        "brier": 0.10516753824850063,
+        "hits": 0,
+        "misses": 156,
+        "false_alarms": 0,
+        "reliability": [
+          {
+            "bin_start": 0.0,
+            "count": 1465,
+            "mean_probability": 0.004181997258310622,
+            "observed_frequency": 0.10648464163822526
+          }
+        ]
+      }
+    ],
+    "observed_kp": [
+      {
+        "threshold_a": 0.5,
+        "issue_window_pairs": 1465,
+        "brier": 0.0521366457297972,
+        "hits": 338,
+        "misses": 26,
+        "false_alarms": 0,
+        "reliability": [
+          {
+            "bin_start": 0.0,
+            "count": 1030,
+            "mean_probability": 0.009278839106796118,
+            "observed_frequency": 0.02524271844660194
+          },
+          {
+            "bin_start": 0.1,
+            "count": 97,
+            "mean_probability": 0.10811822999999998,
+            "observed_frequency": 0.0
+          },
+          {
+            "bin_start": 0.6,
+            "count": 338,
+            "mean_probability": 0.61970233,
+            "observed_frequency": 1.0
+          }
+        ]
+      },
+      {
+        "threshold_a": 1.0,
+        "issue_window_pairs": 1465,
+        "brier": 0.08440638107729594,
+        "hits": 234,
+        "misses": 26,
+        "false_alarms": 104,
+        "reliability": [
+          {
+            "bin_start": 0.0,
+            "count": 1127,
+            "mean_probability": 0.0027334839219165926,
+            "observed_frequency": 0.023070097604259095
+          },
+          {
+            "bin_start": 0.4,
+            "count": 338,
+            "mean_probability": 0.41700711,
+            "observed_frequency": 0.6923076923076923
+          }
+        ]
+      },
+      {
+        "threshold_a": 2.0,
+        "issue_window_pairs": 1465,
+        "brier": 0.08329404106432013,
+        "hits": 0,
+        "misses": 156,
+        "false_alarms": 0,
+        "reliability": [
+          {
+            "bin_start": 0.0,
+            "count": 1127,
+            "mean_probability": 0.0001604894676131322,
+            "observed_frequency": 0.023070097604259095
+          },
+          {
+            "bin_start": 0.1,
+            "count": 338,
+            "mean_probability": 0.16679761,
+            "observed_frequency": 0.38461538461538464
+          }
+        ]
+      }
+    ],
+    "persistence": [
+      {
+        "threshold_a": 0.5,
+        "issue_window_pairs": 1465,
+        "brier": 0.23686006825938566,
+        "hits": 34,
+        "misses": 330,
+        "false_alarms": 17,
+        "reliability": [
+          {
+            "bin_start": 0.0,
+            "count": 1414,
+            "mean_probability": 0.0,
+            "observed_frequency": 0.2333804809052334
+          },
+          {
+            "bin_start": 0.9,
+            "count": 51,
+            "mean_probability": 1.0,
+            "observed_frequency": 0.6666666666666666
+          }
+        ]
+      },
+      {
+        "threshold_a": 1.0,
+        "issue_window_pairs": 1465,
+        "brier": 0.178839590443686,
+        "hits": 12,
+        "misses": 248,
+        "false_alarms": 14,
+        "reliability": [
+          {
+            "bin_start": 0.0,
+            "count": 1439,
+            "mean_probability": 0.0,
+            "observed_frequency": 0.1723419041000695
+          },
+          {
+            "bin_start": 0.9,
+            "count": 26,
+            "mean_probability": 1.0,
+            "observed_frequency": 0.46153846153846156
+          }
+        ]
+      },
+      {
+        "threshold_a": 2.0,
+        "issue_window_pairs": 1465,
+        "brier": 0.110580204778157,
+        "hits": 1,
+        "misses": 155,
+        "false_alarms": 7,
+        "reliability": [
+          {
+            "bin_start": 0.0,
+            "count": 1457,
+            "mean_probability": 0.0,
+            "observed_frequency": 0.10638297872340426
+          },
+          {
+            "bin_start": 0.9,
+            "count": 8,
+            "mean_probability": 1.0,
+            "observed_frequency": 0.125
+          }
+        ]
+      }
+    ]
+  }
+}

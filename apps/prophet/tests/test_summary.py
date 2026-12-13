@@ -10,6 +10,7 @@ from uuid import uuid4
 from xml.etree import ElementTree as ET
 
 import pytest
+from clio_contracts.observationcatalog import HOURLY_HISTORY_METRICS
 from clio_contracts.solar_wind_events import SolarWindEvent
 from common.config import StorageConfig
 from common.schemas.forecast_release import (
@@ -196,6 +197,10 @@ def test_numeric_clio_contract_preserves_metric_times_and_gaps(monkeypatch, tmp_
     requests = []
     def handle(request):
         requests.append(request)
+        if request.url.path.endswith('/history'):
+            requested = request.url.params['metrics'].split(',')
+            if any(metric not in HOURLY_HISTORY_METRICS for metric in requested):
+                return charts.httpx.Response(422, json={'error': {'message': 'Unknown observation metric'}})
         return charts.httpx.Response(200, json={
             'success': True, 'data': history if 'from' in request.url.params else latest})
     client = charts.httpx.Client(transport=charts.httpx.MockTransport(handle))
@@ -208,6 +213,8 @@ def test_numeric_clio_contract_preserves_metric_times_and_gaps(monkeypatch, tmp_
     assert histories['kp'][0]['value'] == 4.33
     assert [r.url.path for r in requests] == [
         '/internal/v1/observations/latest', '/internal/v1/observations/history']
+    assert {'s10', 'm10', 'y10'} <= set(requests[0].url.params['metrics'].split(','))
+    assert set(requests[1].url.params['metrics'].split(',')) == set(HOURLY_HISTORY_METRICS)
     assert set(requests[0].url.params) == {'metrics'}
     assert requests[1].url.params['from'] == '2026-10-30T00:30:00Z'
     assert all(r.headers['Authorization'] == 'Bearer test-token' for r in requests)

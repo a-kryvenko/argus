@@ -37,3 +37,15 @@ Availability follows notification publication, not recorded Argus receipts;
 ambiguous multi-CME notifications are excluded. CME context remains separate from density.
 CME speed correction v2 uses a triangular peak increment: zero at early arrival,
 full at expected arrival, zero at late arrival +12 h; existing background rise is deducted.
+
+See the [GIC storm replay and verification](accuracy/frozen/2026-12-13-gic-reference-line/README.md).
+GIC uses the pinned Newport minute archive in `configs/demo/january-2026.json`.
+Download its `source_url`, compress with `gzip -n` and verify the configured
+SHA-256 before rebuilding. `data/demo/current.json` contains the minute estimates
+and per-window scorecard in `gic`. Warnings use a 20% probability cutoff.
+The overlay shows modelled three-hour current peaks, with gaps for incomplete windows.
+
+`GET /api/v1/risk/gic` includes the UTC window in progress and the next eight full
+windows. Future windows use the forecast at their UTC start. For the active
+window, the forecast uses the closest valid hour at or after now, or the last
+available earlier hour in that window. Probabilities apply to the entire window.

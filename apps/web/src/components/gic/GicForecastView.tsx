@@ -1,7 +1,7 @@
 import { formatForecastTime, formatProbability } from '@/forecast/format';
 import GicForecastChart, { formatForecastInterval } from './GicForecastChart';
 import type { GicOutlook } from './gicOutlook';
-import referenceRiskModel from './gic-reference-line-v1.json';
+import referenceRiskModel from '../../../../../configs/models/gic-reference-line-v1.json';
 import styles from './gicForecast.module.css';
 
 const statusText = {
@@ -12,10 +12,10 @@ const statusText = {
 };
 const ampFormat = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 4 });
 
-export default function GicForecastView({ outlook }: { outlook: GicOutlook }) {
+export default function GicForecastView({ outlook, showCurrent = false }: { outlook: GicOutlook; showCurrent?: boolean }) {
   const { status, rows, thresholdA, issuedAt, peak } = outlook;
   const threshold = ampFormat.format(thresholdA) + ' A';
-  const showChart = status === 'available' || status === 'partial';
+  const showChart = status === 'available' || status === 'partial' || showCurrent;
 
   return (
     <section className={styles.panel} aria-labelledby="gic-forecast-title">
@@ -43,7 +43,7 @@ export default function GicForecastView({ outlook }: { outlook: GicOutlook }) {
             <dd className={styles.timestamp}><time dateTime={issuedAt}>{formatForecastTime(issuedAt)}</time></dd>
           </div>}
         </dl>
-        <GicForecastChart rows={rows} />
+        <GicForecastChart rows={rows} currentThreshold={showCurrent ? thresholdA : undefined} />
       </>}
       <p className={styles.note}>Combines the geomagnetic forecast with historical observations from {referenceRiskModel.provenance.magnetometer.name}.</p>
     </section>

@@ -92,6 +92,7 @@ x-api-runtime: &api-runtime
   volumes:
     - ./apps/api/src:/var/www/apps/api/src
     - ./packages/common/src:/var/www/packages/common/src
+    - ./packages/gic/src:/var/www/packages/gic/src
 
 services:
   storage:

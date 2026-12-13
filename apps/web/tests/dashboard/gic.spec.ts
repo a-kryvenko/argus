@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import referenceRiskModel from '../../src/components/gic/gic-reference-line-v1.json' with { type: 'json' };
+import referenceRiskModel from '../../../../configs/models/gic-reference-line-v1.json' with { type: 'json' };
 
 const time = '2026-11-26T12:00:00Z';
 const observed = '2026-11-26T11:59:00Z';
@@ -299,4 +299,38 @@ test('a failed geomagnetic forecast keeps the line estimate and stations visible
   const model = page.getByRole('region', { name: 'Montana reference line' });
   await expect(model.getByText('0.36 A', { exact: true })).toBeVisible();
   await expect(page.getByRole('row', { name: /Nurmijärvi/ })).toContainText('15.2');
+});
+
+
+test('a failed initial GIC snapshot still shows the independently available forecast', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(forecastNow));
+  await mockGeomagneticForecast(page);
+  await page.route('**/api/v1/risk/gic', route => route.fulfill({
+    status: 503, json: { success: false, data: null, error: { message: 'Unavailable' } },
+  }));
+  await page.goto('/risk/gic');
+  const outlook = page.getByRole('region', { name: 'GIC risk outlook' });
+  await expect(outlook.getByRole('status')).toHaveText('Forecast available');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Magnetometer data could not be loaded');
+});
+
+
+test('a failed refresh switches from the cached server outlook to the independent forecast', async ({ page }) => {
+  await page.clock.install({ time: new Date(forecastNow) });
+  await mockGeomagneticForecast(page);
+  let reads = 0;
+  await page.route('**/api/v1/risk/gic', route => {
+    if (reads++) return route.fulfill({ status: 503, json: { success: false, data: null, error: null } });
+    const row = { start: forecastNow, end: new Date(Date.parse(forecastNow) + 10800000).toISOString(),
+      probability: 0.9 };
+    return route.fulfill({ json: envelope({ ...snapshot,
+      outlook: { status: 'partial', thresholdA: 1, rows: [row], issuedAt: forecastNow, peak: row },
+    }) });
+  });
+  await page.goto('/risk/gic');
+  const outlook = page.getByRole('region', { name: 'GIC risk outlook' });
+  await expect(outlook.getByRole('status')).toHaveText('Partial forecast');
+  await page.clock.fastForward(60_000);
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Refresh failed');
+  await expect(outlook.getByRole('status')).toHaveText('Forecast available');
 });

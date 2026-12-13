@@ -53,6 +53,7 @@ def test_registry_lookup_distinguishes_cache_misses_from_failures(monkeypatch, e
 @pytest.mark.parametrize('path,consumers', [
     ('packages/common/src/common/shared.py', {'api', 'clio', 'prophet', 'proswin', 'intelligence'}),
     ('packages/forecast/src/forecast/shared.py', {'prophet', 'proswin'}),
+    ('packages/gic/src/gic/__init__.py', {'api'}),
     ('packages/forecast-core/src/forecast_core/models/proswin.py', {'prophet', 'proswin'}),
     ('packages/intelligence-core/src/intelligence_core/runtime.py', {'intelligence'}),
     ('apps/api/alembic.ini', {'api'}),

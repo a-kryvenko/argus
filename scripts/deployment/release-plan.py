@@ -35,6 +35,7 @@ PUBLIC_FORECAST_MODULE = "packages/common/src/common/publicforecast"
 _PACKAGES_TRACKABLE_FILES = {
     "common": _default_files("common", "packages"),
     "clio-contracts": _default_files("clio-contracts", "packages"),
+    "gic": ["packages/gic/pyproject.toml", "packages/gic/src"],
     "forecast": _default_files("forecast", "packages"),
     "forecast-core": _default_files("forecast-core", "packages"),
     "intelligence-core": _default_files("intelligence-core", "packages")
@@ -53,6 +54,7 @@ SERVICES_TRACKABLE_FILES = {
     "api": _default_service_files("api")
         + _PACKAGES_TRACKABLE_FILES["common"]
         + _PACKAGES_TRACKABLE_FILES["clio-contracts"]
+        + _PACKAGES_TRACKABLE_FILES["gic"]
         + ["./.docker/api.Dockerfile"]
     ,
     "clio": _default_service_files("clio")

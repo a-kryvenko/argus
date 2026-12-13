@@ -124,10 +124,12 @@ def _event_report(report: dict | None, *, include_speed: bool) -> dict | None:
 
 
 def _issue(*, forecast: dict | None = None, events: dict | None = None,
-           density: dict | None = None, l1_front: dict | None = None) -> dict:
+           density: dict | None = None, l1_front: dict | None = None, gic: dict | None = None) -> dict:
     issue = {'forecast': forecast, 'solarEvents': events, 'densityReleases': density if density is not None else {}}
     if l1_front is not None:
         issue['l1Front'] = l1_front
+    if gic is not None:
+        issue['gic'] = gic
     return issue
 
 
@@ -190,6 +192,7 @@ def _build_version(bundle: dict, output: Path, version: str) -> None:
         fronts = [(_timestamp(front['available_at']), front) for front in _array(fast_l1['fronts'], 'Demo L1 fronts')]
         fronts.sort(key=lambda entry: entry[0])
 
+    gic = bundle.get('gic', {}).get('issues', {})
     output.mkdir()
     available = {}
     for name, items in releases.items():
@@ -205,7 +208,10 @@ def _build_version(bundle: dict, output: Path, version: str) -> None:
             if product == 'geomagnetic-activity' and fast_l1 is not None:
                 forecast, l1_front = _project_fast_l1(forecast, fronts, event_time + timedelta(hours=offset),
                                                      fast_l1['receipt_delay_minutes'])
-            _write_json(product_dir / f'{offset}.json', _issue(forecast=forecast, l1_front=l1_front))
+            _write_json(product_dir / f'{offset}.json', _issue(
+                forecast=forecast, l1_front=l1_front,
+                gic=gic.get(str(offset)) if product == 'geomagnetic-activity' else None,
+            ))
 
     density = bundle.get('density_scenario')
     density_by_variant = {}

@@ -420,3 +420,29 @@ test('historical ENLIL arrivals appear only after publication and revisions foll
   await expect(page.getByRole('region', { name: 'Historical CME arrival context' })).toBeVisible();
   expect(requests).toEqual([]);
 });
+
+
+test('GIC switches modelled outcomes without hiding the estimate at simulated now', async ({ page }) => {
+  const cutoff = { start: '2026-01-19T18:00:00Z', end: '2026-01-19T21:00:00Z', probability: 0.1, peakCurrentA: 2.4 };
+  await page.route(url => url.pathname === '/demo/data' && url.searchParams.get('section') === '/risk/gic',
+    async route => {
+      const response = await route.fetch();
+      const issue = await response.json();
+      await route.fulfill({ json: { ...issue, gic: {
+        currentA: 0.31, currentAt: '2026-01-19T19:37:00Z',
+        outlook: { status: 'available', thresholdA: 1, issuedAt: '2026-01-19T19:00:00Z', rows: [cutoff], peak: cutoff },
+      } } });
+    });
+  await page.goto('/demo/risk/gic?offset=-1');
+  await page.getByRole('button', { name: 'T0', exact: true }).click();
+  const plot = page.getByRole('region', { name: 'GIC threshold exceedance probability' });
+  await expect(plot.getByText('2.4 A · Threshold reached')).toBeVisible();
+  await expect(page.getByText('0.31 A')).toBeVisible();
+  const showFuture = page.getByRole('checkbox', { name: 'Show actual future values' });
+  await showFuture.uncheck();
+  await expect(plot.getByText('Modelled current peak', { exact: true })).toHaveCount(0);
+  await expect(plot.getByText('10%', { exact: true }).last()).toBeVisible();
+  await expect(page.getByText('0.31 A')).toBeVisible();
+  await showFuture.check();
+  await expect(plot.getByText('2.4 A · Threshold reached')).toBeVisible();
+});

@@ -12,6 +12,7 @@ export type GicOutlookRow = {
   start: string;
   end: string;
   probability: number | null;
+  peakCurrentA?: number | null;
 };
 
 export type GicOutlook = {

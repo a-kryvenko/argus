@@ -1,0 +1,1129 @@
+{
+  "holdout_sha256": "1d07efb7e81c93a2b2a551fc56de7719759381bb0f88caed6e87249cfac15136",
+  "timing": "L1 arrival is a speed-only estimate; arrivals include retrospectively known wind.",
+  "sensitivity": "One group at a time is replaced by the last complete issue 24\u201330 h earlier. These are conditional model sensitivities, with no causal interpretation.",
+  "windows": [
+    {
+      "outcome": "false_alarm",
+      "window_start_utc": "2026-08-02T18:00:00+00:00",
+      "newport_target": {
+        "minutes": 180,
+        "peak_a": 0.1214,
+        "peak_utc": "2026-08-02T18:23:00+00:00"
+      },
+      "newport_nearby": {
+        "minutes": 900,
+        "peak_a": 0.3701,
+        "peak_utc": "2026-08-02T15:48:00+00:00"
+      },
+      "warning_issues": 1,
+      "matched_issues": 6,
+      "issue_with_max_probability_utc": "2026-08-02T16:00:00+00:00",
+      "lead_hours": 2,
+      "direct_max_probability": 0.2916368309720306,
+      "kp_max_probability": 0.0199345803433582,
+      "model_features": {
+        "coupling": 9.743233393277924,
+        "southward_bz": 13.2995,
+        "pressure": 1.5307975527278286,
+        "current": 0.1022,
+        "current_peak_30m": 0.3701
+      },
+      "wind_with_estimated_arrival_in_target": {
+        "minutes": 180,
+        "speed_km_s": 417.70000000000005,
+        "density_cm3": 19.815,
+        "bz_mean_nt": 0.4867777777777775,
+        "bz_min_nt": -12.49,
+        "bz_min_l1_utc": "2026-08-02T17:22:00+00:00",
+        "southward_fraction": 0.6055555555555555,
+        "pressure_max_npa": 9.023002065088562,
+        "pressure_max_l1_utc": "2026-08-02T17:17:00+00:00"
+      },
+      "issues": [
+        {
+          "issue_utc": "2026-08-02T12:00:00+00:00",
+          "lead_hours": 6,
+          "direct_probability": 0.00020009544066490316,
+          "kp_probability": 0.001962483866084224,
+          "newport_current_a": 0.0018,
+          "newport_30m_peak_a": 0.0177,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 289.15,
+            "density_cm3": 3.43,
+            "bz_mean_nt": -2.814833333333333,
+            "bz_min_nt": -8.04,
+            "bz_min_l1_utc": "2026-08-02T11:30:00+00:00",
+            "southward_fraction": 1.0,
+            "pressure_max_npa": 7.999083646216561,
+            "pressure_max_l1_utc": "2026-08-02T11:42:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-08-02T13:00:00+00:00",
+          "lead_hours": 5,
+          "direct_probability": 0.0025599999477550132,
+          "kp_probability": 0.004569058755715093,
+          "newport_current_a": 0.0099,
+          "newport_30m_peak_a": 0.2252,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 357.1,
+            "density_cm3": 23.955,
+            "bz_mean_nt": 0.07666666666666669,
+            "bz_min_nt": -7.89,
+            "bz_min_l1_utc": "2026-08-02T11:49:00+00:00",
+            "southward_fraction": 0.5166666666666667,
+            "pressure_max_npa": 7.992812954912501,
+            "pressure_max_l1_utc": "2026-08-02T11:49:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-08-02T14:00:00+00:00",
+          "lead_hours": 4,
+          "direct_probability": 0.00014290443371155293,
+          "kp_probability": 0.008191466248911386,
+          "newport_current_a": 0.0263,
+          "newport_30m_peak_a": 0.0432,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 376.35,
+            "density_cm3": 27.395,
+            "bz_mean_nt": 0.6125,
+            "bz_min_nt": -5.63,
+            "bz_min_l1_utc": "2026-08-02T12:59:00+00:00",
+            "southward_fraction": 0.5,
+            "pressure_max_npa": 9.144495588400002,
+            "pressure_max_l1_utc": "2026-08-02T13:20:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-08-02T15:00:00+00:00",
+          "lead_hours": 3,
+          "direct_probability": 0.0007835416871088248,
+          "kp_probability": 0.008615212231090009,
+          "newport_current_a": 0.062,
+          "newport_30m_peak_a": 0.062,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 379.15,
+            "density_cm3": 25.09,
+            "bz_mean_nt": -7.914166666666666,
+            "bz_min_nt": -15.08,
+            "bz_min_l1_utc": "2026-08-02T14:31:00+00:00",
+            "southward_fraction": 1.0,
+            "pressure_max_npa": 7.720094393733121,
+            "pressure_max_l1_utc": "2026-08-02T13:56:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-08-02T16:00:00+00:00",
+          "lead_hours": 2,
+          "direct_probability": 0.2916368309720306,
+          "kp_probability": 0.016990102745497955,
+          "newport_current_a": 0.1022,
+          "newport_30m_peak_a": 0.3701,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 413.75,
+            "density_cm3": 11.545,
+            "bz_mean_nt": -13.299500000000002,
+            "bz_min_nt": -17.41,
+            "bz_min_l1_utc": "2026-08-02T15:02:00+00:00",
+            "southward_fraction": 1.0,
+            "pressure_max_npa": 6.187128040799999,
+            "pressure_max_l1_utc": "2026-08-02T15:37:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-08-02T17:00:00+00:00",
+          "lead_hours": 1,
+          "direct_probability": 0.002423657350061959,
+          "kp_probability": 0.0199345803433582,
+          "newport_current_a": 0.0919,
+          "newport_30m_peak_a": 0.2863,
+          "feature_hour_l1": {
+            "minutes": 59,
+            "speed_km_s": 416.4,
+            "density_cm3": 19.82,
+            "bz_mean_nt": -6.180677966101694,
+            "bz_min_nt": -11.93,
+            "bz_min_l1_utc": "2026-08-02T15:46:00+00:00",
+            "southward_fraction": 0.9661016949152542,
+            "pressure_max_npa": 7.30300853129088,
+            "pressure_max_l1_utc": "2026-08-02T16:24:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        }
+      ],
+      "reference_issue_utc": "2026-08-01T16:00:00+00:00",
+      "reference_features": {
+        "coupling": 7.702100346378517,
+        "southward_bz": 1.2596666666666667,
+        "pressure": 0.40411129178561017,
+        "current": 0.0241,
+        "current_peak_30m": 0.0492
+      },
+      "probability_with_reference_inputs": {
+        "wind": 0.024394944490830375,
+        "newport": 0.008843852792003266,
+        "coupling": 0.038292315094003375,
+        "southward_bz": 0.2594320918356641,
+        "pressure": 0.4615032395201589
+      }
+    },
+    {
+      "outcome": "false_alarm",
+      "window_start_utc": "2026-08-02T21:00:00+00:00",
+      "newport_target": {
+        "minutes": 180,
+        "peak_a": 0.0706,
+        "peak_utc": "2026-08-02T21:03:00+00:00"
+      },
+      "newport_nearby": {
+        "minutes": 900,
+        "peak_a": 0.3701,
+        "peak_utc": "2026-08-02T15:48:00+00:00"
+      },
+      "warning_issues": 1,
+      "matched_issues": 6,
+      "issue_with_max_probability_utc": "2026-08-02T16:00:00+00:00",
+      "lead_hours": 5,
+      "direct_max_probability": 0.2837868555190481,
+      "kp_max_probability": 0.02096624486352581,
+      "model_features": {
+        "coupling": 9.743233393277924,
+        "southward_bz": 13.2995,
+        "pressure": 1.5307975527278286,
+        "current": 0.1022,
+        "current_peak_30m": 0.3701
+      },
+      "wind_with_estimated_arrival_in_target": {
+        "minutes": 180,
+        "speed_km_s": 406.75,
+        "density_cm3": 18.744999999999997,
+        "bz_mean_nt": 8.992111111111111,
+        "bz_min_nt": 3.78,
+        "bz_min_l1_utc": "2026-08-02T20:00:00+00:00",
+        "southward_fraction": 0.0,
+        "pressure_max_npa": 7.798777308752223,
+        "pressure_max_l1_utc": "2026-08-02T20:57:00+00:00"
+      },
+      "issues": [
+        {
+          "issue_utc": "2026-08-02T15:00:00+00:00",
+          "lead_hours": 6,
+          "direct_probability": 0.0007835416871088248,
+          "kp_probability": 0.009140488776111854,
+          "newport_current_a": 0.062,
+          "newport_30m_peak_a": 0.062,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 379.15,
+            "density_cm3": 25.09,
+            "bz_mean_nt": -7.914166666666666,
+            "bz_min_nt": -15.08,
+            "bz_min_l1_utc": "2026-08-02T14:31:00+00:00",
+            "southward_fraction": 1.0,
+            "pressure_max_npa": 7.720094393733121,
+            "pressure_max_l1_utc": "2026-08-02T13:56:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-08-02T16:00:00+00:00",
+          "lead_hours": 5,
+          "direct_probability": 0.2837868555190481,
+          "kp_probability": 0.014564931884414978,
+          "newport_current_a": 0.1022,
+          "newport_30m_peak_a": 0.3701,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 413.75,
+            "density_cm3": 11.545,
+            "bz_mean_nt": -13.299500000000002,
+            "bz_min_nt": -17.41,
+            "bz_min_l1_utc": "2026-08-02T15:02:00+00:00",
+            "southward_fraction": 1.0,
+            "pressure_max_npa": 6.187128040799999,
+            "pressure_max_l1_utc": "2026-08-02T15:37:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-08-02T17:00:00+00:00",
+          "lead_hours": 4,
+          "direct_probability": 0.002423657350061959,
+          "kp_probability": 0.02096624486352581,
+          "newport_current_a": 0.0919,
+          "newport_30m_peak_a": 0.2863,
+          "feature_hour_l1": {
+            "minutes": 59,
+            "speed_km_s": 416.4,
+            "density_cm3": 19.82,
+            "bz_mean_nt": -6.180677966101694,
+            "bz_min_nt": -11.93,
+            "bz_min_l1_utc": "2026-08-02T15:46:00+00:00",
+            "southward_fraction": 0.9661016949152542,
+            "pressure_max_npa": 7.30300853129088,
+            "pressure_max_l1_utc": "2026-08-02T16:24:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-08-02T18:00:00+00:00",
+          "lead_hours": 3,
+          "direct_probability": 0.002332407763920119,
+          "kp_probability": 0.014427533485058746,
+          "newport_current_a": 0.0824,
+          "newport_30m_peak_a": 0.1616,
+          "feature_hour_l1": {
+            "minutes": 59,
+            "speed_km_s": 419.2,
+            "density_cm3": 20.93,
+            "bz_mean_nt": -4.7961016949152535,
+            "bz_min_nt": -13.09,
+            "bz_min_l1_utc": "2026-08-02T16:50:00+00:00",
+            "southward_fraction": 0.7796610169491526,
+            "pressure_max_npa": 9.023002065088562,
+            "pressure_max_l1_utc": "2026-08-02T17:17:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-08-02T19:00:00+00:00",
+          "lead_hours": 2,
+          "direct_probability": 0.0015209491806244418,
+          "kp_probability": 0.009101080298975286,
+          "newport_current_a": 0.0306,
+          "newport_30m_peak_a": 0.1148,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 411.0,
+            "density_cm3": 16.61,
+            "bz_mean_nt": -3.373166666666667,
+            "bz_min_nt": -6.96,
+            "bz_min_l1_utc": "2026-08-02T18:23:00+00:00",
+            "southward_fraction": 0.9166666666666666,
+            "pressure_max_npa": 5.65868303947136,
+            "pressure_max_l1_utc": "2026-08-02T18:19:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-08-02T20:00:00+00:00",
+          "lead_hours": 1,
+          "direct_probability": 0.000131324848387033,
+          "kp_probability": 0.00899205268427469,
+          "newport_current_a": 0.0173,
+          "newport_30m_peak_a": 0.0514,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 425.7,
+            "density_cm3": 22.38,
+            "bz_mean_nt": 5.604666666666666,
+            "bz_min_nt": -2.99,
+            "bz_min_l1_utc": "2026-08-02T18:51:00+00:00",
+            "southward_fraction": 0.31666666666666665,
+            "pressure_max_npa": 8.71210314483028,
+            "pressure_max_l1_utc": "2026-08-02T19:10:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        }
+      ],
+      "reference_issue_utc": "2026-08-01T16:00:00+00:00",
+      "reference_features": {
+        "coupling": 7.702100346378517,
+        "southward_bz": 1.2596666666666667,
+        "pressure": 0.40411129178561017,
+        "current": 0.0241,
+        "current_peak_30m": 0.0492
+      },
+      "probability_with_reference_inputs": {
+        "wind": 0.024394944490830375,
+        "newport": 0.008843852792003266,
+        "coupling": 0.038292315094003375,
+        "southward_bz": 0.2521404151686202,
+        "pressure": 0.45199850171950623
+      }
+    },
+    {
+      "outcome": "missed_exceedance",
+      "window_start_utc": "2026-10-10T15:00:00+00:00",
+      "newport_target": {
+        "minutes": 180,
+        "peak_a": 1.2304,
+        "peak_utc": "2026-10-10T17:39:00+00:00"
+      },
+      "newport_nearby": {
+        "minutes": 900,
+        "peak_a": 1.2304,
+        "peak_utc": "2026-10-10T17:39:00+00:00"
+      },
+      "warning_issues": 0,
+      "matched_issues": 6,
+      "issue_with_max_probability_utc": "2026-10-10T09:00:00+00:00",
+      "lead_hours": 6,
+      "direct_max_probability": 0.0008265971948173476,
+      "kp_max_probability": 0.0031060948697251706,
+      "model_features": {
+        "coupling": 8.778408055326668,
+        "southward_bz": 2.1996666666666664,
+        "pressure": 0.8765256695592293,
+        "current": 0.0028,
+        "current_peak_30m": 0.1137
+      },
+      "wind_with_estimated_arrival_in_target": {
+        "minutes": 215,
+        "speed_km_s": 563.0,
+        "density_cm3": 38.83,
+        "bz_mean_nt": -0.4520465116279067,
+        "bz_min_nt": -28.89,
+        "bz_min_l1_utc": "2026-10-10T16:24:00+00:00",
+        "southward_fraction": 0.5209302325581395,
+        "pressure_max_npa": 56.89010729717759,
+        "pressure_max_l1_utc": "2026-10-10T15:03:00+00:00"
+      },
+      "issues": [
+        {
+          "issue_utc": "2026-10-10T09:00:00+00:00",
+          "lead_hours": 6,
+          "direct_probability": 0.0008265971948173476,
+          "kp_probability": 0.0031060948697251706,
+          "newport_current_a": 0.0028,
+          "newport_30m_peak_a": 0.1137,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 417.35,
+            "density_cm3": 4.825,
+            "bz_mean_nt": -2.1996666666666664,
+            "bz_min_nt": -3.12,
+            "bz_min_l1_utc": "2026-10-10T07:50:00+00:00",
+            "southward_fraction": 1.0,
+            "pressure_max_npa": 1.57499056709344,
+            "pressure_max_l1_utc": "2026-10-10T08:16:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-10-10T10:00:00+00:00",
+          "lead_hours": 5,
+          "direct_probability": 0.0003040783119972035,
+          "kp_probability": 0.002958805788933703,
+          "newport_current_a": 0.0203,
+          "newport_30m_peak_a": 0.066,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 410.1,
+            "density_cm3": 5.655,
+            "bz_mean_nt": -2.0395,
+            "bz_min_nt": -3.13,
+            "bz_min_l1_utc": "2026-10-10T09:39:00+00:00",
+            "southward_fraction": 1.0,
+            "pressure_max_npa": 1.8587328582033,
+            "pressure_max_l1_utc": "2026-10-10T09:06:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-10-10T11:00:00+00:00",
+          "lead_hours": 4,
+          "direct_probability": 0.0003693792504888377,
+          "kp_probability": 0.0028032944158765186,
+          "newport_current_a": 0.0261,
+          "newport_30m_peak_a": 0.0309,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 408.4,
+            "density_cm3": 6.125,
+            "bz_mean_nt": -2.1203333333333334,
+            "bz_min_nt": -3.62,
+            "bz_min_l1_utc": "2026-10-10T10:11:00+00:00",
+            "southward_fraction": 1.0,
+            "pressure_max_npa": 2.1853228035211205,
+            "pressure_max_l1_utc": "2026-10-10T10:43:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-10-10T12:00:00+00:00",
+          "lead_hours": 3,
+          "direct_probability": 0.00012015120445411027,
+          "kp_probability": 0.0021982489546336775,
+          "newport_current_a": 0.0011,
+          "newport_30m_peak_a": 0.0216,
+          "feature_hour_l1": {
+            "minutes": 59,
+            "speed_km_s": 405.8,
+            "density_cm3": 7.24,
+            "bz_mean_nt": -0.30525423728813555,
+            "bz_min_nt": -2.65,
+            "bz_min_l1_utc": "2026-10-10T10:48:00+00:00",
+            "southward_fraction": 0.5932203389830508,
+            "pressure_max_npa": 2.344361119488,
+            "pressure_max_l1_utc": "2026-10-10T11:11:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-10-10T13:00:00+00:00",
+          "lead_hours": 2,
+          "direct_probability": 0.00012103974099094921,
+          "kp_probability": 0.0022100776829112336,
+          "newport_current_a": 0.0048,
+          "newport_30m_peak_a": 0.0073,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 405.0,
+            "density_cm3": 8.415,
+            "bz_mean_nt": -1.2561666666666669,
+            "bz_min_nt": -5.35,
+            "bz_min_l1_utc": "2026-10-10T12:14:00+00:00",
+            "southward_fraction": 0.7833333333333333,
+            "pressure_max_npa": 3.47116841140128,
+            "pressure_max_l1_utc": "2026-10-10T12:13:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-10-10T14:00:00+00:00",
+          "lead_hours": 1,
+          "direct_probability": 0.00025966312675475734,
+          "kp_probability": 0.0018296277991589518,
+          "newport_current_a": 0.0035,
+          "newport_30m_peak_a": 0.0217,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 399.4,
+            "density_cm3": 5.6899999999999995,
+            "bz_mean_nt": -1.949,
+            "bz_min_nt": -6.22,
+            "bz_min_l1_utc": "2026-10-10T13:01:00+00:00",
+            "southward_fraction": 0.7666666666666667,
+            "pressure_max_npa": 2.564790447506,
+            "pressure_max_l1_utc": "2026-10-10T12:46:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        }
+      ],
+      "reference_issue_utc": "2026-10-09T09:00:00+00:00",
+      "reference_features": {
+        "coupling": 8.847709702848086,
+        "southward_bz": 4.654166666666667,
+        "pressure": 1.149586559193402,
+        "current": 0.0245,
+        "current_peak_30m": 0.0245
+      },
+      "probability_with_reference_inputs": {
+        "wind": 0.0012615252046284978,
+        "newport": 0.0005541769126849437,
+        "coupling": 0.0008265971948173476,
+        "southward_bz": 0.0010413716064436817,
+        "pressure": 0.0010013914220387207
+      }
+    },
+    {
+      "outcome": "false_alarm",
+      "window_start_utc": "2026-10-10T21:00:00+00:00",
+      "newport_target": {
+        "minutes": 180,
+        "peak_a": 0.6246,
+        "peak_utc": "2026-10-10T21:16:00+00:00"
+      },
+      "newport_nearby": {
+        "minutes": 900,
+        "peak_a": 1.2304,
+        "peak_utc": "2026-10-10T17:39:00+00:00"
+      },
+      "warning_issues": 2,
+      "matched_issues": 6,
+      "issue_with_max_probability_utc": "2026-10-10T20:00:00+00:00",
+      "lead_hours": 1,
+      "direct_max_probability": 0.6637069715202933,
+      "kp_max_probability": 0.07867651916005232,
+      "model_features": {
+        "coupling": 9.923646811725684,
+        "southward_bz": 1.2826666666666668,
+        "pressure": 3.082699071922377,
+        "current": 0.1722,
+        "current_peak_30m": 0.3734
+      },
+      "wind_with_estimated_arrival_in_target": {
+        "minutes": 177,
+        "speed_km_s": 754.0,
+        "density_cm3": 7.69,
+        "bz_mean_nt": 2.000338983050848,
+        "bz_min_nt": -2.35,
+        "bz_min_l1_utc": "2026-10-10T22:14:00+00:00",
+        "southward_fraction": 0.0847457627118644,
+        "pressure_max_npa": 16.362165493894004,
+        "pressure_max_l1_utc": "2026-10-10T22:50:00+00:00"
+      },
+      "issues": [
+        {
+          "issue_utc": "2026-10-10T15:00:00+00:00",
+          "lead_hours": 6,
+          "direct_probability": 0.0004115361822500253,
+          "kp_probability": 0.005800375845363405,
+          "newport_current_a": 0.0114,
+          "newport_30m_peak_a": 0.0925,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 381.4,
+            "density_cm3": 9.265,
+            "bz_mean_nt": -1.2286666666666666,
+            "bz_min_nt": -16.15,
+            "bz_min_l1_utc": "2026-10-10T14:34:00+00:00",
+            "southward_fraction": 0.36666666666666664,
+            "pressure_max_npa": 48.765255036982076,
+            "pressure_max_l1_utc": "2026-10-10T14:40:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-10-10T16:00:00+00:00",
+          "lead_hours": 5,
+          "direct_probability": 0.002879229240374387,
+          "kp_probability": 0.016531552739222462,
+          "newport_current_a": 0.2382,
+          "newport_30m_peak_a": 0.297,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 560.3,
+            "density_cm3": 52.754999999999995,
+            "bz_mean_nt": 15.509999999999998,
+            "bz_min_nt": -15.98,
+            "bz_min_l1_utc": "2026-10-10T14:49:00+00:00",
+            "southward_fraction": 0.16666666666666666,
+            "pressure_max_npa": 56.89010729717759,
+            "pressure_max_l1_utc": "2026-10-10T15:03:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-10-10T17:00:00+00:00",
+          "lead_hours": 4,
+          "direct_probability": 0.020908962981161402,
+          "kp_probability": 0.03112899748804346,
+          "newport_current_a": 0.0512,
+          "newport_30m_peak_a": 0.249,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 571.7,
+            "density_cm3": 42.905,
+            "bz_mean_nt": -2.2605,
+            "bz_min_nt": -28.89,
+            "bz_min_l1_utc": "2026-10-10T16:24:00+00:00",
+            "southward_fraction": 0.6,
+            "pressure_max_npa": 44.72846635744213,
+            "pressure_max_l1_utc": "2026-10-10T16:11:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-10-10T18:00:00+00:00",
+          "lead_hours": 3,
+          "direct_probability": 0.6118212448788481,
+          "kp_probability": 0.04700330544718877,
+          "newport_current_a": 0.0527,
+          "newport_30m_peak_a": 1.2304,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 728.0999999999999,
+            "density_cm3": 26.119999999999997,
+            "bz_mean_nt": -16.1105,
+            "bz_min_nt": -27.88,
+            "bz_min_l1_utc": "2026-10-10T16:56:00+00:00",
+            "southward_fraction": 1.0,
+            "pressure_max_npa": 54.68727818695217,
+            "pressure_max_l1_utc": "2026-10-10T17:14:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-10-10T19:00:00+00:00",
+          "lead_hours": 2,
+          "direct_probability": 0.13004861695392522,
+          "kp_probability": 0.07867651916005232,
+          "newport_current_a": 0.0323,
+          "newport_30m_peak_a": 0.201,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 795.85,
+            "density_cm3": 23.83,
+            "bz_mean_nt": -5.4333333333333345,
+            "bz_min_nt": -10.93,
+            "bz_min_l1_utc": "2026-10-10T18:14:00+00:00",
+            "southward_fraction": 0.9833333333333333,
+            "pressure_max_npa": 32.56703987513344,
+            "pressure_max_l1_utc": "2026-10-10T18:38:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-10-10T20:00:00+00:00",
+          "lead_hours": 1,
+          "direct_probability": 0.6637069715202933,
+          "kp_probability": 0.057513271512276073,
+          "newport_current_a": 0.1722,
+          "newport_30m_peak_a": 0.3734,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 783.7,
+            "density_cm3": 20.815,
+            "bz_mean_nt": -0.9565,
+            "bz_min_nt": -6.57,
+            "bz_min_l1_utc": "2026-10-10T19:37:00+00:00",
+            "southward_fraction": 0.7333333333333333,
+            "pressure_max_npa": 28.892453181544237,
+            "pressure_max_l1_utc": "2026-10-10T19:05:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        }
+      ],
+      "reference_issue_utc": "2026-10-09T20:00:00+00:00",
+      "reference_features": {
+        "coupling": 7.359502672324425,
+        "southward_bz": 0.21683333333333332,
+        "pressure": 0.8760925951370232,
+        "current": 0.0033,
+        "current_peak_30m": 0.0389
+      },
+      "probability_with_reference_inputs": {
+        "wind": 0.0854520019897942,
+        "newport": 0.007973280516210405,
+        "coupling": 0.0582065648640143,
+        "southward_bz": 0.6637069715202933,
+        "pressure": 0.6060148831403748
+      }
+    },
+    {
+      "outcome": "false_alarm",
+      "window_start_utc": "2026-10-11T00:00:00+00:00",
+      "newport_target": {
+        "minutes": 180,
+        "peak_a": 0.2477,
+        "peak_utc": "2026-10-11T00:05:00+00:00"
+      },
+      "newport_nearby": {
+        "minutes": 900,
+        "peak_a": 0.6246,
+        "peak_utc": "2026-10-10T21:16:00+00:00"
+      },
+      "warning_issues": 3,
+      "matched_issues": 6,
+      "issue_with_max_probability_utc": "2026-10-10T20:00:00+00:00",
+      "lead_hours": 4,
+      "direct_max_probability": 0.6551040062388894,
+      "kp_max_probability": 0.07181981890279002,
+      "model_features": {
+        "coupling": 9.923646811725684,
+        "southward_bz": 1.2826666666666668,
+        "pressure": 3.082699071922377,
+        "current": 0.1722,
+        "current_peak_30m": 0.3734
+      },
+      "wind_with_estimated_arrival_in_target": {
+        "minutes": 171,
+        "speed_km_s": 671.4,
+        "density_cm3": 6.66,
+        "bz_mean_nt": 10.24514619883041,
+        "bz_min_nt": 2.88,
+        "bz_min_l1_utc": "2026-10-10T23:37:00+00:00",
+        "southward_fraction": 0.0,
+        "pressure_max_npa": 10.842292952808801,
+        "pressure_max_l1_utc": "2026-10-11T00:07:00+00:00"
+      },
+      "issues": [
+        {
+          "issue_utc": "2026-10-10T18:00:00+00:00",
+          "lead_hours": 6,
+          "direct_probability": 0.6118212448788481,
+          "kp_probability": 0.05210457004308632,
+          "newport_current_a": 0.0527,
+          "newport_30m_peak_a": 1.2304,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 728.0999999999999,
+            "density_cm3": 26.119999999999997,
+            "bz_mean_nt": -16.1105,
+            "bz_min_nt": -27.88,
+            "bz_min_l1_utc": "2026-10-10T16:56:00+00:00",
+            "southward_fraction": 1.0,
+            "pressure_max_npa": 54.68727818695217,
+            "pressure_max_l1_utc": "2026-10-10T17:14:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-10-10T19:00:00+00:00",
+          "lead_hours": 5,
+          "direct_probability": 0.1301476324798188,
+          "kp_probability": 0.07181981890279002,
+          "newport_current_a": 0.0323,
+          "newport_30m_peak_a": 0.201,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 795.85,
+            "density_cm3": 23.83,
+            "bz_mean_nt": -5.4333333333333345,
+            "bz_min_nt": -10.93,
+            "bz_min_l1_utc": "2026-10-10T18:14:00+00:00",
+            "southward_fraction": 0.9833333333333333,
+            "pressure_max_npa": 32.56703987513344,
+            "pressure_max_l1_utc": "2026-10-10T18:38:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-10-10T20:00:00+00:00",
+          "lead_hours": 4,
+          "direct_probability": 0.6551040062388894,
+          "kp_probability": 0.05921949524124402,
+          "newport_current_a": 0.1722,
+          "newport_30m_peak_a": 0.3734,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 783.7,
+            "density_cm3": 20.815,
+            "bz_mean_nt": -0.9565,
+            "bz_min_nt": -6.57,
+            "bz_min_l1_utc": "2026-10-10T19:37:00+00:00",
+            "southward_fraction": 0.7333333333333333,
+            "pressure_max_npa": 28.892453181544237,
+            "pressure_max_l1_utc": "2026-10-10T19:05:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-10-10T21:00:00+00:00",
+          "lead_hours": 3,
+          "direct_probability": 0.25207563399462485,
+          "kp_probability": 0.051508058312392815,
+          "newport_current_a": 0.0821,
+          "newport_30m_peak_a": 0.5188,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 774.55,
+            "density_cm3": 13.155000000000001,
+            "bz_mean_nt": 0.1286666666666666,
+            "bz_min_nt": -10.49,
+            "bz_min_l1_utc": "2026-10-10T20:01:00+00:00",
+            "southward_fraction": 0.55,
+            "pressure_max_npa": 24.735122372975,
+            "pressure_max_l1_utc": "2026-10-10T19:54:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-10-10T22:00:00+00:00",
+          "lead_hours": 2,
+          "direct_probability": 0.0032306321153699564,
+          "kp_probability": 0.04626073996659941,
+          "newport_current_a": 0.015,
+          "newport_30m_peak_a": 0.3073,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 765.95,
+            "density_cm3": 6.82,
+            "bz_mean_nt": 2.3858333333333333,
+            "bz_min_nt": 0.6,
+            "bz_min_l1_utc": "2026-10-10T21:32:00+00:00",
+            "southward_fraction": 0.0,
+            "pressure_max_npa": 9.41842102715566,
+            "pressure_max_l1_utc": "2026-10-10T21:15:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-10-10T23:00:00+00:00",
+          "lead_hours": 1,
+          "direct_probability": 0.003390953315694721,
+          "kp_probability": 0.050322858983666334,
+          "newport_current_a": 0.0458,
+          "newport_30m_peak_a": 0.1833,
+          "feature_hour_l1": {
+            "minutes": 59,
+            "speed_km_s": 744.1,
+            "density_cm3": 7.45,
+            "bz_mean_nt": 0.7671186440677966,
+            "bz_min_nt": -2.35,
+            "bz_min_l1_utc": "2026-10-10T22:14:00+00:00",
+            "southward_fraction": 0.2033898305084746,
+            "pressure_max_npa": 11.591654820802738,
+            "pressure_max_l1_utc": "2026-10-10T22:39:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        }
+      ],
+      "reference_issue_utc": "2026-10-09T20:00:00+00:00",
+      "reference_features": {
+        "coupling": 7.359502672324425,
+        "southward_bz": 0.21683333333333332,
+        "pressure": 0.8760925951370232,
+        "current": 0.0033,
+        "current_peak_30m": 0.0389
+      },
+      "probability_with_reference_inputs": {
+        "wind": 0.0854520019897942,
+        "newport": 0.007973280516210405,
+        "coupling": 0.0582065648640143,
+        "southward_bz": 0.6551040062388894,
+        "pressure": 0.5986569128964057
+      }
+    },
+    {
+      "outcome": "false_alarm",
+      "window_start_utc": "2026-10-11T03:00:00+00:00",
+      "newport_target": {
+        "minutes": 180,
+        "peak_a": 0.2046,
+        "peak_utc": "2026-10-11T03:10:00+00:00"
+      },
+      "newport_nearby": {
+        "minutes": 900,
+        "peak_a": 0.6246,
+        "peak_utc": "2026-10-10T21:16:00+00:00"
+      },
+      "warning_issues": 1,
+      "matched_issues": 6,
+      "issue_with_max_probability_utc": "2026-10-10T21:00:00+00:00",
+      "lead_hours": 6,
+      "direct_max_probability": 0.25207563399462485,
+      "kp_max_probability": 0.05616842718985627,
+      "model_features": {
+        "coupling": 9.459648696486045,
+        "southward_bz": 2.0276666666666667,
+        "pressure": 2.669601636630652,
+        "current": 0.0821,
+        "current_peak_30m": 0.5188
+      },
+      "wind_with_estimated_arrival_in_target": {
+        "minutes": 178,
+        "speed_km_s": 640.8,
+        "density_cm3": 9.49,
+        "bz_mean_nt": 11.31303370786517,
+        "bz_min_nt": 8.17,
+        "bz_min_l1_utc": "2026-10-11T04:09:00+00:00",
+        "southward_fraction": 0.0,
+        "pressure_max_npa": 8.578696087456,
+        "pressure_max_l1_utc": "2026-10-11T04:20:00+00:00"
+      },
+      "issues": [
+        {
+          "issue_utc": "2026-10-10T21:00:00+00:00",
+          "lead_hours": 6,
+          "direct_probability": 0.25207563399462485,
+          "kp_probability": 0.050676831475000066,
+          "newport_current_a": 0.0821,
+          "newport_30m_peak_a": 0.5188,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 774.55,
+            "density_cm3": 13.155000000000001,
+            "bz_mean_nt": 0.1286666666666666,
+            "bz_min_nt": -10.49,
+            "bz_min_l1_utc": "2026-10-10T20:01:00+00:00",
+            "southward_fraction": 0.55,
+            "pressure_max_npa": 24.735122372975,
+            "pressure_max_l1_utc": "2026-10-10T19:54:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-10-10T22:00:00+00:00",
+          "lead_hours": 5,
+          "direct_probability": 0.0032306321153699564,
+          "kp_probability": 0.04811454835132719,
+          "newport_current_a": 0.015,
+          "newport_30m_peak_a": 0.3073,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 765.95,
+            "density_cm3": 6.82,
+            "bz_mean_nt": 2.3858333333333333,
+            "bz_min_nt": 0.6,
+            "bz_min_l1_utc": "2026-10-10T21:32:00+00:00",
+            "southward_fraction": 0.0,
+            "pressure_max_npa": 9.41842102715566,
+            "pressure_max_l1_utc": "2026-10-10T21:15:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-10-10T23:00:00+00:00",
+          "lead_hours": 4,
+          "direct_probability": 0.003390953315694721,
+          "kp_probability": 0.05616842718985627,
+          "newport_current_a": 0.0458,
+          "newport_30m_peak_a": 0.1833,
+          "feature_hour_l1": {
+            "minutes": 59,
+            "speed_km_s": 744.1,
+            "density_cm3": 7.45,
+            "bz_mean_nt": 0.7671186440677966,
+            "bz_min_nt": -2.35,
+            "bz_min_l1_utc": "2026-10-10T22:14:00+00:00",
+            "southward_fraction": 0.2033898305084746,
+            "pressure_max_npa": 11.591654820802738,
+            "pressure_max_l1_utc": "2026-10-10T22:39:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-10-11T00:00:00+00:00",
+          "lead_hours": 3,
+          "direct_probability": 0.13119531971857692,
+          "kp_probability": 0.03301551670354377,
+          "newport_current_a": 0.4125,
+          "newport_30m_peak_a": 0.4532,
+          "feature_hour_l1": {
+            "minutes": 60,
+            "speed_km_s": 715.3,
+            "density_cm3": 8.815,
+            "bz_mean_nt": 4.191333333333334,
+            "bz_min_nt": -1.04,
+            "bz_min_l1_utc": "2026-10-10T23:08:00+00:00",
+            "southward_fraction": 0.016666666666666666,
+            "pressure_max_npa": 16.362165493894004,
+            "pressure_max_l1_utc": "2026-10-10T22:50:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-10-11T01:00:00+00:00",
+          "lead_hours": 2,
+          "direct_probability": 0.0022189809650132184,
+          "kp_probability": 0.01814868800463508,
+          "newport_current_a": 0.0683,
+          "newport_30m_peak_a": 0.1635,
+          "feature_hour_l1": {
+            "minutes": 58,
+            "speed_km_s": 673.75,
+            "density_cm3": 6.775,
+            "bz_mean_nt": 8.997241379310346,
+            "bz_min_nt": 5.18,
+            "bz_min_l1_utc": "2026-10-10T23:56:00+00:00",
+            "southward_fraction": 0.0,
+            "pressure_max_npa": 10.842292952808801,
+            "pressure_max_l1_utc": "2026-10-11T00:07:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        },
+        {
+          "issue_utc": "2026-10-11T02:00:00+00:00",
+          "lead_hours": 1,
+          "direct_probability": 0.0006655759758182134,
+          "kp_probability": 0.016627160678544355,
+          "newport_current_a": 0.0772,
+          "newport_30m_peak_a": 0.107,
+          "feature_hour_l1": {
+            "minutes": 58,
+            "speed_km_s": 670.6,
+            "density_cm3": 5.265,
+            "bz_mean_nt": 11.070344827586206,
+            "bz_min_nt": 9.08,
+            "bz_min_l1_utc": "2026-10-11T00:45:00+00:00",
+            "southward_fraction": 0.0,
+            "pressure_max_npa": 6.90667017077606,
+            "pressure_max_l1_utc": "2026-10-11T01:40:00+00:00"
+          },
+          "target_arrivals_already_available": {
+            "minutes": 0
+          }
+        }
+      ],
+      "reference_issue_utc": "2026-10-09T21:00:00+00:00",
+      "reference_features": {
+        "coupling": 6.787265461600203,
+        "southward_bz": 0.17200000000000001,
+        "pressure": 0.8316901004665677,
+        "current": 0.0367,
+        "current_peak_30m": 0.0532
+      },
+      "probability_with_reference_inputs": {
+        "wind": 0.04986808550598499,
+        "newport": 0.007393239917457511,
+        "coupling": 0.043281855837446315,
+        "southward_bz": 0.25207563399462485,
+        "pressure": 0.14973025607872814
+      }
+    }
+  ]
+}

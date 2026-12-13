@@ -1,3 +1,4 @@
+import type { GicOutlook } from '@/components/gic/gicOutlook';
 import type { Forecast, ForecastPoint } from '@/forecast/types';
 import type { DensityRelease, DensityScenario, DensityVariant } from './density';
 
@@ -51,6 +52,7 @@ export type DemoIssue = {
   solarEvents: DemoEventReport | null;
   densityReleases: Partial<Record<DensityVariant, DensityRelease>>;
   l1Front?: DemoL1Front;
+  gic?: { outlook: GicOutlook; currentA: number | null; currentAt: string | null };
 };
 
 export type DemoManifest = DemoMetadata & {

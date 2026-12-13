@@ -11,20 +11,19 @@ import pytest
 from api.db.session import get_request_db_session
 from api.main import create_app
 from api.services.authentication import current_user
-from api.services.gic import (
+from api.services.gic import MagnetometerMonitor, station_variation
+from api.services.gic_data import (
     FMI_STATIONS,
-    MINUTE,
-    REFERENCE_HISTORY_MINUTES,
-    REFERENCE_PROJECTION_MINUTES,
-    MagnetometerMonitor,
-    baseline_reference_fields,
     fmi_minutes,
     ign_minutes,
     minute_variations,
-    reference_fields,
-    reference_line,
-    station_variation,
 )
+from api.services.gic_physics import (
+    REFERENCE_PROJECTION_MINUTES,
+    baseline_reference_fields,
+    reference_line,
+)
+from gic import MINUTE, REFERENCE_HISTORY_MINUTES, reference_fields
 
 
 def fmi_sample(time, x, y):
@@ -137,11 +136,33 @@ def test_reference_baseline_retains_observed_induction_and_expires():
     assert not baseline_reference_fields(minutes, end)
 
 
-def test_public_and_authenticated_snapshots_share_cache_when_one_station_fails():
+def test_public_and_authenticated_snapshots_share_cache_when_one_station_fails(monkeypatch):
     application = create_app()
-    now = datetime.now(UTC).replace(second=0, microsecond=0)
+    now = datetime(2026, 1, 19, 19, 38, tzinfo=UTC)
+
+    class ReplayClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now.astimezone(tz)
+
+    monkeypatch.setattr('api.services.gic.datetime', ReplayClock)
     start = now - 5 * MINUTE
     calls = []
+    forecast_issue = now.replace(minute=0)
+    hour_in_progress = now.replace(hour=now.hour // 3 * 3, minute=0)
+    monkeypatch.setenv('FORECASTS_URL', 'http://prophet.test')
+    monkeypatch.setenv('FORECASTS_SERVICE_TOKEN', 'forecasts-test')
+
+    def forecast_response(request):
+        assert request.url.path == '/internal/v1/public-forecasts/geomagnetic-activity'
+        assert request.headers['authorization'] == 'Bearer forecasts-test'
+        valid = hour_in_progress + timedelta(hours=2)
+        return httpx.Response(200, json={
+            'target': 'geomagnetic-activity', 'issue_time': forecast_issue.isoformat(),
+            'predictions': [{'valid_time': valid.isoformat(), 'variables': {'kp': {'binary': [
+                {'threshold': cutoff, 'probability': 1.0, 'operator': 'gte'} for cutoff in (4, 5, 6)
+            ]}}}],
+        })
 
     async def no_database():
         yield SimpleNamespace(rollback=AsyncMock())
@@ -174,8 +195,10 @@ def test_public_and_authenticated_snapshots_share_cache_when_one_station_fails()
         async with (
             httpx.AsyncClient(transport=httpx.ASGITransport(app=application), base_url='http://test') as client,
             httpx.AsyncClient(transport=httpx.MockTransport(respond)) as upstream,
+            httpx.AsyncClient(transport=httpx.MockTransport(forecast_response)) as forecasts,
         ):
             application.state.magnetometer_monitor = MagnetometerMonitor(upstream)
+            application.state.monitoring_client = forecasts
             assert (await client.get(path)).status_code == 401
             assert not calls
             public = await client.get('/api/v1/risk/gic')
@@ -183,7 +206,13 @@ def test_public_and_authenticated_snapshots_share_cache_when_one_station_fails()
             assert public.headers['Cache-Control'] == 'no-store'
             public_body = public.json()
             assert public_body['success'] is True and public_body['error'] is None
-            assert set(public_body['data']) == {'generated_at', 'stations', 'reference_line'}
+            assert set(public_body['data']) == {'generated_at', 'stations', 'reference_line', 'outlook'}
+            outlook = public_body['data']['outlook']
+            assert outlook['status'] == 'partial'
+            assert outlook['thresholdA'] == 1
+            assert datetime.fromisoformat(outlook['rows'][0]['start']) == hour_in_progress
+            assert outlook['peak'] == outlook['rows'][0]
+            assert outlook['peak']['probability'] == pytest.approx(0.41700711)
             public_refresh_requests = len(calls)
             application.dependency_overrides[current_user] = session_user
             response = await client.get(path)

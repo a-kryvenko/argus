@@ -8,6 +8,7 @@ import os
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from functools import partial
+from itertools import groupby
 from math import isfinite
 from time import monotonic
 
@@ -35,6 +36,10 @@ OBSERVED_METRICS = (*WIND_TARGETS, 'kp', 'ap', 'dst')
 LEGACY_OBSERVATION_SOURCE = 'clio-measurement-hourly-mean-v1'
 OBSERVATION_SOURCE = 'clio-normalized-hourly-v1'
 VERIFICATION_PROTOCOL = 'published-hourly-v1'
+# Published speed, density and Dst forecasts reach 120 hours. Use this to select
+# candidate days and plan the initial observation read. Check actual leads before scoring.
+MAX_LEAD_HOURS = 120
+TARGET_TAIL = timedelta(hours=MAX_LEAD_HOURS + 1)
 
 
 def targets(points: list[dict], start: datetime, end: datetime) -> list[dict]:
@@ -80,35 +85,76 @@ def read_targets(start, end, *, deadline=None):
             'points': targets(rows, start, end)}
 
 
+def issue_day(stamp: datetime) -> datetime:
+    return stamp.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def mature_until(now: datetime) -> datetime:
+    """Return the exclusive upper limit for mature UTC issue days."""
+    return issue_day(now.astimezone(UTC) - TARGET_TAIL)
+
+
+async def pending_releases(session, products: tuple[str, ...], start: datetime, end: datetime):
+    result = await session.execute(text('''SELECT r.product,r.id,r.issue_time
+        FROM forecast_release r
+        WHERE r.product=ANY(:products) AND r.issue_time >= :start AND r.issue_time < :end
+        AND EXISTS (
+            SELECT 1 FROM jsonb_array_elements_text(r.artifact_names) AS expected(name)
+            JOIN forecast_artifact a ON a.run_id=r.run_id AND a.name=expected.name AND a.status='stored'
+            WHERE NOT EXISTS (
+                SELECT 1 FROM forecast_verification v
+                WHERE v.release_id=r.id AND v.artifact=a.name
+                AND v.report->>'forecast_sha256'=a.sha256
+                AND (v.report->>'source'=:legacy_source OR (
+                    v.report->>'protocol'=:protocol AND v.report->'counts'->>'pending'='0'
+                ))
+            )
+        )
+        ORDER BY r.issue_time,r.id'''), {
+            'products': list(products), 'start': start, 'end': end,
+            'legacy_source': LEGACY_OBSERVATION_SOURCE, 'protocol': VERIFICATION_PROTOCOL,
+        })
+    return result.all()
+
+
 async def verify(selection='solar-wind-speed', *, writer, now=None, deadline=None):
     if selection not in (*PRODUCTS, 'all'):
         raise ValueError('Select a supported product')
     days = load_config().verification_days
     now = now or datetime.now(UTC)
-    if now.tzinfo is None:
+    if now.utcoffset() is None:
         raise ValueError('now must include timezone')
     products = PRODUCTS if selection == 'all' else (selection,)
-    start = (now - timedelta(days=days)).replace(minute=0, second=0, microsecond=0)
-    end = now.replace(minute=0, second=0, microsecond=0)
+    start = now.astimezone(UTC) - timedelta(days=days)
     async with get_db_session() as session, session.begin():
-        releases = (await session.execute(text('''SELECT product,id FROM forecast_release
-            WHERE product=ANY(:products) AND issue_time >= :start AND issue_time <= :now
-            ORDER BY issue_time,id'''), {'products': list(products), 'start': start, 'now': now})).all()
+        releases = await pending_releases(session, products, start, mature_until(now))
+    summary = {'status': 'ok' if releases else 'up_to_date', 'releases': len(releases), 'skipped_releases': 0,
+               'from': start.isoformat(), 'days': [], 'products': {}, 'evaluated_at': now.isoformat(),
+               'source': OBSERVATION_SOURCE}
     if not releases:
-        return {'status': 'no_releases', 'releases': 0, 'from': start.isoformat(), 'products': list(products)}
+        return summary
     from clio_contracts.clio_config import Retention
 
     retention = Retention.model_validate(get_config().project_config.get('clio', {}).get('retention', {})).normalized_days
-    cutoff = now - timedelta(days=retention)
+    cutoff = now.astimezone(UTC) - timedelta(days=retention)
     retained_from = cutoff.replace(minute=0, second=0, microsecond=0)
     if retained_from < cutoff:
         retained_from += timedelta(hours=1)
-    observed = await asyncio.to_thread(read_targets, max(start, retained_from), end,
-                                       **({} if deadline is None else {"deadline": deadline}))
-    truth = pd.DataFrame(observed['points'], columns=['valid_time', 'metric', 'value', 'sample_count'])
-    summary = {'status': 'ok', 'releases': len(releases), 'skipped_releases': 0, 'from': start.isoformat(),
-               'source': observed['source'], 'products': {}, 'evaluated_at': now.isoformat()}
-    for product, release_id in releases:
+    for day, batch in groupby(releases, key=lambda release: issue_day(release[2])):
+        check_progress(deadline)
+        end = day + timedelta(days=1) + TARGET_TAIL
+        observed = await asyncio.to_thread(read_targets, max(day, retained_from), end,
+                                           **({} if deadline is None else {'deadline': deadline}))
+        await _verify_day(batch, observed, summary, retained_from=retained_from, end=end,
+                          writer=writer, now=now, deadline=deadline)
+        summary['days'].append(day.date().isoformat())
+    return summary
+
+
+async def _verify_day(releases, observed, summary, *, retained_from, end, writer, now, deadline):
+    columns = ['valid_time', 'metric', 'value', 'sample_count']
+    truth = pd.DataFrame(observed['points'], columns=columns)
+    for product, release_id, _ in releases:
         check_progress(deadline)
         try:
             release = await read_release(product, release_id)
@@ -116,11 +162,25 @@ async def verify(selection='solar-wind-speed', *, writer, now=None, deadline=Non
             logger.warning('Skipping verification for %s release %s: %s', product, release_id, exc)
             summary['skipped_releases'] += 1
             continue
+        predictions = []
         for artifact in release.artifacts:
             check_progress(deadline)
             if artifact.name not in TARGETS:
                 raise ValueError('No observed target protocol for ' + artifact.name)
             prediction = validate_predictions(pd.read_csv(io.StringIO(artifact.csv_text)), artifact.name)
+            predictions.append((artifact, prediction))
+        target_end = max(prediction.valid_time.max() for _, prediction in predictions) + timedelta(hours=1)
+        if target_end > now:
+            logger.info('Deferring forecast %s release %s until %s', product, release_id, target_end.isoformat())
+            summary['skipped_releases'] += 1
+            continue
+        if target_end > end:
+            extra = await asyncio.to_thread(read_targets, max(end, retained_from), target_end,
+                                            **({} if deadline is None else {'deadline': deadline}))
+            truth = pd.concat([truth, pd.DataFrame(extra['points'], columns=columns)], ignore_index=True)
+            end = target_end
+        for artifact, prediction in predictions:
+            check_progress(deadline)
             subset = truth[truth.metric.eq(TARGETS[artifact.name])]
             async with transaction(writer) as session:
                 previous = await session.scalar(text('''SELECT report FROM forecast_verification
@@ -139,11 +199,15 @@ async def verify(selection='solar-wind-speed', *, writer, now=None, deadline=Non
                     json.dumps(records, sort_keys=True, allow_nan=False).encode()
                 ).hexdigest()
                 # The pairs include both predictions and observation states, so revisions
-                # and newly closed hours still trigger scoring under the current protocol.
+                # and newly closed hours still trigger scoring. Check the stored counters
+                # separately because older or incomplete reports may disagree with their pairs.
+                prior_counts = (previous or {}).get('counts') or {}
                 if (previous and previous.get('protocol') == VERIFICATION_PROTOCOL
                         and previous.get('evidence_sha256') == evidence_sha256
-                        and {'counts', 'tables'} <= previous.keys()):
-                    scoring = {'counts': previous['counts'], 'tables': previous['tables']}
+                        and prior_counts.get('pending') == 0
+                        and {'total', 'verified', 'missing'} <= prior_counts.keys()
+                        and 'tables' in previous):
+                    scoring = {'counts': prior_counts, 'tables': previous['tables']}
                 else:
                     scoring = score(matched, artifact.name)
                 report = {'protocol': VERIFICATION_PROTOCOL, 'release_id': str(release_id),
@@ -161,7 +225,6 @@ async def verify(selection='solar-wind-speed', *, writer, now=None, deadline=Non
                 artifact.name, dict.fromkeys(('total', 'verified', 'missing', 'pending'), 0))
             for key, value in report['counts'].items():
                 totals[key] += value
-    return summary
 
 
 def retain_expired_targets(current, previous_pairs, retained_from):

@@ -1,5 +1,5 @@
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
@@ -59,13 +59,15 @@ def test_prophet_scheduler_preserves_products_and_cadences(monkeypatch):
             else:
                 command, expected = {
                     'summary': (('summary',), (1, 5)),
-                    'verification': (('verification', 'all'), (6, 30)),
+                    'verification': (('verification', 'all'), (1, 30)),
                     'verification-summary': (('verification-summary',), (1, 5)),
                     'cleanup': (('cleanup', '--apply'), (1, 45)),
                     'artifact-cleanup': (('cleanup', '--artifacts', '--apply'), (3, 52)),
                 }[job_id]
             fire = job.trigger.get_next_fire_time(None, now)
             assert (fire.hour, fire.minute) == expected
+            if job_id == 'verification':
+                assert job.trigger.get_next_fire_time(fire, fire) == fire + timedelta(days=1)
             await job.func()
             run.assert_awaited_with(job_id, command, worker.stop)
 

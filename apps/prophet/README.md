@@ -30,7 +30,7 @@ Generation requires private `forecast-core` and configured models.
 Products publish independently; failures retain the previous release.
 Cron runs events and summary every five minutes and active regular forecasts hourly at :10.
 The hourly Kp/ap, plasma density, temperature and HMF models use Clio's normalized history. Fast L1 checks once a minute using Clio's `/observations/operational` wind and hourly Kp/Dst.
-Verification runs every six hours. The worker prepares rolling statistics at startup and every five minutes using `prophet.verification_days` (30 days).
+Verification runs daily at 01:30 UTC and processes incomplete releases from mature UTC issue days, oldest first. At that time the latest mature issue day is six days earlier. The worker prepares rolling statistics at startup and every five minutes using `prophet.verification_days` (30 days).
 Verification uses normalized hourly observations. Reports from minute-derived observations are retained, and rolling statistics prefer hourly reports for each model.
 
 Prophet prepares calibrated GOES indices and reads PROSWIN predictions before freezing the

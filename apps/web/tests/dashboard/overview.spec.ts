@@ -93,23 +93,25 @@ test('homepage tiles reflow without page overflow', async ({ page }) => {
   await mock(page);
   await page.goto('/');
   const tiles = ['Solar flux F10.7', 'Solar wind speed', 'Solar wind density'].map(name => page.getByRole('region', { name, exact: true }));
-  const outlook = ['Geomagnetic storm (Kp ≥ 5)', 'Solar wind peak'].map(name => page.getByRole('region', { name }));
+  const outlook = ['Geomagnetic storm (Kp ≥ 5)', 'Solar wind peak', 'Next CME arrival'].map(name => page.getByRole('region', { name }));
   await expect(tiles[0]).toBeVisible();
   const navigation = page.getByRole('navigation', { name: 'Main navigation' });
   await expect(navigation.locator('svg')).toHaveCount(0);
   const impacts = page.getByRole('navigation', { name: 'Impacts' });
   await expect(impacts.getByRole('link', { name: 'Satellite drag' })).toHaveAttribute('href', '/impacts/satellite-drag');
   await expect(impacts.getByRole('link', { name: 'Power grid' })).toHaveAttribute('href', '/impacts/power-grid');
-  // Expected driver tiles per row at each width: 6, 3, 2, 2.
-  for (const [width, perRow] of [[1440, 6], [1300, 3], [900, 2], [390, 2], [320, 2]] as const) {
+  // Expected driver tiles per row at each width; up to 1024 px the navigation is a drawer.
+  for (const [width, perRow] of [[1440, 6], [1300, 3], [900, 3], [390, 2], [320, 2]] as const) {
     await page.setViewportSize({ width, height: 1000 });
-    expect(await navigation.getByRole('link', { name: 'Now', exact: true }).locator('span').first()
-      .evaluate(node => getComputedStyle(node).display)).not.toBe('none');
+    if (width > 1024) await expect(navigation.getByRole('link', { name: 'Now', exact: true })).toBeVisible();
+    else await expect(page.getByRole('button', { name: 'Menu' })).toBeVisible();
     const [a, b, c] = await Promise.all(tiles.map(async tile => (await tile.boundingBox())!));
     expect(b.y).toBe(a.y);
     if (perRow >= 3) expect(c.y).toBe(a.y); else expect(c.y).toBeGreaterThan(a.y);
-    const [first, second] = await Promise.all(outlook.map(async tile => (await tile.boundingBox())!));
-    if (width < 600) expect(second.y).toBeGreaterThan(first.y); else expect(second.y).toBe(first.y);
+    // The outlook is one row or one column, never two tiles and an orphan.
+    const [first, second, third] = await Promise.all(outlook.map(async tile => (await tile.boundingBox())!));
+    if (width <= 860) expect([second.y > first.y, third.y > second.y]).toEqual([true, true]);
+    else expect([second.y, third.y]).toEqual([first.y, first.y]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
   await captureScreenshot(page, { path: 'test-results/overview-mobile.png', fullPage: true });

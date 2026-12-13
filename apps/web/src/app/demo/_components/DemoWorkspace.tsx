@@ -11,7 +11,7 @@ import DemoCME from './DemoCME';
 import DemoFastL1 from './DemoFastL1';
 import DemoGicRisk from './DemoGicRisk';
 import { productsBySlug } from '../../../forecast/products';
-import { forecastHeadline } from '../../../forecast/outlook';
+import ProductSummary from '../../../components/ProductSummary';
 import ProductCatalog from '../../../components/ProductCatalog';
 import DemoNow from './DemoNow';
 import { formatForecastTime } from '../../../forecast/format';
@@ -115,7 +115,7 @@ export default function DemoWorkspace({ bundle, sectionPath }: { bundle: DemoPag
       : gic ? { title: 'Power grid', description: 'Reference example: induced current risk for a power line during the event.' }
         : catalog ? { title: 'Forecasts', description: 'The forecasts that were available at the simulated time.' }
           : selectedProduct ? { title: selectedProduct.title,
-            description: (forecast && forecastHeadline(forecast, selectedProduct.headline)) ?? selectedProduct.description }
+            description: <ProductSummary product={selectedProduct} forecast={forecast} /> }
             : { title: 'Forecast unavailable', description: undefined };
   const section = nowPage ? 'Now' : header.title;
   const futureToggle = <label className={styles.toggle}><input type="checkbox" disabled={!interactive} checked={showFuture} onChange={event => setShowFuture(event.target.checked)} />Show actual future values</label>;

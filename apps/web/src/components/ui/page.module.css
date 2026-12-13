@@ -1,4 +1,5 @@
-.page { width: 100%; max-width: calc(var(--content-max) + 2 * var(--page-gutter)); margin: 0 auto; padding: var(--space-6) var(--page-gutter) var(--space-8); }
+/* Pages start next to the sidebar, so the navigation and the content read as one frame. */
+.page { width: 100%; max-width: calc(var(--content-max) + 2 * var(--page-gutter)); margin: 0; padding: var(--space-6) var(--page-gutter) var(--space-8); }
 
 /* --page-header-gap and --page-footer-gap let flex layouts that already space their children (the dashboard) remove them. */
 .header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-4) var(--space-6); margin-bottom: var(--page-header-gap, var(--space-6)); }
@@ -7,6 +8,7 @@
 .header h1 { margin: 0; color: var(--color-text); font-size: var(--text-2xl); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-tight); line-height: 1.2; }
 /* Scoped under .header to outrank the dashboard's element reset (.dashboard :where(p)). */
 .header .description { margin-top: var(--space-2); color: var(--color-text-secondary); font-size: var(--text-base); line-height: 1.5; }
+.header .description strong { color: var(--color-text); font-weight: var(--weight-medium); }
 .aside { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-3); }
 .status { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--color-text-secondary); font-size: var(--text-xs); }
 .status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--color-status-ok); }

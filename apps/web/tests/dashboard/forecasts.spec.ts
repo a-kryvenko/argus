@@ -63,6 +63,9 @@ test('forecast product links horizon, quantile interval and time inspector', asy
   await mockForecasts(page);
   await page.goto('/forecasts/solar-wind-speed');
   await expect(page.getByRole('heading', { name: 'Solar Wind Speed', exact: true })).toBeVisible();
+  // Once the release loads, the header leads with the outlook and still says what the product is.
+  const lead = page.locator('header p').filter({ hasText: 'Most likely value' });
+  await expect(lead).toContainText('How fast the solar wind reaching Earth will be over the next four days');
   const inspector = page.getByRole('complementary', { name: 'Forecast inspector' });
   await expect(inspector).toContainText('0%');
   await expect(inspector).toContainText('—');

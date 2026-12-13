@@ -115,8 +115,11 @@ test("overview, chart and shared workspace navigation", async ({
   await expect(workspace.getByRole('link', { name: 'Power-grid GIC', exact: true })).toHaveAttribute('href', '/dashboard/risk/gic');
   await expect(spaceWeather.getByRole('link')).toHaveText(['Now', 'Observations', 'Forecasts', 'Accuracy']);
   await expect(workspace.locator('svg')).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Dashboard', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Client sign in', exact: true })).toHaveCount(0);
+  // Tablets use the drawer: the navigation stays out of view until the menu opens.
   await page.setViewportSize({ width: 900, height: 1000 });
+  await expect(workspace.getByText('Power-grid GIC', { exact: true })).toBeHidden();
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await expect(spaceWeather.getByText('Now', { exact: true })).toBeVisible();
   await expect(workspace.getByText('Power-grid GIC', { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
@@ -174,7 +177,7 @@ test("mobile workspace menu closes on navigation; users remain contained", async
   ).toBeVisible();
   const menu = page.getByRole('complementary', { name: 'Workspace navigation' });
   await expect(menu).toBeHidden();
-  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await expect(menu).toBeVisible();
   await expect(menu.getByRole('navigation', { name: 'Space weather' }).getByText('Now', { exact: true })).toBeVisible();
   await expect(menu.getByRole('link', { name: 'Spacecraft drag', exact: true })).toBeVisible();
@@ -344,7 +347,7 @@ test('mobile member can open account and sign out from shared resources', async 
   const { writes } = await mockApi(page, { ...admin, groups: ['clients'], permissions: [] });
   await page.goto('/dashboard');
   await expect(page.getByRole('heading', { name: 'My overview' })).toBeVisible();
-  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
   const menu = page.getByRole('complementary', { name: 'Workspace navigation' });
   await expect(menu.getByRole('link', { name: 'Users & access' })).toHaveCount(0);
   await menu.getByRole('button', { name: 'Account menu' }).click();

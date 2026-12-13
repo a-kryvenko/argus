@@ -159,6 +159,30 @@ def test_install_rejects_incomplete_new_version_and_leaves_existing_archive(tmp_
     assert not (output / 'release-2').exists()
 
 
+def test_install_preserves_gic_in_geomagnetic_replay(tmp_path):
+    source, prepared, installed = (tmp_path / name for name in ('source.json', 'prepared', 'installed'))
+    data = _bundle('gic-replay')
+    data['replay_offsets'] = [-1, 0]
+    data['releases']['geomagnetic-activity'] = []
+    gic = {
+        'outlook': {'status': 'available', 'thresholdA': 1.0, 'rows': [
+            {'start': '2026-01-19T21:00:00Z', 'end': '2026-01-20T00:00:00Z', 'probability': 0.25},
+        ], 'peak': None},
+        'currentA': 0.21,
+        'currentAt': '2026-01-19T19:37:00Z',
+    }
+    data['gic'] = {'issues': {'0': gic}}
+    _write(source, data)
+
+    publish_hourly_archive(source, prepared)
+    install_hourly_archive(prepared, installed)
+
+    version = installed / 'gic-replay'
+    assert _read(installed / 'current.json') == {'version': 'gic-replay'}
+    assert _read(version / 'geomagnetic-activity/0.json')['gic'] == gic
+    assert 'gic' not in _read(version / 'geomagnetic-activity/-1.json')
+
+
 def test_rejects_version_paths_without_writing_a_pointer(tmp_path):
     source, output = tmp_path / 'source.json', tmp_path / 'archive'
     _write(source, _bundle('../outside'))

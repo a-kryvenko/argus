@@ -272,7 +272,7 @@ def _validate_version(directory: Path, version: str) -> None:
         paths = list(product_dir.iterdir())
         if hour_files != {path.name for path in paths} or any(not path.is_file() or path.is_symlink() for path in paths):
             raise ValueError(f'Demo section must have one file per hour: {name}')
-        optional = {'l1Front'} if name == 'geomagnetic-activity' else set()
+        optional = {'l1Front', 'gic'} if name == 'geomagnetic-activity' else set()
         for path in paths:
             data = _object(_read_json(path), f'Demo hour {name}/{path.name}')
             if data.keys() - optional != {'forecast', 'solarEvents', 'densityReleases'}:

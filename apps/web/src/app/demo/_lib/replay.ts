@@ -53,6 +53,8 @@ export type DemoIssue = {
   densityReleases: Partial<Record<DensityVariant, DensityRelease>>;
   l1Front?: DemoL1Front;
   gic?: { outlook: GicOutlook; currentA: number | null; currentAt: string | null };
+  /** Releases behind the Now page's outlook; only the Now section carries them. */
+  outlook?: { geomagnetic: Forecast | null; speed: Forecast | null };
 };
 
 export type DemoManifest = DemoMetadata & {
@@ -86,10 +88,31 @@ export function demoHref(path: string, offset: number): string {
   return `/demo${path === '/' ? '' : path}?offset=${offset}`;
 }
 
+// Kp and ap are published per 3-hour interval, F10.7 daily, everything else hourly.
+function observationInterval(variable: string): number {
+  return ['kp', 'ap'].includes(variable) ? 3 * 3600000 : variable === 'f10_7' ? 24 * 3600000 : 3600000;
+}
+
 export function observationKnownAt(time: string, variable: string): number {
-  const timestamp = Date.parse(time);
-  const interval = ['kp', 'ap'].includes(variable) ? 3 * 3600000 : variable === 'f10_7' ? 24 * 3600000 : 3600000;
-  return Math.floor(timestamp / interval) * interval + interval;
+  const interval = observationInterval(variable);
+  return Math.floor(Date.parse(time) / interval) * interval + interval;
+}
+
+/**
+ * The latest value of each variable that was already published at `now`. A value counts as
+ * current while its publication is at most two intervals old, so one missing interval is tolerated.
+ */
+export function latestKnownValues(observations: DemoObservation[], now: number): Record<string, { value: number; time: string }> {
+  const latest: Record<string, { value: number; time: string }> = {};
+  for (const observation of observations) {
+    for (const [key, value] of Object.entries(observation.values)) {
+      if (value == null) continue;
+      const knownAt = observationKnownAt(observation.time, key);
+      if (knownAt > now || now - knownAt >= 2 * observationInterval(key)) continue;
+      if (!latest[key] || Date.parse(latest[key].time) < Date.parse(observation.time)) latest[key] = { value, time: observation.time };
+    }
+  }
+  return latest;
 }
 
 export function comparisonRows(forecast: Forecast, observations: DemoObservation[], variable: string,

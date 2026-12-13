@@ -2,9 +2,10 @@
 
 `/demo`: hourly replay T−96…T+72 around the
 [G4 onset, January 19, 2026, 19:38 UTC](https://swpc-drupal.woc.noaa.gov/news/g4-severe-geomagnetic-storm-levels-reached-19-jan-2026).
-`/demo/forecast/solar-events`: archived ENLIL arrivals and CME speed scenarios.
-`/demo/risk/drag`: JB2008/DTM2020 with fixed or forecast geomagnetic drivers, +1…+48 h.
-`/demo/risk/gic`: 24-hour outlook for an illustrative line in western Montana from the replay Kp forecast.
+Its root is the Now page at simulated time; each observation appears only once it was published (Kp/ap per 3 h, F10.7 daily, others hourly).
+`/demo/forecasts/solar-events`: archived ENLIL arrivals and CME speed scenarios.
+`/demo/impacts/satellite-drag`: JB2008/DTM2020 with fixed or forecast geomagnetic drivers, +1…+48 h.
+`/demo/impacts/power-grid`: 24-hour outlook for an illustrative line in western Montana from the replay Kp forecast.
 
 ```bash
 ./argus demo
@@ -28,7 +29,7 @@ run ID keeps its existing run directories. If hourly publication fails, run
 Retrospective archives use assumed availability; this previously inspected event
 is not a blind holdout. Training/calibration must end before T−96.
 Fast L1 uses pinned minute data with a 15-minute receipt delay after minute close.
-Its Kp/ap updates apply to matching future intervals in Forecast and GIC risk.
+Its Kp/ap updates apply to matching future intervals in Now, Forecasts and Power grid.
 LEO thresholds: 2×/4× the observed median over 72 h before replay; research rules,
 not spacecraft safety limits.
 

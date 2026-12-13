@@ -3,18 +3,16 @@
 import { useState } from 'react';
 import { Card } from '@/app/dashboard/_components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/app/dashboard/_components/ui/table';
-import { EmptyState, Message, PageHeading, Pending } from '@/app/dashboard/_components/presentation';
-import { useLiveQuery } from '@/app/live/useLiveQuery';
+import { EmptyState, Message, Pending } from '@/app/dashboard/_components/presentation';
+import { PageAction, PageHeader } from '@/components/ui/Page';
 import { formatForecastTime } from '@/forecast/format';
-import type { Forecast } from '@/forecast/types';
-import { useClock } from '@/hooks/useClock';
 import { cn } from '@/app/dashboard/_lib/classes';
 import GicForecastView from './GicForecastView';
 import GicReferenceLine, { referenceLineMethod, type ReferenceLineSnapshot } from './GicReferenceLine';
 import HistoryChart, { historyMinutes, utcClock } from './HistoryChart';
 import GicStationMap from './GicStationMap';
-import { buildGicOutlook, type GicOutlook } from './gicOutlook';
-import referenceRiskModel from '../../../../../configs/models/gic-reference-line-v1.json';
+import type { GicOutlook } from './gicOutlook';
+import { useGicOutlook, type GicEndpoint } from './useGicOutlook';
 
 type Source = { name: string; url: string; license: string; license_url: string };
 type Rate = { time: string; nt_per_min: number };
@@ -49,12 +47,8 @@ function StationHistory({ station, generatedAt }: { station: Station; generatedA
     generatedAt={generatedAt} minutes={historyMinutes} height={265} label="dB/dt" unit="nT/min" format={rateFormat} threshold={screeningThreshold} />;
 }
 
-export default function GicRiskView({ endpoint }: { endpoint: '/risk/gic' | '/dashboard/risk/gic' }) {
-  const { data, failed, loading } = useLiveQuery<Snapshot>(endpoint);
-  const publishedOutlook = failed ? undefined : data?.outlook;
-  const needsForecast = !publishedOutlook && (data !== undefined || failed);
-  const geomagnetic = useLiveQuery<Forecast>(needsForecast ? '/forecasts/geomagnetic-activity' : null);
-  const now = useClock();
+export default function GicRiskView({ endpoint }: { endpoint: GicEndpoint }) {
+  const { snapshot: { data, failed, loading }, outlook } = useGicOutlook<Snapshot>(endpoint);
   const [selectedCode, setSelectedCode] = useState<string>();
   const stations = (data?.stations ?? []).map(station => failed
     ? { ...station, status: station.status === 'fresh' ? 'stale' as const : station.status, current_nt_per_min: null, peak_30m_nt_per_min: null, peak_30m_at: null }
@@ -68,9 +62,13 @@ export default function GicRiskView({ endpoint }: { endpoint: '/risk/gic' | '/da
   const sources = [...new Map(stations.map(station => [station.source.url, station.source])).values()];
 
   return <>
-    <PageHeading title="GIC risk for a Montana power line"
-      description="Explore estimated current in an illustrative western Montana transmission line and compare magnetometer observations." />
-    <GicForecastView outlook={publishedOutlook ?? buildGicOutlook(now, geomagnetic, referenceRiskModel)} />
+    {endpoint === '/risk/gic'
+      ? <PageHeader title="Power grid"
+        description="Reference example: estimated geomagnetically induced current in an illustrative western Montana transmission line, with live magnetometer observations."
+        actions={<PageAction href="/dashboard/risk/gic">Track your own line</PageAction>} />
+      : <PageHeader title="Power-grid GIC"
+        description="Estimated geomagnetically induced current in the reference western Montana line, with live magnetometer observations." />}
+    <GicForecastView outlook={outlook} />
     {loading && <Pending label="Loading magnetometer observations…" />}
     {failed && <Message>{data ? 'Refresh failed. The last available observation history is shown.' : 'Magnetometer data could not be loaded. Retrying automatically.'}</Message>}
     {!loading && <GicReferenceLine snapshot={data} failed={failed} />}

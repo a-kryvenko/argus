@@ -1,0 +1,63 @@
+import type { Forecast } from '@/forecast/types';
+import { formatMeasurement, formatProbability, formatShortTime } from './format';
+
+export type PeakChance = { probability: number; time: string };
+export type PeakValue = { value: number; time: string };
+
+/** Highest probability of `key` reaching `threshold` across the release, and when it occurs. */
+export function peakChance(forecast: Forecast, key: string, threshold: number): PeakChance | null {
+  let peak: PeakChance | null = null;
+  for (const point of forecast.predictions) {
+    const probability = point.variables[key]?.binary
+      ?.find(item => item.threshold === threshold && (item.operator === undefined || item.operator === 'gte'))?.probability;
+    if (probability != null && (!peak || probability > peak.probability)) peak = { probability, time: point.valid_time };
+  }
+  return peak;
+}
+
+/** Highest (or lowest) median (q50) value of `key` across the release, and when it occurs. */
+export function peakMedian(forecast: Forecast, key: string, direction: 'highest' | 'lowest' = 'highest'): PeakValue | null {
+  let peak: PeakValue | null = null;
+  for (const point of forecast.predictions) {
+    const value = point.variables[key]?.continuous?.q50;
+    if (value != null && (!peak || (direction === 'highest' ? value > peak.value : value < peak.value))) peak = { value, time: point.valid_time };
+  }
+  return peak;
+}
+
+/** What a product's one-line outlook reports: an extreme of the median, or the peak chance of a threshold. */
+export type HeadlineRule =
+  | { key: string; kind: 'highest' | 'lowest'; unit: string; prefix?: string }
+  | { key: string; kind: 'chance'; threshold: number; label: string };
+
+export function forecastHeadline(forecast: Forecast, rules: HeadlineRule[]): string | null {
+  const parts = rules.flatMap(rule => {
+    if (rule.kind === 'chance') {
+      const peak = peakChance(forecast, rule.key, rule.threshold);
+      return peak ? [`Up to ${formatProbability(peak.probability)} chance of ${rule.label}, highest ${formatShortTime(peak.time)}`] : [];
+    }
+    const peak = peakMedian(forecast, rule.key, rule.kind);
+    // This is the extreme of the hourly most-likely values, not the most likely extreme.
+    const what = rule.kind === 'highest' ? 'peaks at' : 'falls to';
+    return peak ? [`${rule.prefix ?? ''}Most likely value ${what} ${formatMeasurement(peak.value, rule.unit)} ${rule.unit} on ${formatShortTime(peak.time)}`] : [];
+  });
+  return parts.length ? `${parts.join('. ')}.` : null;
+}
+
+export type CmeArrival = { event_id: string; status: string; source: string; arrival_at: string | null; glancing_blow?: boolean | null };
+
+/**
+ * ENLIL-predicted Earth arrivals at or after `issuedAt`, earliest first. Callers pass the events
+ * release's issue time: the backend marks arrivals before it as prediction_elapsed, and the
+ * release is reissued hourly, so it stays consistent with the rest of that release.
+ */
+export function upcomingCmeArrivals<T extends CmeArrival>(events: T[], issuedAt: string): T[] {
+  const start = Date.parse(issuedAt);
+  return events
+    .filter(event => event.source === 'DONKI/WSA-ENLIL' && event.status === 'predicted_hit' && event.arrival_at && Date.parse(event.arrival_at) >= start)
+    .sort((a, b) => Date.parse(a.arrival_at!) - Date.parse(b.arrival_at!));
+}
+
+export function nextCmeArrival<T extends CmeArrival>(events: T[], issuedAt: string): T | null {
+  return upcomingCmeArrivals(events, issuedAt)[0] ?? null;
+}

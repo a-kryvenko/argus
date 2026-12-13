@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
 const source = await readFile(new URL('../src/app/demo/_lib/replay.ts', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-const { parseOffset, replayTime, countdown, demoHref, comparisonRows, observationKnownAt } =
+const { parseOffset, replayTime, countdown, demoHref, comparisonRows, observationKnownAt, latestKnownValues } =
   await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
 
 test('offset is a bounded integer, links retain it and T0 is the precise event time', () => {
@@ -16,7 +16,7 @@ test('offset is a bounded integer, links retain it and T0 is the precise event t
   assert.equal(parseOffset('999'), 72);
   assert.equal(parseOffset('-48'), -48);
   assert.equal(demoHref('/', -48), '/demo?offset=-48');
-  assert.equal(demoHref('/forecast/dst', 0), '/demo/forecast/dst?offset=0');
+  assert.equal(demoHref('/forecasts/dst', 0), '/demo/forecasts/dst?offset=0');
   assert.equal(countdown(0), 'T0 · Event begins');
   assert.equal(countdown(-48), 'T−48 h · Until event');
   assert.equal(countdown(72), 'T+72 h · Since event');
@@ -74,4 +74,19 @@ test('CME scenarios remain aligned with translated speed quantiles and hidden ou
   assert.equal(row.cmeNominal, 580);
   assert.deepEqual(row.cmeRange, [550, 590]);
   assert.equal(row.actual, null);
+});
+
+test('the Now summary uses only values already published at the simulated time', () => {
+  const at = time => ({ time, values: { kp: { '15': 3, '18': 6 }[time.slice(11, 13)] ?? null, v: Number(time.slice(11, 13)) * 10, f10_7: 150 } });
+  const observations = ['2026-01-18T12:00:00Z', '2026-01-19T15:00:00Z', '2026-01-19T18:00:00Z', '2026-01-19T19:00:00Z'].map(at);
+  const now = Date.parse('2026-01-19T19:38:00Z');
+  const values = latestKnownValues(observations, now);
+  // Kp for 18:00–21:00 is not published until 21:00, so the storm-level 6 stays hidden at 19:38.
+  assert.deepEqual(values.kp, { value: 3, time: '2026-01-19T15:00:00Z' });
+  // The 19:00 hour closes at 20:00; 18:00 is the latest published solar wind hour.
+  assert.deepEqual(values.v, { value: 180, time: '2026-01-19T18:00:00Z' });
+  // Daily F10.7 is known at the end of its day: only the 18 January value counts.
+  assert.deepEqual(values.f10_7, { value: 150, time: '2026-01-18T12:00:00Z' });
+  // Values more than two intervals past publication are not presented as current.
+  assert.equal(latestKnownValues(observations, Date.parse('2026-01-20T03:00:00Z')).v, undefined);
 });

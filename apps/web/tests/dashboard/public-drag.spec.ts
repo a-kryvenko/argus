@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-const path = '/risk/drag';
+const path = '/impacts/satellite-drag';
 const api = '**/api/v1/risks/leo-drag';
 const density = 8.03e-13;
 const issue = '2026-11-29T08:00:00Z';
@@ -37,7 +37,7 @@ test('public drag assessment shows a reference satellite and hourly model estima
     await route.fulfill({ json: assessment() });
   });
   await page.goto(path);
-  await expect(page.getByRole('heading', { name: 'Orbital drag risk' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Satellite drag', exact: true })).toBeVisible();
   const result = page.getByRole('region', { name: 'Drag assessment' });
   await expect(result.getByText('Elevated', { exact: true })).toBeVisible();
   await expect(result.getByText('124 m', { exact: true })).toBeVisible();
@@ -63,9 +63,18 @@ test('retry recovers a public drag assessment and preserves the last result on r
   const error = page.getByRole('main').getByRole('alert');
   await expect(error).toHaveText('The latest drag assessment is unavailable.');
   await expect(page.getByRole('region', { name: 'Drag assessment' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Refresh assessment' }).click();
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Drag assessment' }).getByText('42 m', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Refresh assessment' }).click();
-  await expect(error).toContainText('Showing the previous assessment.');
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(error).toContainText(/Showing the assessment from \d\d:\d\d UTC\./);
   await expect(page.getByRole('region', { name: 'Drag assessment' }).getByText('42 m', { exact: true })).toBeVisible();
+});
+
+test('impact breadcrumbs name the group without linking it and mark one current page', async ({ page }) => {
+  await page.route(api, route => route.fulfill({ json: assessment() }));
+  await page.goto(path);
+  const trail = page.getByRole('navigation', { name: 'Breadcrumb', exact: true });
+  await expect(trail.getByRole('listitem')).toHaveText(['Argus', 'Impacts', 'Satellite drag']);
+  await expect(trail.getByRole('link', { name: 'Impacts', exact: true })).toHaveCount(0);
+  await expect(trail.locator('[aria-current="page"]')).toHaveText(['Satellite drag']);
 });

@@ -5,17 +5,17 @@ import { CartesianGrid, Line, LineChart, ReferenceDot, ReferenceLine, Responsive
 import { formatProbability } from '@/forecast/format';
 import type { GicOutlookRow } from './gicOutlook';
 import { utcClock } from './HistoryChart';
+import { axisTick, chartColor, tooltipStyle } from '../chartTheme';
 import styles from './gicForecastChart.module.css';
 
 const timeRangeFormat = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC',
 });
-const axisTick = { fill: '#a4b1bf', fontSize: 11 };
-const lineColor = '#85b8df';
-const currentColor = '#e7ac64';
+const [lineColor, currentColor] = chartColor.series;
 const ampFormat = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 4 });
 const formatCurrent = (current: number) => ampFormat.format(current) + ' A';
-const tooltipStyle = { background: '#17222f', color: '#e6edf3', borderColor: '#354658', borderRadius: 4, fontSize: 12 };
+// Axis ticks can sit below 1% (e.g. 0.5%), so they keep one decimal unlike displayed values.
+const axisPercent = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFractionDigits: 1 });
 const probabilityBounds = [0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 0.75, 1];
 
 export function formatForecastInterval(start: string, end: string) {
@@ -45,29 +45,29 @@ export default function GicForecastChart({ rows, currentThreshold }: { rows: Gic
       <ResponsiveContainer width="100%" height={204} minWidth={0}>
         <LineChart data={rows} accessibilityLayer margin={{ top: 12, right: 12, bottom: 1, left: 0 }}
           onClick={event => { if (typeof event.activeLabel === 'string') setSelectedStart(event.activeLabel); }}>
-          <CartesianGrid stroke="#293745" vertical={false} />
+          <CartesianGrid stroke={chartColor.grid} vertical={false} />
           <XAxis dataKey="start" tickFormatter={tickTime} interval="preserveStartEnd" padding={{ left: 8, right: 8 }}
             minTickGap={10} tick={axisTick} tickLine={false} axisLine={false} />
           <YAxis yAxisId="probability" domain={[0, axisTop]} ticks={[0, axisTop / 2, axisTop]} width={46}
-            tickFormatter={formatProbability} tick={axisTick} tickLine={false} axisLine={false} />
+            tickFormatter={value => axisPercent.format(value)} tick={axisTick} tickLine={false} axisLine={false} />
           {showCurrent && <YAxis yAxisId="current" orientation="right" domain={[0, Math.max(currentThreshold, ...rows.map(row => row.peakCurrentA ?? 0))]} width={52}
             tickFormatter={formatCurrent} tick={{ ...axisTick, fill: currentColor }} tickLine={false} axisLine={false} />}
           <Tooltip isAnimationActive={false} filterNull={false} contentStyle={tooltipStyle} itemStyle={{ color: lineColor }}
-            cursor={{ stroke: '#ffffff26' }}
+            cursor={{ stroke: chartColor.guide, strokeOpacity: .4 }}
             labelFormatter={value => {
               const row = rows.find(point => point.start === value);
               return row ? formatForecastInterval(row.start, row.end) : '';
             }}
             formatter={(value, name) => typeof value !== 'number' ? 'Unavailable'
               : name === 'Modelled current peak' ? formatCurrent(value) : formatProbability(value)} />
-          <ReferenceLine yAxisId="probability" x={selected.start} stroke="#93a5b9" strokeDasharray="2 3" />
+          <ReferenceLine yAxisId="probability" x={selected.start} stroke={chartColor.guide} strokeDasharray="2 3" />
           <Line yAxisId="probability" dataKey="probability" name="Exceedance probability" type="linear" stroke={lineColor} strokeWidth={2}
             dot={{ r: 3, fill: lineColor }} activeDot={{ r: 4 }} connectNulls={false} isAnimationActive={false} />
           {showCurrent && <ReferenceLine yAxisId="current" y={currentThreshold} stroke={currentColor} strokeDasharray="4 4" />}
           {showCurrent && <Line yAxisId="current" dataKey="peakCurrentA" name="Modelled current peak" type="linear"
             stroke={currentColor} strokeWidth={2} dot={{ r: 3, fill: currentColor }} connectNulls={false} isAnimationActive={false} />}
           {showCurrent && rows.map(row => row.peakCurrentA != null && row.peakCurrentA >= currentThreshold
-            ? <ReferenceDot key={row.start} yAxisId="current" x={row.start} y={row.peakCurrentA} r={5} fill={currentColor} stroke="#17222f" />
+            ? <ReferenceDot key={row.start} yAxisId="current" x={row.start} y={row.peakCurrentA} r={5} fill={currentColor} stroke={chartColor.tooltipBackground} />
             : null)}
         </LineChart>
       </ResponsiveContainer>

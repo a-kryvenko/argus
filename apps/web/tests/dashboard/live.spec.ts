@@ -2,14 +2,14 @@ import { captureScreenshot } from "./screenshot";
 import { test, expect, type Page } from '@playwright/test';
 
 test('live metadata and dataset description are available without JavaScript', async ({ request }) => {
-  const response = await request.get('/live');
+  const response = await request.get('/observations');
   expect(response.ok()).toBe(true);
   const html = await response.text();
   expect(html).toContain('<title>Live Solar Wind, Bz &amp; Kp Index | Argus SunWatch</title>');
-  expect(html).toContain('rel="canonical" href="https://argussun.com/live"');
+  expect(html).toContain('rel="canonical" href="https://argussun.com/observations"');
   expect(html).toContain('property="og:type" content="website"');
   expect(html).toContain('name="twitter:card" content="summary_large_image"');
-  expect(html).toContain('Live space weather</h1>');
+  expect(html).toContain('Observations</h1>');
   const jsonLd = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s);
   expect(jsonLd).not.toBeNull();
   const dataset = JSON.parse(jsonLd![1]);
@@ -17,13 +17,13 @@ test('live metadata and dataset description are available without JavaScript', a
   expect(dataset.variableMeasured.map((variable: { propertyID: string }) => variable.propertyID)).toEqual(['v', 'n', 'bz', 'bt', 'kp', 'dst', 'f10_7']);
   expect(dataset.distribution[0].contentUrl).toBe('https://argussun.com/api/v1/observations');
   expect(dataset).not.toHaveProperty('dateModified');
-  const image = await request.get('/live/opengraph-image');
+  const image = await request.get('/observations/opengraph-image');
   expect(image.ok()).toBe(true);
   expect(image.headers()['content-type']).toContain('image/png');
   const png = await image.body();
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
   expect(await (await request.get('/robots.txt')).text()).toContain('Sitemap: https://argussun.com/sitemap.xml');
-  expect(await (await request.get('/sitemap.xml')).text()).toContain('<loc>https://argussun.com/live</loc>');
+  expect(await (await request.get('/sitemap.xml')).text()).toContain('<loc>https://argussun.com/observations</loc>');
 });
 
 async function observations(page: Page, options: { stale?: boolean; unavailable?: boolean; historyFailure?: boolean } = {}) {
@@ -104,7 +104,7 @@ test('workspace renders compact observations and opens details from summary card
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await observations(page);
-  await page.goto('/live');
+  await page.goto('/observations');
   const summary = page.getByRole('region', { name: 'Observation summary' });
   const inspector = page.getByRole('region', { name: 'Selected observation' });
   await expect(summary).toContainText('420 km/s');
@@ -112,7 +112,7 @@ test('workspace renders compact observations and opens details from summary card
   await expect(summary.getByRole('button', { name: 'Inspect Magnetic field · Bz / Bt' })).toContainText('-3.6');
   await expect(summary).toContainText('-20 nT');
   await expect(summary.getByRole('button')).toHaveCount(6);
-  await expect(summary.getByRole('button', { name: 'Inspect F10.7', exact: true })).toContainText('145.2 sfu');
+  await expect(summary.getByRole('button', { name: 'Inspect F10.7', exact: true })).toContainText('145 sfu');
   await expect(summary.getByRole('button', { name: 'Inspect F10.7', exact: true })).toContainText('Recent');
   await expect(inspector).toBeVisible();
   const magneticChart = page.getByRole('region', { name: 'Magnetic field · Bz / Bt, nT', exact: true });
@@ -150,7 +150,7 @@ for (const days of [3, 7, 30]) {
 test(`${days} days uses hourly wind history with one shared request`, async ({ page }) => {
   await page.clock.install({ time: new Date('2026-10-19T12:00:10Z') });
   const requests = await observations(page);
-  await page.goto('/live');
+  await page.goto('/observations');
   await expect(page.locator('.recharts-line-curve').first()).toBeVisible();
   await page.getByRole('button', { name: `${days} days`, exact: true }).click();
   await expect(page.getByRole('button', { name: `${days} days`, exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -167,11 +167,26 @@ test(`${days} days uses hourly wind history with one shared request`, async ({ p
 test('mobile keeps navigation, shared controls and inline details without overflow', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await observations(page);
-  await page.goto('/live');
+  await page.goto('/observations');
   const inspector = page.getByRole('region', { name: 'Selected observation' });
-  await page.getByText('Resources', { exact: true }).click();
-  await expect(page.getByRole('navigation', { name: 'Mobile resources' }).getByRole('link', { name: 'Help & methodology' })).toBeVisible();
-  await page.getByText('Resources', { exact: true }).click();
+  const menu = page.getByRole('complementary', { name: 'Workspace navigation' });
+  const menuButton = page.getByRole('button', { name: 'Menu' });
+  await expect(menuButton).toHaveAttribute('aria-expanded', 'false');
+  await menuButton.click();
+  await expect(menuButton).toHaveAttribute('aria-expanded', 'true');
+  const current = menu.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Observations', exact: true });
+  await expect(current).toBeFocused();
+  await expect(menu.getByRole('navigation', { name: 'Resources' }).getByRole('link', { name: 'Methodology', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(menuButton).toBeFocused();
+  await menuButton.click();
+  await current.click();
+  await expect(menu).toBeHidden();
+  await expect(menuButton).toHaveAttribute('aria-expanded', 'false');
+  await menuButton.click();
+  await page.getByRole('link', { name: 'Argus SunWatch home' }).last().focus();
+  await expect(menu).toBeHidden();
   await expect(inspector).toBeVisible();
   await page.getByRole('region', { name: 'Observation summary' }).getByRole('button', { name: 'Inspect Solar wind speed' }).click();
   await expect(inspector).toContainText('Solar wind speed');
@@ -184,7 +199,7 @@ test('mobile keeps navigation, shared controls and inline details without overfl
 
 test('delayed measurements stay explicit without trends or duration', async ({ page }) => {
   await observations(page, { stale: true, historyFailure: true });
-  await page.goto('/live');
+  await page.goto('/observations');
   const summary = page.getByRole('region', { name: 'Observation summary' });
   await expect(summary.getByRole('button', { name: 'Inspect Magnetic field · Bz / Bt', exact: true })).toContainText('Delayed');
   await expect(summary).not.toContainText('Negative for');
@@ -195,19 +210,19 @@ test('delayed measurements stay explicit without trends or duration', async ({ p
 
 test('unavailable data stays explicit and never turns into zero readings', async ({ page }) => {
   await observations(page, { unavailable: true });
-  await page.goto('/live');
+  await page.goto('/observations');
   const summary = page.getByRole('region', { name: 'Observation summary' });
   await expect(summary.getByRole('alert')).toBeVisible();
   await expect(summary.getByRole('button', { name: 'Inspect Solar wind speed' })).toContainText('— km/s');
   await expect(summary.getByRole('button', { name: 'Inspect Solar wind speed' })).toContainText('Unavailable');
-  await expect(page.getByRole('heading', { name: 'Live space weather', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Observations', exact: true })).toBeVisible();
 });
 
 test('failed refresh keeps the last history, but switching period never relabels old data', async ({ page }) => {
   await page.clock.install({ time: new Date() });
   const options = { historyFailure: false };
   const requests = await observations(page, options);
-  await page.goto('/live');
+  await page.goto('/observations');
   const windCurves = page.getByRole('region', { name: 'Solar wind history', exact: true }).locator('.recharts-line-curve');
   await expect(windCurves.first()).toBeVisible();
   const originalCount = requests.length;
@@ -230,7 +245,7 @@ test('initial load sends one snapshot and one history request; hourly indices lo
     if (url.pathname.startsWith('/api/v1/observations')) requests.push(url);
   });
   await observations(page);
-  await page.goto('/live');
+  await page.goto('/observations');
   await expect(page.getByRole('region', { name: 'Observation summary' })).toContainText('420 km/s');
   await expect(page.locator('.recharts-line-curve').first()).toBeVisible();
   expect(requests.filter(url => url.pathname === '/api/v1/observations')).toHaveLength(1);

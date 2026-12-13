@@ -1,7 +1,6 @@
 """Operational limits; model mathematics and bundle horizons remain in backends."""
-import os
 from itertools import pairwise
-from typing import Annotated, Literal
+from typing import Annotated
 
 from pydantic import (
     BaseModel,
@@ -45,7 +44,6 @@ class SummarySettings(BaseModel):
 
 class ProphetConfig(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    artifact_storage: Literal['database', 's3'] = 'database'
     summary: SummarySettings = Field(default_factory=SummarySettings)
     calculation_timeout_seconds: int = Field(default=540, ge=1)
     shutdown_grace_seconds: int = Field(default=570, ge=1, le=570)
@@ -62,12 +60,7 @@ class ProphetConfig(BaseModel):
         return policies
 
 
-def load_config(project_config: dict | None = None) -> ProphetConfig:
-    if project_config is None:
-        from common.config import get_config
+def load_config() -> ProphetConfig:
+    from common.config import get_config
 
-        project_config = get_config().project_config
-    settings = project_config.get('prophet', {})
-    if artifact_storage := os.getenv('PROPHET_ARTIFACT_STORAGE'):
-        settings = {**settings, 'artifact_storage': artifact_storage}
-    return ProphetConfig.model_validate(settings)
+    return ProphetConfig.model_validate(get_config().project_config.get('prophet', {}))

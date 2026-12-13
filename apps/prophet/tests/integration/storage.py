@@ -17,12 +17,11 @@ __all__ = ['database']
 
 
 @pytest.fixture
-def recorder_database(database, monkeypatch, tmp_path):
+def recorder_database(database, forecast_s3, monkeypatch, tmp_path):
     dsn, passwords, environment = database
     migrate(environment)
-    monkeypatch.delenv('PROPHET_ARTIFACT_STORAGE', raising=False)
     for key, value in environment.items():
-        if key.startswith('PROPHET_DB_'):
+        if key.startswith('PROPHET_DB_') or key == 'ARGUS_WORKDIR':
             monkeypatch.setenv(key, value)
     return dsn, passwords, SimpleNamespace(workdir=tmp_path, models_registry={})
 
@@ -44,18 +43,18 @@ def forecast_s3(monkeypatch):
     monkeypatch.setenv('S3_ACCESS_KEY_ID', 'argus-dev-reader')
     monkeypatch.setenv('S3_SECRET_ACCESS_KEY', 'argus-dev-reader-secret')
     monkeypatch.setattr(common_config, '_config', None)
-    monkeypatch.setattr(datamanager, 's3_client', None)
     client = boto3.client(
         's3', endpoint_url=endpoint, region_name='us-east-1',
         aws_access_key_id='argus-dev-writer', aws_secret_access_key='argus-dev-writer-secret',
         config=Config(s3={'addressing_style': 'path'}),
     )
+    monkeypatch.setattr(datamanager, 's3_client', client)
     try:
         yield client
     finally:
-        client.close()
-        if datamanager.s3_client is not None:
+        if datamanager.s3_client is not None and datamanager.s3_client is not client:
             datamanager.s3_client.close()
+        client.close()
 
 
 async def store_density(run, issue: datetime) -> None:
@@ -94,16 +93,11 @@ def product_artifacts(names=('dst_quantile',), issue='2026-09-13T00:00:00+00:00'
                                     solar_wind_events=EventInputs(read_at=time))
             artifact = calculate_product(CalculationRequest('solar-wind-events', inputs, Path('/unused'), {}))[0]
             yield artifact
-            content = artifact.content.decode()
             continue
         columns = ['issue_time', 'valid_time', 'lead_hours', *PREDICTION_COLUMNS[name]]
         values = [issue, valid, '1', *('0' for _ in PREDICTION_COLUMNS[name])]
         content = ','.join(columns) + '\n' + ','.join(values) + '\n'
         yield Artifact(name, content.encode('utf-8'), {}, 1, columns)
-
-
-
-
 
 async def store_product(run, names=('dst_quantile',), issue='2026-09-13T00:00:00+00:00'):
     for artifact in product_artifacts(names, issue):

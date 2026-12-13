@@ -1,19 +1,16 @@
 
 
 """Uses the explicitly configured disposable PostgreSQL server, never production."""
-import gzip
 import hashlib
-from argparse import Namespace
 from datetime import UTC, datetime, timedelta
 
 import psycopg
 import pytest
 from clio_contracts.observation import Observation
 from forecast.inputs import ForecastInputs
-from prophet.commands import backfill_artifact_issue_time
+from prophet.services.releases.artifact_objects import ArtifactObjectReadError
 from prophet.services.releases.publication import (
     ReleaseNotFound,
-    backfill_issue_times,
     read_release,
 )
 from prophet.services.releases.recording import RunRecorder
@@ -107,8 +104,10 @@ async def test_snapshot_bytes_publication_and_role_boundary(recorder_setup):
     (await run.finish())
     with runtime(dsn, 'prophet', passwords) as conn:
         assert conn.execute('SELECT status FROM prophet.forecast_run WHERE id=%s', (run.run_id,)).fetchone()[0] == 'succeeded'
-        blob, digest = conn.execute('SELECT csv_gzip,sha256 FROM prophet.forecast_artifact WHERE run_id=%s', (run.run_id,)).fetchone()
-        assert gzip.decompress(blob) == content and digest == hashlib.sha256(content).hexdigest()
+        key, digest = conn.execute('SELECT object_key,sha256 FROM prophet.forecast_artifact WHERE run_id=%s',
+                                   (run.run_id,)).fetchone()
+        assert key == f'prophet/forecasts/dst/{run.run_id}/dst_quantile.csv.gz'
+        assert digest == hashlib.sha256(content).hexdigest()
         assert conn.execute("SELECT to_regclass('prophet.forecast_export')").fetchone()[0] is None
         assert not conn.execute("SELECT 1 FROM information_schema.columns WHERE table_schema='prophet' AND table_name='forecast_artifact' AND column_name='csv_written_at'").fetchone()
         for table in ('clio.measurement', 'api.dashboard_user'):
@@ -123,34 +122,17 @@ async def test_snapshot_bytes_publication_and_role_boundary(recorder_setup):
     assert (await read_release('dst')).artifacts[0].csv_text.encode('utf-8') == content
 
 
-async def test_publication_reads_only_artifact_metadata(recorder_setup):
+async def test_publication_reads_only_artifact_metadata(recorder_setup, forecast_s3):
     dsn, passwords, config, writer = recorder_setup
     run = await RunRecorder.begin('dst', 'manual', config, writer=writer)
     await store_product(run)
-    with runtime(dsn, 'prophet', passwords) as conn:
-        conn.execute('UPDATE prophet.forecast_artifact SET csv_gzip=%s WHERE run_id=%s', (b'invalid gzip', run.run_id))
+    forecast_s3.delete_object(Bucket='argus-private', Key=f'prophet/forecasts/dst/{run.run_id}/dst_quantile.csv.gz')
     published = await run.finish()
     with runtime(dsn, 'prophet', passwords) as conn:
         assert conn.execute('SELECT issue_time FROM prophet.forecast_release WHERE id=%s',
                             (published.release_id,)).fetchone() == (datetime(2026, 9, 13, tzinfo=UTC),)
-    with pytest.raises(gzip.BadGzipFile):
+    with pytest.raises(ArtifactObjectReadError):
         await read_release('dst', published.release_id)
-
-
-async def test_legacy_issue_time_backfill_is_repeatable(recorder_setup):
-    dsn, passwords, config, writer = recorder_setup
-    run = await RunRecorder.begin('dst', 'manual', config, writer=writer)
-    await store_product(run)
-    failed = await RunRecorder.begin('dst', 'manual', config, writer=writer)
-    await store_product(failed)
-    await failed.finish(error=ValueError('Run failed after storing a valid artifact'))
-    with runtime(dsn, 'prophet', passwords) as conn:
-        conn.execute('UPDATE prophet.forecast_artifact SET issue_time=NULL WHERE run_id=ANY(%s)',
-                     ([run.run_id, failed.run_id],))
-    assert await backfill_issue_times() == (2, 0, 0)
-    assert await backfill_artifact_issue_time.run(Namespace()) == 0
-    published = await run.finish()
-    assert (await read_release('dst', published.release_id)).issue_time == datetime(2026, 9, 13, tzinfo=UTC)
 
 
 async def test_interrupted_and_failed_runs_are_preserved(recorder_setup):
@@ -314,25 +296,6 @@ async def test_cleanup_leaves_active_run_details(recorder_setup):
     with runtime(dsn, 'prophet', passwords) as conn:
         snapshot, provenance = conn.execute('SELECT input_snapshot,provenance FROM prophet.forecast_run WHERE id=%s', (run.run_id,)).fetchone()
         assert snapshot == inputs.model_dump(mode='json') and provenance
-
-
-async def test_legacy_publication_failure_does_not_roll_back_another_product(recorder_setup):
-    dsn, passwords, config, writer = recorder_setup
-    success = (await RunRecorder.begin('solar-wind-density', 'manual', config, writer=writer))
-    (await store_product(success, names=('plasma_density_quantile',)))
-    (await success.finish())
-    failed = (await RunRecorder.begin('dst', 'manual', config, writer=writer))
-    (await store_product(failed))
-    with runtime(dsn, 'prophet', passwords) as conn:
-        conn.execute("""UPDATE prophet.forecast_artifact SET sha256=%s,issue_time=NULL
-            WHERE run_id=%s""", ('0' * 64, failed.run_id))
-    with pytest.raises(ValueError, match='checksum'):
-        (await failed.finish())
-    assert (await read_release('solar-wind-density')).run_id == success.run_id
-    with pytest.raises(ReleaseNotFound):
-        (await read_release('dst'))
-    with runtime(dsn, 'prophet', passwords) as conn:
-        assert conn.execute('SELECT status FROM prophet.forecast_run WHERE id=%s', (failed.run_id,)).fetchone()[0] == 'running'
 
 
 async def test_export_migration_preserves_release_bytes_on_upgrade_and_downgrade(recorder_setup):

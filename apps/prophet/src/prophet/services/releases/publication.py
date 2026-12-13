@@ -1,7 +1,6 @@
 """Publish and read releases under the database generation_lock for writers."""
 import asyncio
 import csv
-import logging
 import zlib
 from datetime import UTC, datetime
 from uuid import uuid4
@@ -22,69 +21,25 @@ from prophet.services.releases.artifact_objects import (
     decompress_artifact,
     read_artifact_object,
 )
-from prophet.services.releases.queries import LATEST_RELEASES, UNPUBLISHED_FAILED_RUN
-
-logger = logging.getLogger(__name__)
+from prophet.services.releases.queries import LATEST_RELEASES
 
 
 class ReleaseNotFound(LookupError):
     pass
 
 
-def artifact_from_csv(row, content: bytes) -> ForecastArtifact:
+def _artifact_from_csv(row, content: bytes) -> ForecastArtifact:
     return ForecastArtifact(name=row['name'], sha256=row['sha256'], row_count=row['row_count'],
                             columns=row['columns'], csv_text=content.decode('utf-8'), model_info=row['model_info'])
 
 
 def _artifact(row) -> ForecastArtifact:
     key = row['object_key']
-    if key is None:
-        return artifact_from_csv(row, decompress_artifact(row['csv_gzip']))
     compressed = read_artifact_object(key)
     try:
-        return artifact_from_csv(row, decompress_artifact(compressed))
+        return _artifact_from_csv(row, decompress_artifact(compressed))
     except (ValueError, csv.Error, EOFError, OSError, zlib.error) as exc:
         raise ArtifactObjectReadError(f'Could not decode forecast artifact object {key}') from exc
-
-
-def _legacy_issue_time(row) -> datetime:
-    if row['csv_gzip'] is None:
-        raise ValueError('Object-backed artifact is missing its issue time')
-    return artifact_from_csv(row, decompress_artifact(row['csv_gzip'])).issue_time()
-
-
-async def backfill_issue_times() -> tuple[int, int, int]:
-    """Fill remaining legacy metadata one payload at a time."""
-    async with get_db_session() as session:
-        keys = (await session.execute(text("""SELECT run_id,name FROM forecast_artifact
-            WHERE status='stored' AND issue_time IS NULL ORDER BY run_id,name"""))).tuples().all()
-    updated = failed = deferred = 0
-    for run_id, name in keys:
-        key = {'run_id': run_id, 'name': name}
-        async with get_db_session() as session:
-            row = (await session.execute(text(f"""SELECT a.name,a.csv_gzip,a.sha256,a.row_count,a.columns,a.model_info,
-                ({UNPUBLISHED_FAILED_RUN}) AS may_defer
-                FROM forecast_artifact a JOIN forecast_run r ON r.id=a.run_id
-                WHERE a.run_id=:run_id AND a.name=:name AND a.issue_time IS NULL"""),
-                key)).mappings().first()
-        if row is None:
-            continue
-        try:
-            issue_time = await asyncio.to_thread(_legacy_issue_time, row)
-        except (ValueError, csv.Error, EOFError, OSError, zlib.error) as exc:
-            if row['may_defer']:
-                logger.warning('Deferred unreadable artifact of failed run %s/%s: %s', run_id, name, exc)
-                deferred += 1
-                continue
-            logger.error('Could not backfill issue time for artifact %s/%s: %s', run_id, name, exc)
-            failed += 1
-            continue
-        async with get_db_session() as session, session.begin():
-            result = await session.execute(text("""UPDATE forecast_artifact SET issue_time=:issue_time
-                WHERE run_id=:run_id AND name=:name AND issue_time IS NULL"""),
-                {**key, 'issue_time': issue_time})
-            updated += result.rowcount
-    return updated, failed, deferred
 
 
 async def publish_run(session, run_id):
@@ -113,13 +68,6 @@ async def publish_run(session, run_id):
     if current and current['started_at'] >= run['started_at']:
         return ForecastPublication(status='kept_current', reason='newer_run')
     published_at = datetime.now(UTC)
-    legacy_names = [name for name in names if times[name] is None]
-    if legacy_names:
-        query = await session.execute(text("""SELECT name,csv_gzip,sha256,row_count,columns,model_info
-            FROM forecast_artifact WHERE run_id=:run_id AND name=ANY(:names)"""),
-            {'run_id': run_id, 'names': legacy_names})
-        for row in query.mappings():
-            times[row['name']] = await asyncio.to_thread(_legacy_issue_time, row)
     issue_time = times[names[0]]
     if any(times[name] != issue_time for name in names):
         raise ValueError('Mixed issue times in release')
@@ -165,4 +113,4 @@ def _release_from_artifacts(row, artifacts):
     artifacts = [_artifact(artifact) for artifact in artifacts]
     return ForecastRelease(release_id=row['id'], product=row['product'], run_id=row['run_id'],
                            published_at=row['published_at'],
-                           issue_time=row.get('issue_time') or artifacts[0].issue_time(), artifacts=artifacts)
+                           issue_time=row['issue_time'], artifacts=artifacts)

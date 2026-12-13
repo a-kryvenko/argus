@@ -46,7 +46,6 @@ x-prophet-jobs: &prophet-jobs
     OBSERVATIONS_SERVICE_TOKEN: ${OBSERVATIONS_SERVICE_TOKEN:?OBSERVATIONS_SERVICE_TOKEN is required}
     SENTRY_COLLECT_POINT: ${SENTRY_COLLECT_POINT:-}
     S3_PUBLIC_BUCKET: ${S3_PUBLIC_BUCKET:-argus-public}
-    PROPHET_ARTIFACT_STORAGE: ${PROPHET_ARTIFACT_STORAGE:-}
   stop_grace_period: 10m
 
 x-scheduler-healthcheck: &scheduler-healthcheck

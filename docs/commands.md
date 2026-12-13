@@ -53,17 +53,13 @@ Scheduler: `clio-worker` in dev and prod. Logs: `./argus logs clio`.
 | `./argus prophet summary` | Prepare local summary and upload SVGs to S3 |
 | `./argus prophet verification [product]` | Verify saved releases against observations |
 | `./argus prophet verification-summary` | Refresh the prepared rolling verification response |
-| `./argus prophet cleanup [--apply]` | Preview/clear diagnostics older than 14 days; preserve forecasts |
-| `./argus prophet backfill-artifact-issue-time` | Backfill legacy artifact issue times after upgrading the schema and workers |
-| `./argus prophet artifacts migrate-storage [--batch N] [--dry-run]` | Move legacy forecast payloads after switching writers to S3. Dry run reports remaining rows and bytes |
+| `./argus prophet cleanup [--apply]` | Preview or clear run diagnostics older than 7 days |
+| `./argus prophet cleanup --artifacts [--apply]` | Preview or expire unpublished artifacts after 30 days and orphaned S3 objects after 24 hours |
 
 Generation products: [catalog](../apps/prophet/README.md#products).
 Successes publish independently; any selected failure produces a nonzero exit.
 Verification defaults to speed; window: `prophet.verification_days` (30 days).
-Cleanup preserves current releases and latest attempts.
-The storage migration defers active runs. Unreadable artifacts from unpublished
-failed runs are reported as `deferred` and remain in the total `remaining`.
-Those deferred artifacts alone produce a successful exit. Cleanup still requires `remaining: 0`.
+Artifact cleanup preserves all published releases and runs daily.
 
 ## Intelligence
 

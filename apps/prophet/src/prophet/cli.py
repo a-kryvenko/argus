@@ -6,13 +6,6 @@ import logging
 from prophet.services.generation.products import GENERATION_CHOICES, VERIFIED_PRODUCTS
 
 
-def _positive_int(value: str) -> int:
-    number = int(value)
-    if number < 1:
-        raise argparse.ArgumentTypeError('must be a positive integer')
-    return number
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
@@ -25,16 +18,10 @@ def main(argv=None):
 
     commands.add_parser('summary')
     commands.add_parser('verification-summary')
-    commands.add_parser('backfill-artifact-issue-time')
-
-    artifacts = commands.add_parser('artifacts')
-    migrations = artifacts.add_subparsers(dest='artifact_command', required=True)
-    migrate_storage = migrations.add_parser('migrate-storage')
-    migrate_storage.add_argument('--batch', type=_positive_int, default=100, help='artifact keys per batch')
-    migrate_storage.add_argument('--dry-run', action='store_true', help='count PostgreSQL payloads without changing storage')
 
     cleanup = commands.add_parser('cleanup')
     cleanup.add_argument('--apply', action='store_true')
+    cleanup.add_argument('--artifacts', action='store_true', help='clean unpublished artifacts and orphaned S3 objects')
 
     args = parser.parse_args(argv)
 
@@ -57,10 +44,6 @@ def invoke(name, args):
         from prophet.commands.summary import run
     elif name == 'cleanup':
         from prophet.commands.cleanup import run
-    elif name == 'backfill-artifact-issue-time':
-        from prophet.commands.backfill_artifact_issue_time import run
-    elif name == 'artifacts':
-        from prophet.commands.artifact_storage import run
     else:
         raise ValueError(f'Unknown Prophet command: {name}')
 

@@ -15,7 +15,6 @@ from common.schemas.forecast_release import ForecastArtifact
 from sqlalchemy import bindparam, text
 from sqlalchemy.dialects.postgresql import JSONB
 
-from prophet.config import load_config
 from prophet.db.locks import Writer, transaction
 from prophet.services.releases.artifact_objects import create_artifact_object
 
@@ -52,10 +51,10 @@ def _prepare_artifact(
 
 
 class RunRecorder:
-    def __init__(self, run_id: UUID, writer: Writer, *, s3_product: str | None = None):
+    def __init__(self, run_id: UUID, writer: Writer, *, product: str):
         self.run_id = run_id
         self.writer = writer
-        self.s3_product = s3_product
+        self.product = product
 
     @classmethod
     async def begin(cls, product, trigger, config, *, writer, details=None) -> 'RunRecorder':
@@ -66,13 +65,12 @@ class RunRecorder:
         if trigger not in ('manual', 'scheduled'):
             raise ValueError('Unknown run trigger')
         scope = str(config.workdir.resolve())
-        storage = load_config(getattr(config, 'project_config', {})).artifact_storage
         details = provenance(config) if details is None else details
         async with transaction(writer) as session:
             await session.execute(text("""INSERT INTO forecast_run
                 (id,scope,product,trigger,started_at,status,provenance)
                 VALUES (:run_id,:scope,:product,:trigger,:now,'running',:provenance)""").bindparams(bindparam('provenance', type_=JSONB)), {'run_id': run_id, 'scope': scope, 'product': product, 'trigger': trigger, 'now': datetime.now(UTC), 'provenance': details})
-        return cls(run_id, writer, s3_product=product if storage == 's3' else None)
+        return cls(run_id, writer, product=product)
 
     async def snapshot(self, inputs):
         payload = inputs.model_dump(mode='json')
@@ -95,25 +93,22 @@ class RunRecorder:
         compressed, digest, issue_time = await asyncio.to_thread(
             _prepare_artifact, name, content, model_info, row_count, columns,
         )
-        object_key = None
-        if self.s3_product is not None:
-            # Complete the upload before opening the artifact transaction.
-            object_key = await asyncio.to_thread(create_artifact_object, self.s3_product, self.run_id, name, compressed)
+        # Complete the upload before opening the artifact transaction.
+        object_key = await asyncio.to_thread(create_artifact_object, self.product, self.run_id, name, compressed)
         insert = """INSERT INTO forecast_artifact
-            (run_id,name,status,created_at,csv_gzip,object_key,sha256,row_count,columns,model_info,issue_time)
-            VALUES (:run_id,:name,'stored',:now,:csv_gzip,:object_key,:sha256,:row_count,:columns,:model_info,:issue_time)
+            (run_id,name,status,created_at,object_key,sha256,row_count,columns,model_info,issue_time)
+            VALUES (:run_id,:name,'stored',:now,:object_key,:sha256,:row_count,:columns,:model_info,:issue_time)
+            ON CONFLICT (run_id,name) DO NOTHING
         """
-        if object_key is not None:
-            insert += 'ON CONFLICT (run_id,name) DO NOTHING'
         json_parameters = (bindparam('columns', type_=JSONB), bindparam('model_info', type_=JSONB))
         values = {
             'run_id': self.run_id, 'name': name, 'now': datetime.now(UTC),
-            'csv_gzip': compressed if object_key is None else None, 'object_key': object_key, 'sha256': digest,
+            'object_key': object_key, 'sha256': digest,
             'row_count': row_count, 'columns': columns, 'model_info': model_info, 'issue_time': issue_time,
         }
         async with transaction(self.writer) as session:
             result = await session.execute(text(insert).bindparams(*json_parameters), values)
-            if object_key is not None and result.rowcount == 0:
+            if result.rowcount == 0:
                 matches = await session.scalar(text("""SELECT 1 FROM forecast_artifact
                     WHERE run_id=:run_id AND name=:name AND status='stored'
                     AND (object_key,sha256,row_count,columns,model_info,issue_time)

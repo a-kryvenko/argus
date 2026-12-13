@@ -152,14 +152,6 @@ def test_api_status_does_not_require_a_worker_or_traffic_log(filename):
     assert 'MONITORING_TRAFFIC_LOG' not in services['api']['environment']
 
 
-@pytest.mark.parametrize('filename', ['docker-compose.dev.yml', '.deploy/docker-compose.yml'])
-def test_forecast_write_mode_is_scoped_to_prophet_jobs(filename):
-    services = load_compose(filename)['services']
-    for service in ('prophet', 'prophet-worker'):
-        assert services[service]['environment']['PROPHET_ARTIFACT_STORAGE'] == '${PROPHET_ARTIFACT_STORAGE:-}'
-    assert 'PROPHET_ARTIFACT_STORAGE' not in services['prophet-api']['environment']
-
-
 def test_observation_storage_uses_s3_in_both_environments():
     for filename in ('docker-compose.dev.yml', '.deploy/docker-compose.yml'):
         services = load_compose(filename)['services']

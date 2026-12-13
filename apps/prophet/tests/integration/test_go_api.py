@@ -4,7 +4,6 @@ import os
 import selectors
 import shutil
 import subprocess
-import sys
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from time import monotonic
@@ -70,7 +69,7 @@ def go_server(workdir):
                 process.wait()
 
 
-async def test_go_and_python_read_the_same_density_release_after_storage_move(recorder_setup, forecast_s3, monkeypatch):
+async def test_go_and_python_read_density_from_s3(recorder_setup, forecast_s3, monkeypatch):
     import asyncio
 
     _, _, config, writer = recorder_setup
@@ -82,10 +81,6 @@ async def test_go_and_python_read_the_same_density_release_after_storage_move(re
     await store_density(density, issue)
     published = await density.finish()
     before = await read_release(product, published.release_id)
-    async with transaction(writer) as session:
-        compressed = await session.scalar(text(
-            'SELECT csv_gzip FROM forecast_artifact WHERE run_id=:run_id',
-        ), {'run_id': density.run_id})
     key = f'prophet/forecasts/{product}/{density.run_id}/atmospheric_density.csv.gz'
     bucket = 'argus-private'
     headers = {'Authorization': 'Bearer test-token'}
@@ -94,7 +89,8 @@ async def test_go_and_python_read_the_same_density_release_after_storage_move(re
     view = f'/internal/v1/public-forecasts/{product}'
     with go_server(config.workdir) as (_, address):
         async with httpx.AsyncClient(base_url=address, headers=headers, trust_env=False) as go:
-            baseline = (await go.get(historical)).raise_for_status().content
+            archived = (await go.get(historical)).raise_for_status()
+            assert ForecastRelease.model_validate(archived.json()) == before
             latest_baseline = (await go.get(latest)).raise_for_status()
             deadline = monotonic() + 8
             while (public := await go.get(view)).status_code == 503 and monotonic() < deadline:
@@ -102,23 +98,6 @@ async def test_go_and_python_read_the_same_density_release_after_storage_move(re
             cached = public.raise_for_status().content
 
             try:
-                moved = await asyncio.to_thread(
-                    subprocess.run,
-                    [sys.executable, '-m', 'prophet.cli', 'artifacts', 'migrate-storage', '--batch', '1'],
-                    capture_output=True, text=True, timeout=30, check=False,
-                    env={**os.environ, 'PROPHET_ARTIFACT_STORAGE': 's3', 'S3_ACCESS_KEY_ID': 'argus-dev-writer',
-                         'S3_SECRET_ACCESS_KEY': 'argus-dev-writer-secret'},
-                )
-                assert moved.returncode == 0, moved.stderr
-                assert json.loads(moved.stdout)['migrated'] == 1
-                assert json.loads(moved.stdout)['remaining'] == 0
-                with forecast_s3.get_object(Bucket=bucket, Key=key)['Body'] as body:
-                    assert body.read() == compressed
-                assert await read_release(product, published.release_id) == before
-                assert (await go.get(historical)).raise_for_status().content == baseline
-                after = (await go.get(latest)).raise_for_status()
-                assert after.content == latest_baseline.content
-                assert after.headers['etag'] == latest_baseline.headers['etag']
                 forecast_s3.put_object(Bucket=bucket, Key=key, Body=b'not a gzip payload')
                 with pytest.raises(ArtifactObjectReadError):
                     await read_release(product, published.release_id)

@@ -18,10 +18,7 @@ Configure `.env` / `.env.local` (local values override):
 | `DASHBOARD_ORIGINS`, `DASHBOARD_COOKIE_SECURE` | Local: `http://localhost:3000`, `false` |
 
 Use three distinct service tokens. Passwords are raw; single-quote values containing `$`.
-Compose sets internal URLs and DB hosts; host tools use `127.0.0.1:5432`.
-Service SQL uses unqualified table names with `<service>, public` in `search_path`.
-Tables and Alembic version records remain in the existing service schemas until the next migration.
-
+Host tools use PostgreSQL at `127.0.0.1:5432`.
 ```bash
 pnpm install --frozen-lockfile
 mkdir -p data
@@ -39,19 +36,8 @@ Dev uses SeaweedFS (`storage`, persistent `seaweed-data` volume), with automatic
 `http://localhost:8333/argus-public`; override with `DEV_S3_PORT` and `DEV_S3_PUBLIC_BASE_URL`.
 Services use S3 directly in both environments. Production uses `S3_ENDPOINT_URL`,
 `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` and optional `S3_REGION` (default `auto`).
-Clio stores file observations in S3: private SDO under `argus-private/images/SDO`,
-public AIA under `argus-public/images/AIA`, other sources under `argus-private/observations`.
-`clio.files` stores object references; `clio.file_observation` stores their context. Catalogs read metadata from PostgreSQL; file content stays in S3.
-After updating Clio, event reads require one successful DONKI collection to prepare normalized metadata.
-DONKI keeps current events by source ID; successful polls replace each endpoint's set without accumulating DB snapshots.
-Production `S3_PUBLIC_BASE_URL` defaults to `https://media.argussun.com`. Prophet commands use
-`S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY` with read/write access; charts use `argus-public/forecasts/summary/`.
-PROSWIN and the Go Prophet API use `S3_READ_ACCESS_KEY_ID`/`S3_READ_SECRET_ACCESS_KEY`.
-The Go API reads forecast objects from `argus-private` and the prepared summary from
-the read-only `data/prophet` mount.
-Forecast writes default to `prophet.artifact_storage: database`. Set
-`PROPHET_ARTIFACT_STORAGE=s3` for Prophet jobs and the worker after updating all
-readers and checking that verification can read from `argus-private`.
+Prophet workers need list and delete access under `argus-private/prophet/forecasts/`.
+The Prophet API and PROSWIN use `S3_READ_ACCESS_KEY_ID` and `S3_READ_SECRET_ACCESS_KEY`.
 
 One-time local archive migration (after migrating Clio):
 ```bash
@@ -61,25 +47,7 @@ One-time local archive migration (after migrating Clio):
 Scientific SDO migration selects only AIA171/AIA211 in the latest 96 hourly slots; other NPZs are counted as `skipped`.
 Both commands accept `--kind` and `--limit`. Errors produce exit code 1; reruns preserve uploaded objects. Local files are retained.
 
-Hourly cleanup retains scientific SDO for 96 hours, latest public AIA per channel, GONG/GOES for their configured backfill windows, and DONKI/ENLIL for `clio.solar_wind_events.retention_days` (30 by default).
-DONKI stores unchanged polls without duplicate payloads; cleanup also compacts existing duplicates. Unreferenced objects older than 15 minutes are deleted in batches of up to 1000 per source; failed deletions are retried.
-
-Workers collect and generate automatically. [Manual commands](docs/commands.md).
-
-Data mounts follow [service ownership](docs/architecture.md#runtime-ownership).
-Prophet demo caches use `data/demo`;
-
-### Agent-assisted development
-
-Open the repository root in VS Code. Start a task with its [specialist](.harness/agents.md)
-and expected result. The agent submits every task for [independent review](.harness/workflow.md) before reporting completion.
-Keep task state in its issue or handoff using the [task template](.harness/task.md).
-
-> Have clio investigate duplicate observation receipts after a retry.
-> Preserve the original file reference.
-
-Project profiles live in [`.codex/agents/`](.codex/agents/) and [`.claude/agents/`](.claude/agents/).
-Antigravity reads the root `AGENTS.md`.
+[Manual commands](docs/commands.md) · [Service ownership](docs/architecture.md#runtime-ownership) · [Agent workflow](.harness/workflow.md)
 
 ### Development checks
 
@@ -88,12 +56,6 @@ Antigravity reads the root `AGENTS.md`.
 ./dev check                      # Run them, stopping on the first failure
 ./dev check --base origin/master # Include committed changes on the current branch
 ```
-
-The default includes staged, unstaged and untracked files in the main Git repository.
-Before review, `./dev check` runs Ruff on changed Python files, gofmt on changed Go files,
-`go vet` on their packages and ESLint on changed web sources. Changing the web lint configuration
-triggers a full web lint. The first Python lint run uses uv to fetch the pinned Ruff version.
-Files without a matching check are listed. Private checkouts have their own Git history.
 
 ## Production setup
 
@@ -125,52 +87,31 @@ and Python (`uv` required).
 
 Diagrams require Python 3.10+, Java 21+ and curl. [Diagram commands](docs/architecture/README.md).
 
-A release installs its bundle in the project root and pulls `latest` images.
-Rolling deployments start all HTTP services in the opposite blue/green color. After readiness and smoke
-checks, one nginx reload switches traffic. Old containers stop after requests drain.
-Workers remain single-instance and update separately.
-One `internal-router` nginx serves Clio/Prophet/Intelligence/API/frontend on ports
-8101–8105, bound to their service networks.
+Rolling deployments migrate with workers paused, smoke-test the opposite blue/green slot, switch nginx, and drain the old slot. The deployment lock waits up to `DEPLOY_LOCK_TIMEOUT` seconds (default 600). Migrations have a 5s lock timeout and a 5min statement timeout.
 
-Smoke checks cover HTML/static assets, observations, forecasts and
-Intelligence reads. No inference runs. Models/metrics use verified artifact bundles;
-configs are versioned. Demo data remains worker-owned; old frontend assets are retained.
+Use `--maintenance` for the first deployment and for incompatible schema changes, including Clio `20261127_split_file_observations` and Prophet `20261213_artifact_s3_only`. Maintenance saves the three latest PostgreSQL backups. Verify S3 backup coverage separately.
 
-Rolling is the default. Use `--maintenance` if a migration requires downtime.
-Clio migration `20261127_split_file_observations` requires `--maintenance` because the previous Clio release uses the removed `source_id` column.
-Each deployment runs `alembic upgrade head` for all four databases. In rolling
-mode, workers pause while HTTP stays online. Migrations use a 5s lock timeout
-and 5min statement timeout.
-
-Deployment waits up to 600s for running jobs to release `.deployment.lock` (`DEPLOY_LOCK_TIMEOUT`); timeout exits with status 75.
-
-Maintenance creates a DB backup after stopping writers. Successful maintenance
-retains the three newest backups. Failed backups remain `.partial`.
-Keep operator env files and generated image references intact.
-Production stores the active color in `.active-color`. The first deployment must
-use `--maintenance`; maintenance always starts green and writes this marker.
-`./argus` defaults to dev; production sets `.argus-mode` to `prod`.
-
-`internal-router` uses upstream keep-alive with Nginx 1.27.3+. Releases reuse the router container.
-
-Local deployment uploads the bundle, then `.release` and `.release_manifest`. CI runs `/var/www/deploy.sh`. The bundle includes models, metrics and `demo/current.json`; deployment verifies its checksum before installation.
-
-Import the [Website traffic dashboard](docs/monitoring/website-traffic.json) into Grafana and select the existing Loki source. It shows requests that reach Argus Nginx after deployment.
+[Grafana traffic dashboard](docs/monitoring/website-traffic.json)
 
 ## Maintenance and recovery
 
-Maintenance serves a page with HTTP 503 and `Retry-After: 60`. If a migration fails, the page stays active. `.maintenance-recovery.json` records the previous state and verified backup. Restore and verify the database and previous services before clearing the checkpoint and running `./argus compose stop maintenance`.
+Run server commands from `/var/www` with `./argus` so Compose targets the active slot. Preserve `.active-color` and the stopped slots for recovery.
 
-Use `/var/www/argus` in production. Manual schema commands lock operations but do
-not stop writers or back up DBs; do both first. Credential changes require container recreation.
+### Prophet S3 migration
 
-Failed HTTP replacements restore the previous route; completed replacements remain
-active. Rerun the same release to recover an interrupted switch and finish deployment.
-Use `argus` for production commands/logs; it selects active HTTP slots. Bare
-`docker compose up` bypasses this state. DB rollback is manual. Preserve `.active-color`
-and stopped previous slots for recovery.
+1. On the old release, confirm `remaining=0` with `./argus prophet artifacts migrate-storage --dry-run`. Confirm the worker can list and delete in the forecast prefix.
+2. Deploy with `--maintenance`. Check current and historical forecasts, then preview deletion with `./argus prophet cleanup --artifacts`. The worker applies retention daily.
+3. In a maintenance window, connect to the database named by `PROPHET_DB_NAME` in `psql` as its owner or a DB admin. Run the following to reclaim space and compare relation sizes.
 
-[Commands](docs/commands.md) · [Architecture](docs/architecture.md)
+```sql
+SET lock_timeout = '5s';
+SELECT pg_total_relation_size('prophet.forecast_artifact');
+VACUUM (FULL, ANALYZE) prophet.forecast_artifact;
+SELECT pg_total_relation_size('prophet.forecast_artifact');
+```
 
-Clio serves HTTP from `clio` and runs collection and migrations from `clio-worker`. Logs: `./argus logs clio`.
-Deployment installs `cronjobs.txt` for Nginx bootstrap. Prophet and Intelligence run scheduled jobs in their workers.
+To restore the previous Prophet release, stop writers, run `./argus prophet migration downgrade 20261212_artifact_object_key`, and set the old writer to `PROPHET_ARTIFACT_STORAGE=s3`.
+
+### Recovery
+
+A failed maintenance migration keeps HTTP 503 active. Use `.maintenance-recovery.json` to find the verified backup and previous state. Restore and verify both before clearing the checkpoint and running `./argus compose stop maintenance`. To recover an interrupted rolling switch, rerun the same release.

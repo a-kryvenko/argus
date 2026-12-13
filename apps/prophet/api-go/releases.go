@@ -89,7 +89,7 @@ func (db postgres) readReleaseConditional(ctx context.Context, product, id, ifNo
 	if ifNoneMatch == releaseETag(result.ID) {
 		return result, errReleaseNotModified
 	}
-	rows, err := tx.Query(ctx, `SELECT name,sha256,row_count,columns,csv_gzip,object_key,model_info
+	rows, err := tx.Query(ctx, `SELECT name,sha256,row_count,columns,object_key,model_info
 		FROM prophet.forecast_artifact
 		WHERE run_id=$1::text::uuid AND name=ANY($2::varchar[]) AND status='stored' ORDER BY name`, result.RunID, names)
 	if err != nil {
@@ -97,12 +97,11 @@ func (db postgres) readReleaseConditional(ctx context.Context, product, id, ifNo
 	}
 	type storedArtifact struct {
 		artifact
-		compressed []byte
-		objectKey  *string
+		objectKey string
 	}
 	stored, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (storedArtifact, error) {
 		var item storedArtifact
-		err := row.Scan(&item.Name, &item.SHA256, &item.RowCount, &item.Columns, &item.compressed, &item.objectKey, &item.ModelInfo)
+		err := row.Scan(&item.Name, &item.SHA256, &item.RowCount, &item.Columns, &item.objectKey, &item.ModelInfo)
 		return item, err
 	})
 	if err != nil {
@@ -115,18 +114,12 @@ func (db postgres) readReleaseConditional(ctx context.Context, product, id, ifNo
 		return result, err
 	}
 	for _, item := range stored {
-		content := item.compressed
-		if item.objectKey != nil {
-			content, err = db.artifacts.read(ctx, *item.objectKey)
-			if err != nil {
-				return result, fmt.Errorf("read artifact %s: %w", item.Name, err)
-			}
+		content, err := db.artifacts.read(ctx, item.objectKey)
+		if err != nil {
+			return result, fmt.Errorf("read artifact %s: %w", item.Name, err)
 		}
 		if err := item.decode(content); err != nil {
-			if item.objectKey != nil {
-				err = fmt.Errorf("%w: %w", errArtifactObjectInvalid, err)
-			}
-			return result, fmt.Errorf("artifact %s: %w", item.Name, err)
+			return result, fmt.Errorf("artifact %s: %w: %w", item.Name, errArtifactObjectInvalid, err)
 		}
 		result.Artifacts = append(result.Artifacts, item.artifact)
 	}

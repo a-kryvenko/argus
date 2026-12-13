@@ -8,6 +8,7 @@ from common.data import datamanager
 from common.schemas.forecast_release import MAX_ARTIFACT_BYTES
 
 FORECAST_ARTIFACT_BUCKET = 'argus-private'
+FORECAST_ARTIFACT_PREFIX = 'prophet/forecasts/'
 # Allow gzip framing and compression overhead for a CSV at the read limit.
 MAX_COMPRESSED_ARTIFACT_BYTES = MAX_ARTIFACT_BYTES + 1024 * 1024
 
@@ -32,16 +33,14 @@ def decompress_artifact(compressed: bytes) -> bytes:
     return content
 
 
-def create_artifact_object(
-    product: str, run_id: UUID, name: str, compressed: bytes, *, verify_upload: bool = False,
-) -> str:
-    key = f'prophet/forecasts/{product}/{run_id}/{name}.csv.gz'
+def create_artifact_object(product: str, run_id: UUID, name: str, compressed: bytes) -> str:
+    key = f'{FORECAST_ARTIFACT_PREFIX}{product}/{run_id}/{name}.csv.gz'
     bucket = FORECAST_ARTIFACT_BUCKET
     _, created = datamanager.create_immutable_file(compressed, bucket, key, content_type='application/gzip')
     if not created:
         metadata = datamanager.get_s3_client().head_object(Bucket=bucket, Key=key)
         if metadata['ContentLength'] != len(compressed):
             raise ValueError(f'Existing forecast artifact object has a different size: {key}')
-    if (not created or verify_upload) and datamanager.read_file(bucket, key, max_bytes=len(compressed)) != compressed:
-        raise ValueError(f'Forecast artifact object has different content: {key}')
+        if datamanager.read_file(bucket, key, max_bytes=len(compressed)) != compressed:
+            raise ValueError(f'Forecast artifact object has different content: {key}')
     return key

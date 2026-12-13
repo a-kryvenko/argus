@@ -2,8 +2,6 @@
 import csv
 import gzip
 import hashlib
-import json
-from argparse import Namespace
 from datetime import UTC, datetime, timedelta
 from io import StringIO
 from unittest.mock import AsyncMock
@@ -15,14 +13,12 @@ from common import config as common_config
 from common.data import datamanager
 from common.schemas.solar_wind_events import SolarWindEventForecast
 from forecast.inputs import ForecastInputs
-from prophet.commands import artifact_storage, backfill_artifact_issue_time
 from prophet.services import summary, verification
 from prophet.services.generation import cycle
 from prophet.services.generation.service import GenerationFailed
 from prophet.services.inputs import loader
 from prophet.services.releases.publication import read_release
 from prophet.services.releases.recording import RunRecorder
-from psycopg.types.json import Jsonb
 
 from tests.support.database import runtime
 
@@ -42,8 +38,6 @@ pytestmark = pytest.mark.anyio
 async def test_s3_write_can_be_retried_and_published(recorder_setup, forecast_s3, monkeypatch):
     dsn, passwords, config, writer = recorder_setup
     monkeypatch.setenv('ARGUS_WORKDIR', str(config.workdir))
-    monkeypatch.setenv('PROPHET_ARTIFACT_STORAGE', 's3')
-    config.project_config = {'prophet': {'artifact_storage': 'database'}}
     run = await RunRecorder.begin('dst', 'manual', config, writer=writer)
     key = f'prophet/forecasts/dst/{run.run_id}/dst_quantile.csv.gz'
     create = datamanager.create_immutable_file
@@ -65,9 +59,9 @@ async def test_s3_write_can_be_retried_and_published(recorder_setup, forecast_s3
                 await run.store(artifact.name, content, {**metadata, 'enabled': 1}, artifact.row_count, artifact.columns)
         published = await run.finish()
         with runtime(dsn, 'prophet', passwords) as conn:
-            rows = conn.execute("""SELECT csv_gzip,object_key,sha256,issue_time FROM prophet.forecast_artifact
+            rows = conn.execute("""SELECT object_key,sha256,issue_time FROM prophet.forecast_artifact
                 WHERE run_id=%s""", (run.run_id,)).fetchall()
-        assert rows == [(None, key, hashlib.sha256(content).hexdigest(), datetime(2026, 9, 13, tzinfo=UTC))]
+        assert rows == [(key, hashlib.sha256(content).hexdigest(), datetime(2026, 9, 13, tzinfo=UTC))]
         release = await read_release('dst', published.release_id)
         assert release.artifacts[0].csv_text.encode() == content
         assert release.artifacts[0].model_info == {'bounds': [1, 2], 'enabled': True}
@@ -80,8 +74,6 @@ async def test_s3_write_can_be_retried_and_published(recorder_setup, forecast_s3
 async def test_existing_object_must_match_upload(recorder_setup, forecast_s3, monkeypatch, same_size):
     dsn, passwords, config, writer = recorder_setup
     monkeypatch.setenv('ARGUS_WORKDIR', str(config.workdir))
-    monkeypatch.delenv('PROPHET_ARTIFACT_STORAGE', raising=False)
-    config.project_config = {'prophet': {'artifact_storage': 's3'}}
     run = await RunRecorder.begin('dst', 'manual', config, writer=writer)
     key = f'prophet/forecasts/dst/{run.run_id}/dst_quantile.csv.gz'
     artifact, = product_artifacts()
@@ -104,7 +96,6 @@ async def test_existing_object_must_match_upload(recorder_setup, forecast_s3, mo
 async def test_s3_upload_failure_records_a_failed_run_without_an_artifact(recorder_setup, forecast_s3, monkeypatch):
     dsn, passwords, config, writer = recorder_setup
     monkeypatch.setenv('ARGUS_WORKDIR', str(config.workdir))
-    monkeypatch.setenv('PROPHET_ARTIFACT_STORAGE', 's3')
     config.models_registry = {'models': {}}
     monkeypatch.setattr(common_config, 'get_config', lambda: config)
     now = datetime.now(UTC)
@@ -114,8 +105,14 @@ async def test_s3_upload_failure_records_a_failed_run_without_an_artifact(record
     monkeypatch.setattr(cycle, 'execute', lambda calculate, request, **_: calculate(request))
 
     # The read-only identity receives a real SeaweedFS rejection on PutObject.
-    with pytest.raises(GenerationFailed) as caught:
-        await cycle.generate('dst', writer=writer)
+    with monkeypatch.context() as reader:
+        reader.setattr(datamanager, 's3_client', None)
+        try:
+            with pytest.raises(GenerationFailed) as caught:
+                await cycle.generate('dst', writer=writer)
+        finally:
+            if datamanager.s3_client is not None:
+                datamanager.s3_client.close()
     error = caught.value.failures['dst']
     assert isinstance(error, ClientError)
     assert error.response['ResponseMetadata']['HTTPStatusCode'] == 403
@@ -125,94 +122,6 @@ async def test_s3_upload_failure_records_a_failed_run_without_an_artifact(record
         assert conn.execute('SELECT count(*) FROM prophet.forecast_release').fetchone() == (0,)
 
 
-async def test_storage_migration_can_resume_after_failed_and_active_runs(recorder_setup, forecast_s3, monkeypatch, capsys):
-    dsn, passwords, config, writer = recorder_setup
-    monkeypatch.setenv('ARGUS_WORKDIR', str(config.workdir))
-    finished = []
-    for _ in range(2):
-        run = await RunRecorder.begin('dst', 'manual', config, writer=writer)
-        content = (await store_product(run)).encode()
-        await run.finish()
-        finished.append(run.run_id)
-    bad, good = sorted(finished)
-    running = await RunRecorder.begin('dst', 'manual', config, writer=writer)
-    await store_product(running)
-    damaged = gzip.compress(content + b'corrupt', mtime=0)
-    with runtime(dsn, 'prophet', passwords) as conn:
-        original = conn.execute('SELECT csv_gzip FROM prophet.forecast_artifact WHERE run_id=%s', (bad,)).fetchone()[0]
-        conn.execute('UPDATE prophet.forecast_artifact SET csv_gzip=%s WHERE run_id=%s', (damaged, bad))
-        conn.execute('UPDATE prophet.forecast_artifact SET issue_time=NULL WHERE run_id=%s', (good,))
-        before_bytes = conn.execute('SELECT sum(octet_length(csv_gzip)) FROM prophet.forecast_artifact').fetchone()[0]
-
-    args = Namespace(batch=1, dry_run=True)
-    assert (await artifact_storage.run(args)) == 0
-    assert json.loads(capsys.readouterr().out) == {'dry_run': True, 'remaining': 3, 'remaining_bytes': before_bytes}
-    args.dry_run = False
-    assert (await artifact_storage.run(args)) == 1
-    with runtime(dsn, 'prophet', passwords) as conn:
-        assert conn.execute('SELECT count(*) FROM prophet.forecast_artifact WHERE object_key IS NOT NULL').fetchone() == (0,)
-
-    monkeypatch.setenv('PROPHET_ARTIFACT_STORAGE', 's3')
-    try:
-        with monkeypatch.context() as storage:
-            storage.setattr(datamanager, 's3_client', forecast_s3)
-            assert (await artifact_storage.run(args)) == 1
-            summary = json.loads(capsys.readouterr().out)
-            assert (summary['migrated'], summary['failed'], summary['remaining']) == (1, 1, 2)
-            with pytest.raises(FileNotFoundError):
-                datamanager.read_file('argus-private', f'prophet/forecasts/dst/{bad}/dst_quantile.csv.gz')
-            with runtime(dsn, 'prophet', passwords) as conn:
-                assert conn.execute("""SELECT run_id,issue_time FROM prophet.forecast_artifact
-                    WHERE csv_gzip IS NULL""").fetchall() == [(good, datetime(2026, 9, 13, tzinfo=UTC))]
-                assert conn.execute("""SELECT csv_gzip FROM prophet.forecast_artifact
-                    WHERE run_id=%s AND object_key IS NULL""", (bad,)).fetchone() == (damaged,)
-                conn.execute('UPDATE prophet.forecast_artifact SET csv_gzip=%s WHERE run_id=%s', (original, bad))
-
-            read_object = datamanager.read_file
-            reads = []
-
-            def change_row_during_read(*args, **kwargs):
-                reads.append(args)
-                compressed = read_object(*args, **kwargs)
-                with runtime(dsn, 'prophet', passwords) as conn:
-                    conn.execute("""UPDATE prophet.forecast_artifact SET model_info='{"changed":true}'
-                        WHERE run_id=%s""", (bad,))
-                return compressed
-
-            with monkeypatch.context() as concurrent:
-                concurrent.setattr(datamanager, 'read_file', change_row_during_read)
-                assert (await artifact_storage.run(args)) == 1
-                assert len(reads) == 1
-            summary = json.loads(capsys.readouterr().out)
-            assert (summary['migrated'], summary['skipped'], summary['remaining']) == (0, 1, 2)
-
-            with monkeypatch.context() as retry:
-                reads.clear()
-
-                def count_reads(*args, **kwargs):
-                    reads.append(args)
-                    return read_object(*args, **kwargs)
-
-                retry.setattr(datamanager, 'read_file', count_reads)
-                assert (await artifact_storage.run(args)) == 1
-                assert len(reads) == 1
-            summary = json.loads(capsys.readouterr().out)
-            assert (summary['migrated'], summary['failed'], summary['remaining']) == (1, 0, 1)
-            with runtime(dsn, 'prophet', passwords) as conn:
-                assert conn.execute("""SELECT model_info FROM prophet.forecast_artifact
-                    WHERE run_id=%s""", (bad,)).fetchone() == ({'changed': True},)
-            await running.finish()
-            assert (await artifact_storage.run(args)) == 0
-            assert json.loads(capsys.readouterr().out)['migrated'] == 1
-            assert (await artifact_storage.run(args)) == 0
-            assert json.loads(capsys.readouterr().out) == {
-                'migrated': 0, 'skipped': 0, 'failed': 0, 'deferred': 0, 'remaining': 0, 'remaining_bytes': 0,
-            }
-    finally:
-        for run_id in (*finished, running.run_id):
-            forecast_s3.delete_object(Bucket='argus-private', Key=f'prophet/forecasts/dst/{run_id}/dst_quantile.csv.gz')
-
-
 async def test_verification_continues_after_missing_forecast_object(recorder_setup, forecast_s3, monkeypatch, caplog):
     dsn, passwords, config, writer = recorder_setup
     monkeypatch.setenv('ARGUS_WORKDIR', str(config.workdir))
@@ -220,9 +129,7 @@ async def test_verification_continues_after_missing_forecast_object(recorder_set
     old = await RunRecorder.begin('dst', 'manual', config, writer=writer)
     await store_product(old, issue=(now - timedelta(hours=5)).isoformat())
     unavailable = await old.finish()
-    with runtime(dsn, 'prophet', passwords) as conn:
-        conn.execute("""UPDATE prophet.forecast_artifact SET csv_gzip=NULL,object_key=%s WHERE run_id=%s""",
-                     (f'prophet/forecasts/dst/{old.run_id}/dst_quantile.csv.gz', old.run_id))
+    forecast_s3.delete_object(Bucket='argus-private', Key=f'prophet/forecasts/dst/{old.run_id}/dst_quantile.csv.gz')
     issue = now - timedelta(hours=3)
     new = await RunRecorder.begin('dst', 'manual', config, writer=writer)
     await store_product(new, issue=issue.isoformat())
@@ -240,40 +147,9 @@ async def test_verification_continues_after_missing_forecast_object(recorder_set
         assert conn.execute('SELECT release_id FROM prophet.forecast_verification').fetchall() == [(readable.release_id,)]
 
 
-@pytest.mark.parametrize('published', [False, True])
-async def test_unreadable_failed_artifact_is_deferred_only_without_a_release(
-    recorder_setup, monkeypatch, capsys, published,
-):
-    dsn, passwords, config, writer = recorder_setup
+async def test_large_event_report_can_be_published_and_read(recorder_setup, forecast_s3, monkeypatch):
+    _, _, config, writer = recorder_setup
     monkeypatch.setenv('ARGUS_WORKDIR', str(config.workdir))
-    monkeypatch.setattr(common_config, '_config', None)
-    run = await RunRecorder.begin('dst', 'manual', config, writer=writer)
-    await store_product(run)
-    await run.finish(error=None if published else ValueError('Legacy run failed'))
-    damaged = b'invalid gzip'
-    with runtime(dsn, 'prophet', passwords) as conn:
-        if published:
-            conn.execute("UPDATE prophet.forecast_run SET status='failed' WHERE id=%s", (run.run_id,))
-        conn.execute('UPDATE prophet.forecast_artifact SET csv_gzip=%s,issue_time=NULL WHERE run_id=%s',
-                     (damaged, run.run_id))
-
-    assert await backfill_artifact_issue_time.run(Namespace()) == int(published)
-    monkeypatch.setenv('PROPHET_ARTIFACT_STORAGE', 's3')
-    assert await artifact_storage.run(Namespace(batch=1, dry_run=False)) == int(published)
-    assert json.loads(capsys.readouterr().out) == {
-        'migrated': 0, 'skipped': 0, 'failed': int(published), 'deferred': int(not published),
-        'remaining': 1, 'remaining_bytes': len(damaged),
-    }
-    with runtime(dsn, 'prophet', passwords) as conn:
-        assert conn.execute('SELECT csv_gzip,object_key,issue_time FROM prophet.forecast_artifact').fetchone() == (
-            damaged, None, None,
-        )
-
-
-async def test_large_event_report_migrates_and_can_be_read(recorder_setup, forecast_s3, monkeypatch, capsys):
-    dsn, passwords, config, writer = recorder_setup
-    monkeypatch.setenv('ARGUS_WORKDIR', str(config.workdir))
-    monkeypatch.setenv('PROPHET_ARTIFACT_STORAGE', 's3')
     issue = datetime(2026, 9, 13, tzinfo=UTC)
     clock = issue.isoformat()
     report = SolarWindEventForecast(
@@ -292,29 +168,12 @@ async def test_large_event_report_migrates_and_can_be_read(recorder_setup, forec
     compressed = gzip.compress(content, mtime=0)
     product = 'solar-wind-events'
     name = 'solar_wind_events'
-    old = await RunRecorder.begin(product, 'manual', config, writer=writer)
-    await old.finish(error=ValueError('Legacy run failed'))
-    with runtime(dsn, 'prophet', passwords) as conn:
-        conn.execute("""INSERT INTO prophet.forecast_artifact
-            (run_id,name,status,created_at,csv_gzip,sha256,row_count,columns,model_info)
-            VALUES (%s,%s,'stored',now(),%s,%s,1,%s,'{}')""",
-            (old.run_id, name, compressed, hashlib.sha256(content).hexdigest(), Jsonb(columns)))
-    fresh = await RunRecorder.begin(product, 'manual', config, writer=writer)
-    old_key, fresh_key = (f'prophet/forecasts/{product}/{run_id}/{name}.csv.gz'
-                          for run_id in (old.run_id, fresh.run_id))
+    run = await RunRecorder.begin(product, 'manual', config, writer=writer)
+    key = f'prophet/forecasts/{product}/{run.run_id}/{name}.csv.gz'
     try:
-        with monkeypatch.context() as storage:
-            storage.setattr(datamanager, 's3_client', forecast_s3)
-            assert await artifact_storage.run(Namespace(batch=1, dry_run=False)) == 0
-            result = json.loads(capsys.readouterr().out)
-            assert (result['migrated'], result['remaining']) == (1, 0)
-            await fresh.store(name, content, {}, 1, columns)
-            await fresh.finish()
-        with runtime(dsn, 'prophet', passwords) as conn:
-            assert conn.execute("""SELECT object_key,issue_time,csv_gzip FROM prophet.forecast_artifact
-                WHERE run_id=%s""", (old.run_id,)).fetchone() == (old_key, issue, None)
-        assert datamanager.read_file('argus-private', old_key) == compressed
+        await run.store(name, content, {}, 1, columns)
+        await run.finish()
+        assert datamanager.read_file('argus-private', key) == compressed
         assert await summary.read_event_forecast() == report
     finally:
-        for key in (old_key, fresh_key):
-            forecast_s3.delete_object(Bucket='argus-private', Key=key)
+        forecast_s3.delete_object(Bucket='argus-private', Key=key)

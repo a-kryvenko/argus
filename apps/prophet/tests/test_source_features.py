@@ -146,7 +146,7 @@ async def test_legacy_snapshot_drops_gong_features_before_storage(monkeypatch):
     connection = Mock(execute=AsyncMock(return_value=Mock(rowcount=1)))
     connection.execute.return_value.rowcount = 1
     monkeypatch.setattr(runs, 'transaction', lambda _: nullcontext(connection))
-    await runs.RunRecorder('test-run', object()).snapshot(parsed)
+    await runs.RunRecorder('test-run', object(), product='dst').snapshot(parsed)
     stored = connection.execute.call_args.args[1]
     assert 'gong' not in stored['payload']
     assert 'gong' not in stored['input_diagnostics']

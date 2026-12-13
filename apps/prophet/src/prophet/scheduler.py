@@ -39,6 +39,9 @@ def register_jobs(worker):
                    id='verification-summary', args=('verification-summary', ('verification-summary',), worker.stop),
                    next_run_time=datetime.now(UTC))
     schedule('cleanup', ('cleanup', '--apply'), minute=45)
+    # Retention manages its own short DB lock and must not queue generation behind S3 I/O.
+    worker.add_job(run_command, CronTrigger(minute=52, hour=3, timezone=worker.scheduler.timezone),
+                   id='artifact-cleanup', args=('artifact-cleanup', ('cleanup', '--artifacts', '--apply'), worker.stop))
 
 
 async def update_fast_l1() -> None:

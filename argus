@@ -23,9 +23,7 @@ Usage: ./argus <command> (environment: $mode)
   demo --export-only (publish hourly files from the existing demo)
   prophet summary
   prophet verification [PRODUCT]
-  prophet backfill-artifact-issue-time
-  prophet artifacts migrate-storage [--batch N] [--dry-run]
-  prophet cleanup [--days 90] [--apply]
+  prophet cleanup [--artifacts] [--apply]
   prophet serve [--host HOST] [--port 8000]
   intelligence refresh [PRODUCT] | intelligence status [PRODUCT]
   api user <arguments>

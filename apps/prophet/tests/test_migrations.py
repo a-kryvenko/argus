@@ -20,6 +20,7 @@ def test_prophet_cleanup_preserves_forecast_history(tmp_path):
     assert dropped_columns == [
         'ALTER TABLE prophet.forecast_run DROP COLUMN scheduled_slot;',
         'ALTER TABLE prophet.forecast_run DROP COLUMN scheduled_product;',
+        'ALTER TABLE prophet.forecast_artifact DROP COLUMN csv_gzip;',
     ]
 
 
@@ -83,6 +84,33 @@ def test_artifact_object_key_migration_preserves_payloads(database):
         conn.execute(update, ('skipped', None, None, None, None, run_id))
         conn.execute(update, ('stored', None, key, checksum, 1, run_id))
 
+        final = '20261213_artifact_s3_only'
+        result = migrate('upgrade', final)
+        assert result.returncode != 0
+        assert 'artifact_payload' in result.stderr
+        assert conn.execute(select, (run_id,)).fetchone() == (None, key)
+
+        conn.execute(update, ('stored', payload, None, checksum, 1, run_id))
+        result = migrate('upgrade', final)
+        assert result.returncode != 0
+        assert 'Finish migrating PostgreSQL forecast payloads' in result.stderr
+        assert conn.execute(select, (run_id,)).fetchone() == (payload, None)
+
+        conn.execute(update, ('stored', None, key, checksum, 1, run_id))
+        issue_time = conn.execute("""UPDATE prophet.forecast_artifact SET issue_time=now()
+            WHERE run_id=%s RETURNING issue_time""", (run_id,)).fetchone()[0]
+        result = migrate('upgrade', final)
+        assert result.returncode == 0, result.stderr
+        with pytest.raises(psycopg.errors.UndefinedColumn):
+            conn.execute(select, (run_id,))
+        with pytest.raises(psycopg.errors.CheckViolation, match='artifact_payload'):
+            conn.execute('UPDATE prophet.forecast_artifact SET issue_time=NULL WHERE run_id=%s', (run_id,))
+        conn.execute('VACUUM (FULL, ANALYZE) prophet.forecast_artifact')
+        assert conn.execute("""SELECT object_key,issue_time FROM prophet.forecast_artifact
+            WHERE run_id=%s""", (run_id,)).fetchone() == (key, issue_time)
+
+        result = migrate('downgrade', new)
+        assert result.returncode == 0, result.stderr
         result = migrate('downgrade', old)
         assert result.returncode != 0
         assert 'artifact_payload' in result.stderr

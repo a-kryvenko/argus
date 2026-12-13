@@ -113,13 +113,16 @@ async def test_recorder_stores_exact_bytes_without_files(monkeypatch):
     connection = Mock(execute=AsyncMock(return_value=Mock()))
     connect = Mock(return_value=nullcontext(connection))
     monkeypatch.setattr(ledger, 'transaction', connect)
-    recorder = ledger.RunRecorder('run-id', connection)
+    upload = Mock(return_value='forecast.csv.gz')
+    monkeypatch.setattr(ledger, 'create_artifact_object', upload)
+    recorder = ledger.RunRecorder('run-id', connection, product='dst')
     await recorder.store('dst_quantile', content, {'sha256': 'model-hash'}, 1, columns)
     connect.assert_called_once_with(connection)
     values = connection.execute.call_args.args[1]
     assert (values['run_id'], values['name']) == ('run-id', 'dst_quantile')
-    assert gzip.decompress(values['csv_gzip']) == content
-    assert values['object_key'] is None
+    assert values['object_key'] == 'forecast.csv.gz'
+    assert upload.call_args.args[:3] == ('dst', 'run-id', 'dst_quantile')
+    assert gzip.decompress(upload.call_args.args[3]) == content
     assert values['sha256'] == hashlib.sha256(content).hexdigest()
     assert values['row_count'] == 1
     assert values['columns'] == columns
@@ -132,7 +135,7 @@ async def test_empty_result_is_rejected_before_database_access(monkeypatch):
     connect = Mock()
     monkeypatch.setattr(ledger, 'transaction', connect)
     with pytest.raises(ValueError, match='empty forecast'):
-        await ledger.RunRecorder('run-id', connection).store('test', b'value\n', {}, 0, ['value'])
+        await ledger.RunRecorder('run-id', connection, product='dst').store('test', b'value\n', {}, 0, ['value'])
     connect.assert_not_called()
 
 

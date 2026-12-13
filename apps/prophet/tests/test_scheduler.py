@@ -44,7 +44,7 @@ def test_prophet_scheduler_preserves_products_and_cadences(monkeypatch):
         scheduler.register_jobs(worker)
         jobs = {job.id: job for job in worker.scheduler.get_jobs()}
         assert set(jobs) == {*(f'generation:{product}' for product in PRODUCTS),
-                             'summary', 'verification', 'verification-summary', 'cleanup', 'fast-l1'}
+                             'summary', 'verification', 'verification-summary', 'cleanup', 'artifact-cleanup', 'fast-l1'}
         now = datetime(2026, 11, 24, 1, 1, tzinfo=UTC)
         fast_job = jobs.pop('fast-l1')
         assert fast_job.trigger.get_next_fire_time(None, now) == now.replace(second=20)
@@ -62,11 +62,38 @@ def test_prophet_scheduler_preserves_products_and_cadences(monkeypatch):
                     'verification': (('verification', 'all'), (6, 30)),
                     'verification-summary': (('verification-summary',), (1, 5)),
                     'cleanup': (('cleanup', '--apply'), (1, 45)),
+                    'artifact-cleanup': (('cleanup', '--artifacts', '--apply'), (3, 52)),
                 }[job_id]
             fire = job.trigger.get_next_fire_time(None, now)
             assert (fire.hour, fire.minute) == expected
             await job.func()
             run.assert_awaited_with(job_id, command, worker.stop)
+
+    asyncio.run(check())
+
+
+def test_slow_artifact_cleanup_does_not_queue_generation(monkeypatch):
+    async def check():
+        worker = WorkerScheduler()
+        started = asyncio.Event()
+        finish = asyncio.Event()
+
+        async def run(job_id, command, stop):
+            if job_id == 'artifact-cleanup':
+                started.set()
+                await finish.wait()
+
+        command = AsyncMock(side_effect=run)
+        monkeypatch.setattr(scheduler, 'run_command', command)
+        scheduler.register_jobs(worker)
+        cleanup = asyncio.create_task(worker.scheduler.get_job('artifact-cleanup').func())
+        await started.wait()
+        try:
+            await asyncio.wait_for(worker.scheduler.get_job('generation:dst').func(), timeout=1)
+            command.assert_awaited_with('generation:dst', ('generation', 'dst'), worker.stop)
+        finally:
+            finish.set()
+            await cleanup
 
     asyncio.run(check())
 

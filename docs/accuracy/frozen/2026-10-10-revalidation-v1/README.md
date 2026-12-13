@@ -36,4 +36,4 @@ Metrics describe new candidates, not previous production models. F10.7 uses OMNI
 uniform averaging of overlapping models and residual calibration; DLinear reports calibrated q50.
 
 [Methodology](../../METHODOLOGY.md) · [MLflow](http://127.0.0.1:5000/#/experiments/30).
-Full metrics, coverage, confidence intervals and hashes: `data/revalidation/frozen/2026-10-10-revalidation-v1/`.
+Full metrics, coverage, confidence intervals and hashes: `data/mnt/revalidation/frozen/2026-10-10-revalidation-v1/`.

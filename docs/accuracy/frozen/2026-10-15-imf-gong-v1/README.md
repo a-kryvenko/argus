@@ -23,6 +23,6 @@ Brier at +24 h; lower is better. N = 5,233 per model.
 pooled ≥10 nT Brier worsens, with supported regressions in 13 horizon/threshold pairs.
 Seven-UTC-day paired bootstrap: 2,000 resamples. Legacy serving parity: 1,025 rows.
 
-FITS: `data/mnt/raw/gong`; download metadata/features:
+FITS: `data/mnt/raw/nso-gong/magnetic-synoptic-maps`; download metadata/features:
 `data/mnt/revalidation/gong-2026-v1`. Frozen comparison:
-`data/revalidation/frozen/2026-10-15-imf-gong-v1/`.
+`data/mnt/revalidation/frozen/2026-10-15-imf-gong-v1/`.

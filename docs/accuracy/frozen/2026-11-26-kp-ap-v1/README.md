@@ -22,6 +22,6 @@ Run from the repository root with the local archive and model files listed in [p
 
 ```sh
 notebooks/.venv/bin/python -m notebooks.workflows.revalidation.geomagnetic_ordinal \
-  data/revalidation/frozen/2026-11-26-kp-ap-v1/l1 \
+  data/mnt/revalidation/frozen/2026-11-26-kp-ap-v1/l1 \
   /tmp/argus-geomagnetic-metrics.json /tmp/argus-geomagnetic-comparison.csv
 ```

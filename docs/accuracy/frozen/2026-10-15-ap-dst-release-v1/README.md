@@ -6,4 +6,4 @@ Train 2011–2024; early stopping Jan–Sep 2025; residual quantile calibration 
 
 Released by explicit user decision accepting accuracy reductions for consistent training and validation. Production inference exactly reproduces 1,329,960 saved calibration/test rows; full snapshot checks cover 120 h per model.
 
-Release evidence: `data/revalidation/frozen/2026-10-15-ap-dst-release-v1/`. Rollback: restore its `models_registry.before.yaml` and restart Prophet/API. Previous weights and metrics are retained.
+Release evidence: `data/mnt/revalidation/frozen/2026-10-15-ap-dst-release-v1/`. Rollback: restore its `models_registry.before.yaml` and restart Prophet/API. Previous weights and metrics are retained.

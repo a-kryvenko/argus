@@ -23,4 +23,4 @@ Analog50 is a past-only Riley2017 adaptation, not an industry service. Targets a
 
 Version 2 corrects serving float32 parity and incumbent Bt input precision; weights are unchanged. Version 1 and its inspected test remain retained. Calibration parity: 52,524 Bt / 104,472 Bs rows; test parity: 130,176 Bt / 258,560 Bs rows. Paired bootstrap: seven UTC days, 2,000 resamples.
 
-Artifacts: `data/revalidation/frozen/2026-10-15-imf-v2/`; [methodology](../../METHODOLOGY.md).
+Artifacts: `data/mnt/revalidation/frozen/2026-10-15-imf-v2/`; [methodology](../../METHODOLOGY.md).

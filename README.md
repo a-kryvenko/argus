@@ -56,6 +56,7 @@ The configured forecasting pipeline uses the following models:
 - [Forecast verification, model evaluation and MLflow](docs/forecast-workflows.md)
 - [Forecast accuracy report](docs/accuracy/README.md)
 - [Historical demo: event replay and dataset generation](docs/demo-mode.md)
+- [Research data storage](docs/data-storage.md)
 
 ---
 

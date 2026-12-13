@@ -32,7 +32,7 @@ One-hour assumed image latency forces history fallback at +96 h and beyond.
 Archives are revised; historical receipt times are not established. Density/temperature train on author science forecasts and develop/test on cached NRT forecasts.
 The published PROSWIN cutoff is June 2024. Reconstructed fold 01 matches 58,810 training samples, but scaler statistics differ (maximum mean difference 0.007788; scale 0.010713). Exact upstream provenance is unresolved, so full-chain compliance is not claimed.
 
-Artifacts: `data/revalidation/frozen/2026-10-12-plasma-campaign-v2/`.
+Artifacts: `data/mnt/revalidation/frozen/2026-10-12-plasma-campaign-v2/`.
 [Methodology](../../METHODOLOGY.md) · [Notebook](../../../../notebooks/jupyter/revalidation/06_plasma_revalidation.ipynb).
 
 ## MLflow tests

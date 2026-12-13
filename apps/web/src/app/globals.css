@@ -99,7 +99,8 @@
   --radius: 4px;
   --radius-sm: 2px;
   /* Page content stops growing here so lines and card grids stay readable. */
-  --content-max: 1280px;
+  /* Wide enough for charts; prose is capped separately (72ch). */
+  --content-max: 1600px;
   --page-gutter: var(--space-6);
 
   color-scheme: dark;

@@ -29,8 +29,8 @@ function indexByTime<T>(items: readonly T[] | undefined, timeOf: (item: T) => st
   return index;
 }
 
-export default function ForecastBoard({ product, resource, overview = false }: {
-  product: ProductConfig; resource: ForecastResource; overview?: boolean;
+export default function ForecastBoard({ product, resource }: {
+  product: ProductConfig; resource: ForecastResource;
 }) {
   const { data: forecast, error, retry } = resource;
   const demo = useDemo();
@@ -58,25 +58,22 @@ export default function ForecastBoard({ product, resource, overview = false }: {
     ? speedPointsByTime.get(Date.parse(point.valid_time)) : undefined;
   const actual = point ? actualValue(point.valid_time) : null;
   return <section aria-label={`${product.title} forecast workspace`}>
-    <div className={styles.boardHeading}>
-      <div><h2>{overview ? product.title : 'Forecast timeline'}</h2><p>{product.description}</p></div>
-
-    </div>
+    {/* One toolbar: the page header already states the product, so no second heading repeats it. */}
     <div className={styles.toolbar}>
-      <div className={styles.variableTabs} role="group" aria-label="Forecast variable">
+      {product.variables.length > 1 && <div className={styles.variableTabs} role="group" aria-label="Forecast variable">
         {product.variables.map(item => <button key={item.key} aria-pressed={variable.key === item.key} onClick={() => { setVariableKey(item.key); setInspectorOpen(true); }}>
           <span>{item.key.toUpperCase()}</span>{item.label}
         </button>)}
-      </div>
-      <div className={styles.horizonControl}><span>LEAD HORIZON</span><div className={styles.periods} role="group" aria-label="Forecast horizon">
+      </div>}
+      {forecast && <p className={styles.release}>
+        <Clock3 size={13} aria-hidden="true" />Issued <time dateTime={forecast.issue_time}>{formatForecastTime(forecast.issue_time)}</time>
+        <span>· {point && view?.predictions[0] ? `showing ${formatForecastTime(view.predictions[0].valid_time)} – ${formatForecastTime(lastPoint!.valid_time)}` : 'none in this horizon'}</span>
+      </p>}
+      <div className={styles.horizonControl}><span>Show</span><div className={styles.periods} role="group" aria-label="Forecast horizon">
         {[24, 48].map(hours => <button key={hours} aria-label={`First ${hours} hours`} aria-pressed={horizon === hours} disabled={!forecast || forecast.horizon_hours < hours} onClick={() => setHorizon(hours)}>{hours}h</button>)}
         <button aria-label="Full forecast" aria-pressed={horizon === null} onClick={() => setHorizon(null)}>Full{forecast && ` · ${forecast.horizon_hours}h`}</button>
       </div></div>
     </div>
-    {forecast && <div className={styles.releaseStrip}>
-      <span><Clock3 size={12} aria-hidden="true" />ISSUED <time dateTime={forecast.issue_time}>{formatForecastTime(forecast.issue_time)}</time></span>
-      <span>VISIBLE VALID TIMES <span>{point && view?.predictions[0] ? `${formatForecastTime(view.predictions[0].valid_time)} — ${formatForecastTime(lastPoint!.valid_time)}` : 'None in this horizon'}</span></span>
-    </div>}
     <div className={styles.boardGrid}>
       <div className={styles.plots}>
         {!forecast && (demo ? <p className={styles.notice} role="status">{error ?? 'No demo release is available at this time.'}</p> : <ResourceState error={error} retry={retry} label={`${product.title.toLowerCase()} forecast`} />)}

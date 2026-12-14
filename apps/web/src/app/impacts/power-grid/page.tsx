@@ -16,7 +16,7 @@ export default function GicPublicPage() {
       <main id="gic-content" className="dashboard-content">
         <GicRiskView endpoint="/risk/gic" />
         <PageFooter>
-          <Link href="/dashboard/risk/gic">Track your own line in the dashboard</Link>
+          <Link href="/access">Add power-grid GIC to your workspace</Link>
           <a href="/api/v1/docs">API documentation</a>
         </PageFooter>
       </main>

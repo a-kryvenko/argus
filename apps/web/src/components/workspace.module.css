@@ -45,8 +45,11 @@
 .breadcrumb a:hover { color: var(--color-text); text-decoration: underline; }
 .breadcrumb a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 .breadcrumb [aria-current='page'] { font-weight: var(--weight-medium); color: var(--color-text-secondary); }
-.dashboardLink { margin-left: auto; display: inline-flex; align-items: center; min-height: 32px; padding: 0 var(--space-3); border: 1px solid var(--color-accent); border-radius: var(--radius); color: var(--color-text); font-size: var(--text-sm); font-weight: var(--weight-medium); white-space: nowrap; }
-.dashboardLink:hover { background: color-mix(in srgb, var(--color-accent) 16%, transparent); }
+.accountLinks { margin-left: auto; display: flex; align-items: center; gap: var(--space-4); }
+.signInLink { color: var(--color-text-secondary); font-size: var(--text-sm); white-space: nowrap; }
+.signInLink:hover { color: var(--color-text); }
+.accessLink { display: inline-flex; align-items: center; min-height: 32px; padding: 0 var(--space-3); border: 1px solid var(--color-accent); border-radius: var(--radius); color: var(--color-text); font-size: var(--text-sm); font-weight: var(--weight-medium); white-space: nowrap; }
+.accessLink:hover { background: color-mix(in srgb, var(--color-accent) 16%, transparent); }
 .workspace :global(.api-links) { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--color-link); font-size: var(--text-xs); margin: 12px 0; }
 .workspace :global(.state-message) { background: var(--color-surface); color: var(--color-text-secondary); border: 1px solid var(--color-border); border-radius: var(--radius); font-size: var(--text-xs); padding: 16px; margin: 18px 0; text-align: center; }
 .workspace :global(.retry-button) { display: block; margin: 16px auto 0; padding: 8px 14px; min-height: 40px; background: var(--color-selected); color: var(--color-text); border: 1px solid var(--color-border-strong); border-radius: var(--radius); }
@@ -66,6 +69,8 @@
 }
 /* On phones the brand replaces the breadcrumb; on tablets the breadcrumb already links home. */
 @media (max-width: 760px) { .breadcrumb { display: none; } .mobileBrand { display: block; } }
+/* Small phones fit one account link; the access page links to sign in. */
+@media (max-width: 480px) { .signInLink { display: none; } }
 @media (max-width: 1024px) and (prefers-reduced-motion: reduce) {
 .sidebar, .workspace[data-drawer-open='true'] .sidebar { transition: none; }
 }

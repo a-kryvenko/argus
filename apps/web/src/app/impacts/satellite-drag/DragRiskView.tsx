@@ -173,7 +173,7 @@ export default function DragRiskView() {
         : `Reference example: ${horizon}-hour atmospheric drag for a ${mass} kg satellite at ${altitude} km.`}
       actions={<>
         <PageAction disabled={loading} onClick={refresh}>{loading ? 'Calculating…' : 'Refresh'}</PageAction>
-        <PageAction href="/dashboard/risk/leo">Assess your spacecraft</PageAction>
+        <PageAction href="/access">Assess your spacecraft</PageAction>
       </>} />
     {loading && <p className={styles.pending} role="status">{assessment ? 'Refreshing the assessment…' : 'Calculating drag from the latest density release…'}</p>}
     {error && <p className={forecastStyles.notice} role="alert">{error}{assessment && receivedAt && ` Showing the assessment from ${clock.format(receivedAt)} UTC.`}</p>}
@@ -200,7 +200,7 @@ export default function DragRiskView() {
       <ReferenceSatellite assessment={assessment} />
     </div>
     <PageFooter>
-      <Link href="/dashboard/risk/leo">Assess your spacecraft in the dashboard</Link>
+      <Link href="/access">Get this assessment for your spacecraft</Link>
       <a href="/api/v1/docs">API documentation</a>
     </PageFooter>
   </>;

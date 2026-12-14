@@ -107,7 +107,10 @@ export default function WorkspaceShell({ children, section, contentId = 'forecas
               : <span aria-current={index === trail.length - 1 ? 'page' : undefined}>{item.label}</span>}
           </li>)}</ol>
         </nav>
-        {!demo && !dashboard && <Link className={styles.dashboardLink} href="/dashboard">Client sign in</Link>}
+        {!demo && !dashboard && <div className={styles.accountLinks}>
+          <Link className={styles.signInLink} href="/dashboard">Sign in</Link>
+          <Link className={styles.accessLink} href="/access">Get access</Link>
+        </div>}
       </header>
       {children}
     </div>

@@ -197,7 +197,7 @@ test('demo navigation mirrors the live site without observation history, and imp
   await expect(navigation.getByRole('link', { name: 'Forecasts', exact: true })).toHaveAttribute('href', '/demo/forecasts?offset=-48');
   await expect(impacts.getByRole('link', { name: 'Satellite drag', exact: true })).toHaveAttribute('href', '/demo/impacts/satellite-drag?offset=-48');
   await expect(impacts.getByRole('link', { name: 'Power grid', exact: true })).toHaveAttribute('href', '/demo/impacts/power-grid?offset=-48');
-  await expect(page.getByRole('link', { name: 'Client sign in', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Get access', exact: true })).toHaveCount(0);
 
   await impacts.getByRole('link', { name: 'Power grid', exact: true }).click();
   await expect(page).toHaveURL('/demo/impacts/power-grid?offset=-48');

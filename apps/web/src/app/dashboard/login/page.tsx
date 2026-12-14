@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ArrowRight, Loader2, LockKeyhole } from "lucide-react";
@@ -72,7 +73,7 @@ export default function Login() {
                   {!busy && <ArrowRight className="ml-2 size-4" />}
                 </Button>
               </form>
-        <p className="mt-6 text-xs leading-relaxed text-muted-foreground">Need an account or a password reset? Contact your administrator.</p>
+        <p className="mt-6 text-xs leading-relaxed text-muted-foreground">Need an account? <Link className="text-primary hover:underline" href="/access">Request client access</Link>. For a password reset, contact your administrator.</p>
       </div>
     </main>
   );

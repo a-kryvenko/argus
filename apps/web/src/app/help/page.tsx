@@ -3,6 +3,7 @@ import Link from "next/link";
 import { products } from "@/forecast/products";
 import WorkspaceShell from "@/components/WorkspaceShell";
 import { Page, PageAction, PageFooter, PageHeader } from "@/components/ui/Page";
+import { contactEmail } from "@/contact";
 import styles from "./page.module.css";
 
 export const metadata: Metadata = {
@@ -122,7 +123,7 @@ export default function Help() {
             <p>API probabilities are numbers from 0 to 1; heatmaps display them as percentages. Forecast responses include the available variables and prediction times, so check these before using a value.</p>
             <div className={styles.contact}>
               <h3>Questions or unexpected results?</h3>
-              <p>Email <a href="mailto:krivenko.a.b@gmail.com">krivenko.a.b@gmail.com</a> or visit the <a href="https://github.com/a-kryvenko/argus" target="_blank" rel="noopener noreferrer">GitHub repository</a>. Include the page or endpoint, the relevant timestamp and time zone, and what you expected to see.</p>
+              <p>Email <a href={`mailto:${contactEmail}`}>{contactEmail}</a> or visit the <a href="https://github.com/a-kryvenko/argus" target="_blank" rel="noopener noreferrer">GitHub repository</a>. Include the page or endpoint, the relevant timestamp and time zone, and what you expected to see.</p>
             </div>
           </section>
         </div>

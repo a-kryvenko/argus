@@ -113,6 +113,9 @@ test('homepage tiles reflow without page overflow', async ({ page }) => {
     if (width <= 860) expect([second.y > first.y, third.y > second.y]).toEqual([true, true]);
     else expect([second.y, third.y]).toEqual([first.y, first.y]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    // The top bar keeps both account links on screen next to the menu button.
+    const access = (await page.getByRole('link', { name: 'Get access', exact: true }).boundingBox())!;
+    expect(access.x + access.width).toBeLessThanOrEqual(width);
   }
   await captureScreenshot(page, { path: 'test-results/overview-mobile.png', fullPage: true });
 });

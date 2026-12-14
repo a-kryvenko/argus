@@ -46,7 +46,7 @@ test('public drag assessment shows a reference satellite and hourly model estima
   await expect(page.getByRole('region', { name: 'Estimated cumulative altitude loss' }).locator('.recharts-line-curve')).toBeVisible();
   await page.getByText('Hourly estimates', { exact: true }).click();
   await expect(page.getByRole('row').last()).toContainText('+24 h');
-  await expect(page.getByRole('link', { name: 'Assess your spacecraft in the dashboard' })).toHaveAttribute('href', '/dashboard/risk/leo');
+  await expect(page.getByRole('link', { name: 'Get this assessment for your spacecraft' })).toHaveAttribute('href', '/access');
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(dashboardRequests).toEqual([]);

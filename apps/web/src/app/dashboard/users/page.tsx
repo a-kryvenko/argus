@@ -125,7 +125,7 @@ export default function Users() {
         {loading ? (
           <TableLoading />
         ) : users.length ? (
-          <Table>
+          <Table label="Workspace members">
             <TableHeader>
               <TableRow className="bg-muted/40 hover:bg-muted/40">
                 <TableHead className="px-5">User</TableHead>

@@ -44,7 +44,8 @@
 .dataTable { border: 1px solid var(--color-border); border-radius: var(--radius); margin-top: 16px; background: var(--color-surface); }
 .dataTable > summary { padding: 13px 14px; cursor: pointer; color: var(--color-text-secondary); font-size: var(--text-xs); }
 .dataTable > summary > span { margin-left: 10px; font-size: var(--text-xs); color: var(--color-text-muted); }
-.tableScroll { overflow: auto; max-height: 430px; border-top: 1px solid var(--color-border); }
+/* position: relative keeps visually hidden (absolute) cells inside the scroll box instead of widening the page. */
+.tableScroll { position: relative; overflow: auto; max-height: 430px; border-top: 1px solid var(--color-border); }
 .tableScroll table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: var(--text-xs); }
 .tableScroll caption { text-align: left; padding: 10px 12px; font-family: inherit; color: var(--color-text-secondary); }
 .tableScroll th, .tableScroll td { padding: 8px 12px; white-space: nowrap; text-align: right; font-weight: var(--weight-regular); border-bottom: 1px solid var(--color-border-subtle); }

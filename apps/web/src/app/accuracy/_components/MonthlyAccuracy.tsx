@@ -7,6 +7,7 @@ import { useResource } from '@/hooks/useResource';
 import ResourceState from '@/components/ResourceState';
 import local from './metrics.module.css';
 import styles from '@/components/forecast.module.css';
+import TableScroll from '@/components/ui/TableScroll';
 
 type Verification = {
   start: string;
@@ -104,7 +105,7 @@ function ModelTabs({ product, groups }: { product: ProductConfig; groups: Verifi
           <h3>{variable?.label ?? group.artifact} · {group.artifact.endsWith('_threshold') ? 'Threshold probabilities' : 'Quantile forecast'}</h3>
           <p>{group.counts.verified.toLocaleString('en-US')} verified pairs · {group.releases} releases</p>
           {!group.counts.verified && <p role="status">No matched observations available yet.</p>}
-          <div className={styles.tableScroll}>
+          <TableScroll className={styles.tableScroll} label={`${variable?.label ?? group.artifact} accuracy by horizon`}>
             <table className={local.monthlyTable}>
               <caption>Accuracy by forecast horizon · a dash means no verified data</caption>
               <thead><tr><th scope="col">Horizon</th><th scope="col">Verified</th>
@@ -118,7 +119,7 @@ function ModelTabs({ product, groups }: { product: ProductConfig; groups: Verifi
                 </tr>;
               })}</tbody>
             </table>
-          </div>
+          </TableScroll>
           <p>Updated {utc(group.evaluated_at)}</p>
         </div>;
       })}

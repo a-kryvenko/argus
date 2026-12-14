@@ -7,6 +7,7 @@ Local adaptations:
 - Imports resolve through the web app's `@/` alias.
 - Radix portals use `dashboardPortal()` so the scoped dashboard theme applies.
 - Cards use the workspace's compact corners and flat surfaces.
+- `Table` requires a `label`; its scroll box is a focusable, named region.
 
 Tailwind 3 utilities and tokens are scoped to `.dashboard`. These components
 currently belong to the dashboard; using them on public pages requires an

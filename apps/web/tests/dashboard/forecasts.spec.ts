@@ -2,6 +2,7 @@ import { captureScreenshot } from "./screenshot";
 import { test, expect, type Page } from '@playwright/test';
 import { products, type ProductConfig } from '../../src/forecast/products';
 import type { Forecast, ForecastPoint } from '../../src/forecast/types';
+import { expectAccessible } from './axe';
 
 const issue = '2026-09-30T00:00:00.000Z';
 
@@ -82,6 +83,7 @@ test('forecast product links horizon, quantile interval and time inspector', asy
   await page.goto('/forecasts/geomagnetic-activity');
   await expect(page.getByRole('group', { name: 'Forecast variable' }).getByRole('button', { name: 'AP Ap Index' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Kp Index · chance of reaching each level', exact: true }).locator('canvas').first()).toBeVisible();
+  await expectAccessible(page);
   expect(errors).toEqual([]);
 });
 
@@ -249,5 +251,6 @@ test('mobile forecast navigation, time inspector and charts fit the screen', asy
   await expect(page.getByRole('button', { name: 'Menu' })).toBeFocused();
   await expect(page.locator('.recharts-line-curve')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expectAccessible(page);
   await screenshot(page, 'forecast-product-mobile');
 });

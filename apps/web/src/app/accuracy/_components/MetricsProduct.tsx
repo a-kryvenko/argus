@@ -20,6 +20,7 @@ import ReliabilityChart from './MetricReliability';
 import { binaryRows, continuousKeys, leadHours, metricLabel, metricUnit, scoreLabels, scoreNotes, type ScoreKey } from '../_lib/transform';
 import styles from '@/components/forecast.module.css';
 import local from './metrics.module.css';
+import TableScroll from '@/components/ui/TableScroll';
 
 export default function MetricsProduct({ product }: { product: ProductConfig }) {
   const { data, error, retry } = useResource<ForecastMetrics>(productApiPath(product, '/metrics'));
@@ -97,11 +98,11 @@ function MetricsBoard({ product, data }: { product: ProductConfig; data: Forecas
             <MetricChart data={binary} title={scoreLabels[score]} labels={labels} selectedHour={hour} onSelectHour={setSelectedHour} note={scoreNotes[score]} />
             <ReliabilityChart data={metrics} labels={labels} hour={hour} />
           </>}
-          <details className={styles.dataTable}><summary>Values by lead hour<span>{hours.length} evaluated times</span></summary><div className={styles.tableScroll}><table>
+          <details className={styles.dataTable}><summary>Values by lead hour<span>{hours.length} evaluated times</span></summary><TableScroll className={styles.tableScroll} label="Values by lead hour"><table>
             <caption>Continuous values and {scoreLabels[score].toLowerCase()} by threshold. A dash means unavailable.</caption>
             <thead><tr><th scope="col">Lead hour</th>{keys.map(key => <th key={key} scope="col">{metricLabel(key)}{metricUnit(key, variable.unit) && ` · ${metricUnit(key, variable.unit)}`}</th>)}{Object.entries(labels).map(([key, label]) => <th scope="col" key={key}>{label}</th>)}</tr></thead>
             <tbody>{hours.map(lead => { const row = metrics.continuous?.by_lead_hour.find(item => item.lead_hours === lead); const scores = binary.find(item => item.lead_hours === lead); return <tr key={lead} data-selected={lead === hour}><th scope="row"><button aria-label={`Inspect lead ${lead} hours`} onClick={() => setSelectedHour(lead)}>+{lead}h</button></th>{keys.map(key => <td key={key}><MetricValue value={row?.values[key]} /></td>)}{Object.keys(labels).map(key => <td key={key}><MetricValue value={scores?.values[key]} /></td>)}</tr>; })}</tbody>
-          </table></div></details>
+          </table></TableScroll></details>
         </div>
         <aside className={styles.inspector} aria-label="Metrics inspector" data-expanded={expanded}>
           <div className={styles.inspectorHeading}><Crosshair size={13} aria-hidden="true" /><span>METRICS INSPECTOR</span><button className={styles.inspectorToggle} aria-expanded={expanded} aria-controls={`${id}-inspector`} onClick={() => setExpanded(!expanded)}>Details<ChevronDown size={13} aria-hidden="true" /></button></div>

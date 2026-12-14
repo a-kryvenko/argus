@@ -21,6 +21,12 @@ export default {
           DEFAULT: "hsl(var(--secondary))",
           foreground: "hsl(var(--secondary-foreground))",
         },
+        // Shared status tokens (globals.css); readable as text on the dark surfaces.
+        status: {
+          ok: "hsl(var(--c-status-ok) / <alpha-value>)",
+          watch: "hsl(var(--c-status-watch) / <alpha-value>)",
+          severe: "hsl(var(--c-status-severe) / <alpha-value>)",
+        },
         destructive: {
           DEFAULT: "hsl(var(--destructive))",
           foreground: "hsl(var(--destructive-foreground))",

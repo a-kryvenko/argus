@@ -1,5 +1,6 @@
 import { captureScreenshot } from "./screenshot";
 import { test, expect, type Page } from "@playwright/test";
+import { expectAccessible } from './axe';
 
 const admin = {
   id: 1,
@@ -130,6 +131,8 @@ test("create and edit dialogs preserve groups and submit correct mutations", asy
 }) => {
   const { writes } = await mockApi(page);
   await page.goto("/dashboard/users");
+  await expect(page.getByRole("region", { name: "Workspace members" })).toBeVisible();
+  await expectAccessible(page);
   await page.getByRole("button", { name: "Create user", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();

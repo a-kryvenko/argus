@@ -3,6 +3,7 @@
 import type { ObservationPoint } from '@/app/observations/types';
 import { useLiveQuery } from './useLiveQuery';
 import styles from './page.module.css';
+import TableScroll from '@/components/ui/TableScroll';
 
 const metrics: { key: keyof Omit<ObservationPoint, 'issue_time'>; label: string; unit: string }[] = [
   { key: 'ap', label: 'Ap index', unit: '' },
@@ -53,7 +54,7 @@ export default function HourlyObservations() {
           </section>)}
         </div>
         <h2 className={styles.historyHeading}>Observation history</h2>
-        <div className={styles.tableWrapper} tabIndex={0} role="region" aria-label="Observation history, scroll horizontally to see all measurements">
+        <TableScroll className={styles.tableWrapper} label="Observation history, scroll horizontally to see all measurements">
           <table className={styles.table}>
             <caption>Last {points.length} hourly records, newest first</caption>
             <thead><tr><th scope="col">Observed (UTC)</th>{metrics.map(metric => <th scope="col" key={metric.key}>{metric.label}{metric.unit && <small>{metric.unit}</small>}</th>)}</tr></thead>
@@ -62,7 +63,7 @@ export default function HourlyObservations() {
               {metrics.map(metric => <td key={metric.key}>{number(point[metric.key])}</td>)}
             </tr>)}</tbody>
           </table>
-        </div>
+        </TableScroll>
       </>}
     </section>
   );

@@ -7,6 +7,7 @@ import { upcomingCmeArrivals } from '@/forecast/outlook';
 import ResourceState from '@/components/ResourceState';
 import { Page, PageFooter, PageHeader } from '@/components/ui/Page';
 import styles from '@/components/forecast.module.css';
+import TableScroll from '@/components/ui/TableScroll';
 
 type SpeedPoint = { valid_time: string; speed_background: number; speed_nominal: number; speed_early: number; speed_late: number; scenario_lower: number; scenario_upper: number };
 type Event = { event_id: string; kind: string; status: string; source: string; arrival_at: string | null; source_url: string | null; glancing_blow?: boolean | null };
@@ -28,7 +29,7 @@ export default function SolarEvents() {
   const past = impacts.filter(e => !upcoming.includes(e))
     .sort((a, b) => Date.parse(b.arrival_at ?? '') - Date.parse(a.arrival_at ?? ''));
   const next = upcoming[0];
-  const arrivalTable = (events: Event[], label: string) => <div className={styles.tableScroll} role="region" aria-label={label} tabIndex={0}><table>
+  const arrivalTable = (events: Event[], label: string) => <TableScroll className={styles.tableScroll} label={label}><table>
     <thead><tr><th scope="col">Event</th><th scope="col">Predicted arrival · UTC</th><th scope="col">Arrival window · UTC</th><th scope="col">Expected peak · km/s</th></tr></thead>
     <tbody>{events.map(e => {
       const impact = speed?.events.find(p => p.event_id === e.event_id);
@@ -39,7 +40,7 @@ export default function SolarEvents() {
         <td>{impact ? number(impact.peak_speed) : <Missing />}</td>
       </tr>;
     })}</tbody>
-  </table></div>;
+  </table></TableScroll>;
   return <Page id="forecast-content">
     <PageHeader title="Solar events"
       description={!data ? 'When coronal mass ejections (CMEs) will reach Earth and how fast the solar wind will be on impact.'
@@ -55,7 +56,7 @@ export default function SolarEvents() {
         {upcoming.length ? arrivalTable(upcoming, 'Expected CME arrivals') : <p>No CME arrivals are expected in the current model runs.</p>}
         {past.length > 0 && <details className={styles.dataTable}><summary>Past arrival predictions <span>{past.length} events</span></summary>{arrivalTable(past, 'Past arrival predictions')}</details>}
       </section>
-      {points.length > 0 && <details className={styles.dataTable}><summary>Hourly speed forecast <span>km/s · UTC</span></summary><div className={styles.tableScroll}><table><thead><tr><th scope="col">Time · UTC</th><th scope="col">Background</th><th scope="col">Expected impact</th><th scope="col">Early</th><th scope="col">Late</th><th scope="col">Scenario range</th></tr></thead><tbody>{points.map(p => <tr key={p.valid_time}><th scope="row">{formatForecastTime(p.valid_time)}</th><td>{number(p.speed_background)}</td><td>{number(p.speed_nominal)}</td><td>{number(p.speed_early)}</td><td>{number(p.speed_late)}</td><td>{number(p.scenario_lower)}–{number(p.scenario_upper)}</td></tr>)}</tbody></table></div></details>}
+      {points.length > 0 && <details className={styles.dataTable}><summary>Hourly speed forecast <span>km/s · UTC</span></summary><TableScroll className={styles.tableScroll} label="Hourly speed forecast"><table><thead><tr><th scope="col">Time · UTC</th><th scope="col">Background</th><th scope="col">Expected impact</th><th scope="col">Early</th><th scope="col">Late</th><th scope="col">Scenario range</th></tr></thead><tbody>{points.map(p => <tr key={p.valid_time}><th scope="row">{formatForecastTime(p.valid_time)}</th><td>{number(p.speed_background)}</td><td>{number(p.speed_nominal)}</td><td>{number(p.speed_early)}</td><td>{number(p.speed_late)}</td><td>{number(p.scenario_lower)}–{number(p.scenario_upper)}</td></tr>)}</tbody></table></TableScroll></details>}
       <details className={styles.methodDetails}><summary>About this forecast</summary>
         <p>Arrival times come from NASA CCMC WSA–ENLIL model runs (source status: {data.source_status.WSAEnlilSimulations?.state ?? 'unavailable'}). High-speed streams from coronal holes are not included.</p>
         <p>Speeds on impact are scenarios that assume the predicted CME reaches Earth; they are not probabilities.</p>

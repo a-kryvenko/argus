@@ -112,7 +112,7 @@ export default function GicRiskView({ endpoint }: { endpoint: GicEndpoint }) {
 
       <Card className="min-w-0 shadow-none">
         <h2 className="px-4 pt-4 pb-2 font-semibold sm:px-5">Station observations</h2>
-        <Table>
+        <Table label="Station observations">
           <TableHeader><TableRow>
             <TableHead scope="col" className="pl-4 sm:pl-5">Station</TableHead>
             <TableHead scope="col" className="hidden lg:table-cell">Country</TableHead>

@@ -11,6 +11,7 @@ import type { StatusTone } from '@/forecast/spaceWeatherScale';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { ApiError, apiRequest } from '@/lib/http';
 import styles from './drag-risk.module.css';
+import TableScroll from '@/components/ui/TableScroll';
 
 const referenceSatellite = {
   altitude_km: 450,
@@ -127,7 +128,7 @@ function AssessmentChart({ predictions }: { predictions: DragPoint[] }) {
 function HourlyTable({ predictions }: { predictions: DragPoint[] }) {
   return <details className={forecastStyles.dataTable}>
     <summary>Hourly estimates</summary>
-    <div className={forecastStyles.tableScroll}>
+    <TableScroll className={forecastStyles.tableScroll} label="Hourly drag estimates">
       <table>
         <thead><tr><th scope="col">Valid time</th><th scope="col">Lead</th><th scope="col">Altitude loss (m)</th><th scope="col">Drag impulse (m/s)</th><th scope="col">Mean density (kg/m³)</th></tr></thead>
         <tbody>{predictions.map(point => <tr key={point.valid_time}>
@@ -136,7 +137,7 @@ function HourlyTable({ predictions }: { predictions: DragPoint[] }) {
           <td>{point.mean_density_kg_m3.toExponential(2)}</td>
         </tr>)}</tbody>
       </table>
-    </div>
+    </TableScroll>
   </details>;
 }
 

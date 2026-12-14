@@ -6,6 +6,7 @@ import { colors } from './MetricChart';
 import { axisTick, chartColor } from '@/components/chartTheme';
 import styles from '@/components/forecast.module.css';
 import local from './metrics.module.css';
+import TableScroll from '@/components/ui/TableScroll';
 
 export default function ReliabilityChart({ data, hour, labels }: { data: VariableMetrics; hour: number | undefined; labels: Record<string, string> }) {
   const series = data.binary.map(item => ({ key: String(item.threshold), points: item.by_lead_hour.find(row => row.lead_hours === hour)?.reliability ?? [] }));
@@ -28,6 +29,6 @@ export default function ReliabilityChart({ data, hour, labels }: { data: Variabl
       </LineChart>
     </ResponsiveContainer></div> : <p className={styles.emptyChart} role="status">No reliability points at this lead hour.</p>}
     <p className={styles.chartNote}>Vertical axis: observed event frequency. The diagonal represents perfect calibration. Values apply to the selected lead hour.</p>
-    {bins.length > 0 && <details className={local.reliabilityTable}><summary>Calibration values</summary><div className={styles.tableScroll}><table><caption>Predicted probabilities and observed frequencies as fractions (0–1).</caption><thead><tr><th scope="col">Predicted</th>{Object.entries(labels).map(([key, label]) => <th scope="col" key={key}>{label}</th>)}</tr></thead><tbody>{rows.map(row => <tr key={row.predicted}><th scope="row"><MetricValue value={row.predicted} /></th>{Object.keys(labels).map(key => <td key={key}><MetricValue value={(row as Record<string, number | null>)[key]} /></td>)}</tr>)}</tbody></table></div></details>}
+    {bins.length > 0 && <details className={local.reliabilityTable}><summary>Calibration values</summary><TableScroll className={styles.tableScroll} label="Calibration values"><table><caption>Predicted probabilities and observed frequencies as fractions (0–1).</caption><thead><tr><th scope="col">Predicted</th>{Object.entries(labels).map(([key, label]) => <th scope="col" key={key}>{label}</th>)}</tr></thead><tbody>{rows.map(row => <tr key={row.predicted}><th scope="row"><MetricValue value={row.predicted} /></th>{Object.keys(labels).map(key => <td key={key}><MetricValue value={(row as Record<string, number | null>)[key]} /></td>)}</tr>)}</tbody></table></TableScroll></details>}
   </section>;
 }

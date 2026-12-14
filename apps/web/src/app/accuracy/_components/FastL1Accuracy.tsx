@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import type { FastL1Evaluation } from '../_lib/types';
 import styles from '@/components/forecast.module.css';
 import local from './metrics.module.css';
+import TableScroll from '@/components/ui/TableScroll';
 
 const score = new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 });
 const interval = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
@@ -35,14 +36,14 @@ export default function FastL1Accuracy({ evaluation }: { evaluation: FastL1Evalu
       </select>
     </div>
     <p>{row.targets} matched 3-hour intervals · {row.updates} fast updates</p>
-    <div className={styles.tableScroll}>
+    <TableScroll className={styles.tableScroll} label="Hourly and fast L1 scores">
       <table className={local.monthlyTable} aria-label="Hourly and fast L1 scores">
         <thead><tr><th scope="col">Metric</th><th scope="col">Hourly forecast</th><th scope="col">Fast L1</th></tr></thead>
         <tbody>{scores.map(([label, current, fast]) => <tr key={label}>
           <th scope="row">{label}</th><td>{current}</td><td>{fast}</td>
         </tr>)}</tbody>
       </table>
-    </div>
+    </TableScroll>
     <details>
       <summary>Evaluation notes</summary>
       {evaluation.notes.map(note => <p key={note}>{note}</p>)}

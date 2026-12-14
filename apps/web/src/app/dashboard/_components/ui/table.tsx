@@ -1,18 +1,20 @@
 import * as React from "react";
 
+import TableScroll from "@/components/ui/TableScroll";
 import { cn } from "@/app/dashboard/_lib/classes";
 
+// The scroll box is a named, focusable region so keyboard users can scroll wide tables.
 const Table = React.forwardRef<
   HTMLTableElement,
-  React.HTMLAttributes<HTMLTableElement>
->(({ className, ...props }, ref) => (
-  <div className="relative w-full overflow-auto">
+  React.HTMLAttributes<HTMLTableElement> & { label: string }
+>(({ className, label, ...props }, ref) => (
+  <TableScroll className="relative w-full overflow-auto" label={label}>
     <table
       ref={ref}
       className={cn("w-full caption-bottom text-sm", className)}
       {...props}
     />
-  </div>
+  </TableScroll>
 ));
 Table.displayName = "Table";
 

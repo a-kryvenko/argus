@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { expectAccessible } from './axe';
 
 const id = '00000000-0000-0000-0000-000000000011';
 const runId = '00000000-0000-0000-0000-000000000012';
@@ -92,6 +93,7 @@ test('compact spacecraft table explains warnings and only marks complete current
     await expect(row.getByRole('cell').nth(2)).toContainText(item.explanation);
     await expect(row.getByRole('cell').nth(2).getByRole('button')).toHaveCount(0);
   }
+  await expectAccessible(page);
 });
 
 test('updates spacecraft properties, validates apsides and preserves optional values', async ({ page }) => {
@@ -189,6 +191,7 @@ test('CME-only watch explains missing reference and opens immutable event source
   await page.getByText('Trajectory sample values and coverage').click();
   await expect(page.getByText('Relative density anomaly is not assessed without a reference.').first()).toBeVisible();
   await expect(page.getByRole('cell', { name: 'Below configured ratios' })).toHaveCount(0);
+  await expectAccessible(page);
 });
 
 test('stale saved warning does not become current attention and review does not change it', async ({ page }) => {

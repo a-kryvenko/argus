@@ -190,7 +190,7 @@ export default function ProjectOverview() {
               <Message>{project.observations.error}</Message>
             )}
             <Card className="overflow-hidden">
-              <Table>
+              <Table label="Observation checks">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Metric</TableHead>
@@ -225,7 +225,7 @@ export default function ProjectOverview() {
           <section className="space-y-3">
             <h2 className="text-lg font-medium">Prophet · Forecast</h2>
             <Card className="overflow-hidden">
-              <Table>
+              <Table label="Forecast checks">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Product</TableHead>

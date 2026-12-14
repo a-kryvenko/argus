@@ -3,6 +3,7 @@ import type { FastBtEvaluation } from '../_lib/types';
 import MetricValue from './MetricValue';
 import styles from '@/components/forecast.module.css';
 import local from './metrics.module.css';
+import TableScroll from '@/components/ui/TableScroll';
 
 const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 });
 const confidence = new Intl.NumberFormat('en-US', { maximumFractionDigits: 3, signDisplay: 'exceptZero' });
@@ -31,7 +32,7 @@ export default function FastBtAccuracy({ evaluation }: { evaluation: FastBtEvalu
       </select>
     </div>
     <p>{row.targets} matched one-hour intervals · {row.updates} with fast forecasts</p>
-    <div className={styles.tableScroll}>
+    <TableScroll className={styles.tableScroll} label="Hourly forecast and Fast L1 Bt scores">
       <table className={local.monthlyTable}>
         <caption>Hourly forecast → Fast L1</caption>
         <thead><tr><th scope="col">Bt threshold</th><th scope="col">Observed</th><th scope="col">Brier score</th><th scope="col">Average precision</th><th scope="col">Hits</th><th scope="col">False alerts</th></tr></thead>
@@ -44,7 +45,7 @@ export default function FastBtAccuracy({ evaluation }: { evaluation: FastBtEvalu
           <td>{baseline.false_alerts} → {candidate.false_alerts}</td>
         </tr>)}</tbody>
       </table>
-    </div>
+    </TableScroll>
     <details>
       <summary>Evaluation notes</summary>
       {evaluation.notes.map(note => <p key={note}>{note}</p>)}

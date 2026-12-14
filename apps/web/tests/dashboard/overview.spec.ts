@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { captureScreenshot } from './screenshot';
 import { mockSDO, sdoFixture } from '../fixtures/sdo';
+import { expectAccessible } from './axe';
 
 const time = '2026-10-30T12:00:00Z';
 const image = `https://media.example/forecasts/summary/images/${'a'.repeat(64)}.svg`;
@@ -86,6 +87,7 @@ test('the Now page opens with the storm level, a plain summary and the outlook',
   await expect(page.getByRole('region', { name: 'Dst index', exact: true })).toHaveAttribute('data-tone', 'extreme');
   await expect(page.getByRole('link', { name: 'All observations' })).toHaveAttribute('href', '/observations');
   await captureScreenshot(page, { path: 'test-results/overview-desktop.png', fullPage: true });
+  await expectAccessible(page);
   expect(errors).toEqual([]);
 });
 
@@ -118,6 +120,7 @@ test('homepage tiles reflow without page overflow', async ({ page }) => {
     expect(access.x + access.width).toBeLessThanOrEqual(width);
   }
   await captureScreenshot(page, { path: 'test-results/overview-mobile.png', fullPage: true });
+  await expectAccessible(page);
 });
 
 test('homepage states missing forecasts, CMEs, images and delayed solar wind plainly', async ({ page }) => {

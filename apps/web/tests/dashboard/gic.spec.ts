@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import referenceRiskModel from '../../../../configs/models/gic-reference-line-v1.json' with { type: 'json' };
+import { expectAccessible } from './axe';
 
 const time = '2026-11-26T12:00:00Z';
 const observed = '2026-11-26T11:59:00Z';
@@ -102,6 +103,7 @@ test('shows station screening and lets the reader inspect unavailable coverage',
   await expect(table.getByRole('cell', { name: '123.1', exact: true })).toBeVisible();
   expect(await table.evaluate(element => element.getBoundingClientRect().right)).toBeLessThanOrEqual(390);
   expect(await model.evaluate(element => element.getBoundingClientRect().right)).toBeLessThanOrEqual(390);
+  await expectAccessible(page);
 });
 
 test('keeps history and withdraws current rates when a refresh fails', async ({ page }) => {
@@ -199,10 +201,12 @@ test('public GIC shows the dashboard station view without a session', async ({ p
   await page.getByText('Method and data sources', { exact: true }).click();
   await expect(page.getByRole('link', { name: source.name })).toHaveAttribute('href', source.url);
   await expect(page.getByRole('link', { name: 'GIC risk API (JSON)' })).toHaveAttribute('href', '/api/v1/risk/gic');
+  await expectAccessible(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(table.getByRole('cell', { name: '123.1', exact: true })).toBeVisible();
   expect(await table.evaluate(element => element.getBoundingClientRect().right)).toBeLessThanOrEqual(390);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  await expectAccessible(page);
   expect(dashboardRequests).toEqual([]);
 });
 

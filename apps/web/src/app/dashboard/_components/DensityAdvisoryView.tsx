@@ -8,6 +8,7 @@ import { apiRequest } from '../../../lib/http';
 import { EmptyState, Message } from './presentation';
 import { PageHeader } from '@/components/ui/Page';
 import { utc, spacecraftStatus, attentionLabel, statusLabel, type DensityItem, type DensityProfile, type DensityProfileInput, type DensityRun, type DensityRunSummary, type DensityEventPage } from './density-advisory';
+import TableScroll from '@/components/ui/TableScroll';
 
 const endpoint = '/dashboard/density-advisory';
 const problem = (e: unknown) => e instanceof Error ? e.message : 'Density advisory is unavailable.';
@@ -94,8 +95,8 @@ function RunDetails({ run }: { run: DensityRun }) {
       <ol className="mt-2 list-inside list-[upper-alpha] space-y-1">{w.reasons.map((r, j) => <li key={j}>{r.message}{r.source_id && <span className="block break-all text-xs text-muted-foreground">Source: {r.source_id}</span>}</li>)}</ol>
     </li>)}</ol>
     <details><summary className="cursor-pointer">{orbit ? 'Orbital envelope forecast values' : 'Trajectory sample values and coverage'}</summary>
-      <div className="overflow-auto"><table className="w-full text-left text-sm"><thead><tr><th>UTC</th><th>Altitude / latitude</th><th>Forecast density</th><th>Reference</th><th>Ratio</th><th>Attention / reason</th></tr></thead>
-        <tbody>{a.samples.slice(samplePage * 20, (samplePage + 1) * 20).map((p, i) => <tr key={i}><td className="whitespace-nowrap p-2">{utc(p.time)}</td><td>{p.altitude_km} km / {p.latitude_deg}°</td><td>{density(p.density_kg_m3)}</td><td>{density(p.reference_density_kg_m3)}</td><td>{p.ratio?.toFixed(2) ?? '—'}</td><td>{attentionLabel[p.attention]}{p.reasons.map((r, j) => <p key={j}>{r.message}</p>)}</td></tr>)}</tbody></table></div>
+      <TableScroll className="overflow-auto" label={orbit ? 'Orbital envelope forecast values' : 'Trajectory sample values'}><table className="w-full text-left text-sm"><thead><tr><th>UTC</th><th>Altitude / latitude</th><th>Forecast density</th><th>Reference</th><th>Ratio</th><th>Attention / reason</th></tr></thead>
+        <tbody>{a.samples.slice(samplePage * 20, (samplePage + 1) * 20).map((p, i) => <tr key={i}><td className="whitespace-nowrap p-2">{utc(p.time)}</td><td>{p.altitude_km} km / {p.latitude_deg}°</td><td>{density(p.density_kg_m3)}</td><td>{density(p.reference_density_kg_m3)}</td><td>{p.ratio?.toFixed(2) ?? '—'}</td><td>{attentionLabel[p.attention]}{p.reasons.map((r, j) => <p key={j}>{r.message}</p>)}</td></tr>)}</tbody></table></TableScroll>
       <div className="mt-2 flex items-center gap-2"><Button variant="outline" disabled={!samplePage} onClick={() => setSamplePage(p => p - 1)}>Previous samples</Button><span>Page {samplePage + 1}</span><Button variant="outline" disabled={(samplePage + 1) * 20 >= a.samples.length} onClick={() => setSamplePage(p => p + 1)}>Next samples</Button></div>
     </details>
     <details><summary className="cursor-pointer">Assessment limitations and provenance</summary><ul className="list-inside list-disc space-y-1 text-sm">{a.limitations.map((s, i) => <li key={i}>{s}</li>)}</ul>
@@ -157,21 +158,21 @@ export default function DensityAdvisoryView() {
         setEditor(undefined); setVersion(v => v + 1);
       } finally { setBusy(false); }
     }} />}
-    <Card className="overflow-auto p-4">{!loaded ? <p>Loading density advisories…</p> : !items.length ? <EmptyState title="No spacecraft" description="Add a spacecraft with its orbital parameters to begin." /> :
-      <table className="w-full text-left text-sm" aria-label="Spacecraft status"><thead><tr><th className="p-3">Spacecraft</th><th className="p-3">Status</th><th className="p-3">Details</th><th className="p-3">Actions</th></tr></thead><tbody>{items.map(item => {
+    <Card className="p-4">{!loaded ? <p>Loading density advisories…</p> : !items.length ? <EmptyState title="No spacecraft" description="Add a spacecraft with its orbital parameters to begin." /> :
+      <TableScroll className="overflow-auto" label="Spacecraft status"><table className="w-full text-left text-sm" aria-label="Spacecraft status"><thead><tr><th className="p-3">Spacecraft</th><th className="p-3">Status</th><th className="p-3">Details</th><th className="p-3">Actions</th></tr></thead><tbody>{items.map(item => {
         const status = spacecraftStatus(item);
         return <tr key={item.profile.id} className="border-t align-top">
           <td className="p-3"><button className="font-medium text-primary hover:underline" disabled={busy} onClick={() => setActiveProfileId(item.profile.id)} title="Manage spacecraft">{item.profile.name}</button>
             <p className="mt-1 whitespace-nowrap text-xs text-muted-foreground" title="Periapsis / Apoapsis / Inclination">{item.profile.periapsis_km ?? '—'}km/{item.profile.apoapsis_km ?? '—'}km/{item.profile.inclination_deg ?? '—'}°</p>
           </td>
-          <td className="p-3"><span className={`inline-flex rounded px-2 py-1 text-xs font-medium ${status.warning ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'}`}>{status.warning ? 'Warning' : 'OK'}</span></td>
+          <td className="p-3"><span className={`inline-flex rounded px-2 py-1 text-xs font-medium ${status.warning ? 'bg-status-watch/10 text-status-watch' : 'bg-status-ok/10 text-status-ok'}`}>{status.warning ? 'Warning' : 'OK'}</span></td>
           <td className="p-3">{status.details.length ? status.details.map(detail => <p key={detail}>{detail}</p>) : 'No warnings.'}</td>
           <td className="p-3"><div className="flex gap-2">
             <Button size="sm" variant="outline" disabled={busy} onClick={() => void action(async () => setEditor(await apiRequest<DensityProfile>(`${endpoint}/${item.profile.id}`)))}>Edit</Button>
-            <Button size="sm" variant="outline" className="text-destructive" disabled={busy} onClick={() => { setError(''); setDeleting(item.profile); }}>Delete</Button>
+            <Button size="sm" variant="outline" className="text-status-severe" disabled={busy} onClick={() => { setError(''); setDeleting(item.profile); }}>Delete</Button>
           </div></td>
         </tr>;
-      })}</tbody></table>}
+      })}</tbody></table></TableScroll>}
     </Card>
     <Dialog open={deleting !== null} onOpenChange={open => { if (!open && !busy) setDeleting(null); }}>
       <DialogContent>

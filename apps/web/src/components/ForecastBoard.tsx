@@ -12,6 +12,7 @@ import WindChart from './WindChart';
 import ResourceState from './ResourceState';
 import ForecastTimeSlider from './ForecastTimeSlider';
 import styles from './forecast.module.css';
+import TableScroll from '@/components/ui/TableScroll';
 
 export type ForecastResource = { data: Forecast | null; error: string | null; retry: () => void };
 
@@ -85,7 +86,7 @@ export default function ForecastBoard({ product, resource }: {
             data={probabilityData(view, variable.key, variable.thresholds.map(item => item.value))} times={view.predictions.map(item => item.valid_time)} selectedTime={point?.valid_time} onSelectTime={selectTime} />}
           <details className={styles.dataTable}>
             <summary>Hourly forecast values <span>{view.predictions.length} forecast times · UTC</span></summary>
-            <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="Hourly forecast values, scroll horizontally">
+            <TableScroll className={styles.tableScroll} label="Hourly forecast values, scroll horizontally">
               <table><caption>{variable.label} · {variable.unit}. Probabilities refer to meeting or exceeding a threshold.</caption>
                 <thead><tr><th>Valid time · UTC</th><th>Lead</th>{variable.quantile && <><th>Likely low · q10</th><th>Most likely · q50</th><th>Likely high · q90</th></>}{variable.key === 'v' && view.cme_speed && <th>CME impact</th>}{hasL1Speed && <th>L1 speed update</th>}{demo && <th>Observed</th>}{variable.thresholds.map(item => <th key={item.value}>{item.label}</th>)}</tr></thead>
                 <tbody>{view.predictions.map(item => <tr key={item.valid_time} data-selected={point?.valid_time === item.valid_time}>
@@ -94,7 +95,7 @@ export default function ForecastBoard({ product, resource }: {
                   {variable.thresholds.map(threshold => <td key={threshold.value}>{formatProbability(probability(item, variable.key, threshold.value))}</td>)}
                 </tr>)}</tbody>
               </table>
-            </div>
+            </TableScroll>
           </details>
         </>}
         <p className={styles.footerNote}>Forecast times are relative to the stated issue time. Products and variables can have different horizons.</p>

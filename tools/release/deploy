@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+
+cd "$root/"
+
+usage() {
+    echo "Usage: $0 [patch|minor|major] -m message [--maintenance]"
+    echo "  --maintenance: use maintenance mode for the release."
+}
+
+BUMP=""
+TAG=""
+MESSAGE=""
+COMMIT=false
+MAINTENANCE=""
+
+if [[ $# -gt 0 && "$1" != -* ]]; then
+    BUMP="$1"
+    shift
+fi
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -m)
+            if [[ $# -lt 2 ]]; then
+                usage >&2
+                exit 1
+            fi
+            MESSAGE="$2"
+            COMMIT=true
+            shift 2
+            ;;
+        -m?*)
+            MESSAGE="${1#-m}"
+            COMMIT=true
+            shift
+            ;;
+        --maintenance)
+            MAINTENANCE="--maintenance"
+            shift
+            ;;
+        --)
+            shift
+            break
+            ;;
+        *)
+            usage >&2
+            exit 1
+            ;;
+    esac
+done
+
+if [[ $# -gt 0 ]]; then
+    echo "Unexpected argument: $1" >&2
+    usage >&2
+    exit 1
+fi
+
+case "$BUMP" in
+    ""|patch|minor|major)
+        ;;
+    *)
+        echo "Invalid bump type: $BUMP" >&2
+        usage >&2
+        exit 1
+        ;;
+esac
+
+if [[ -n "$BUMP" && "$COMMIT" = false ]]; then
+    echo "A release bump requires -m message." >&2
+    usage >&2
+    exit 1
+fi
+
+echo "Running Python tests..."
+"$root/dev" test
+
+echo "Generating architecture diagrams..."
+"$root/dev" build docs
+
+echo "Checking Docker image builds..."
+"$root/dev" build images
+
+if [[ "$COMMIT" = false ]]; then
+    echo "All checks passed, architecture diagrams generated and images built."
+    exit 0
+fi
+
+if [[ -n "$BUMP" ]]; then
+    LAST_TAG=$(git tag --sort=-v:refname | head -n 1)
+
+    if [[ -z "$LAST_TAG" ]]; then
+        MAJOR=0
+        MINOR=0
+        PATCH=0
+    else
+        VERSION="${LAST_TAG#v}"
+
+        IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+    fi
+
+    case "$BUMP" in
+        patch)
+            PATCH=$((PATCH + 1))
+            ;;
+        minor)
+            MINOR=$((MINOR + 1))
+            PATCH=0
+            ;;
+        major)
+            MAJOR=$((MAJOR + 1))
+            MINOR=0
+            PATCH=0
+            ;;
+    esac
+
+    TAG="v${MAJOR}.${MINOR}.${PATCH}"
+
+    echo "$LAST_TAG -> $TAG"
+fi
+
+commit_and_push_if_needed() {
+  local repo_dir="$1"
+  local msg="$2"
+
+  echo "Checking $repo_dir"
+
+  git -C "$repo_dir" status --short
+
+  if [[ -n "$(git -C "$repo_dir" status --porcelain)" ]]; then
+    git -C "$repo_dir" add -A
+    if git -C "$repo_dir" diff --cached --quiet; then
+      echo "Nothing staged to commit in $repo_dir"
+    else
+      git -C "$repo_dir" commit -m "$msg"
+    fi
+  else
+    echo "Nothing to commit in $repo_dir"
+  fi
+
+  git -C "$repo_dir" push origin HEAD
+}
+
+commit_and_push_if_needed "notebooks" "$MESSAGE"
+commit_and_push_if_needed "packages/forecast-core" "$MESSAGE"
+commit_and_push_if_needed "packages/intelligence-core" "$MESSAGE"
+commit_and_push_if_needed "." "$MESSAGE"
+
+if [[ -n "$TAG" ]]; then
+  echo "Assembling and uploading release..."
+  "$root/tools/release/upload-bundle" "$MAINTENANCE"
+
+  echo "Creating tag $TAG..."
+  git tag -a "$TAG" -m "$MESSAGE"
+  git push origin "$TAG"
+  echo "Deploy completed."
+else
+  echo "Commit and push completed."
+fi

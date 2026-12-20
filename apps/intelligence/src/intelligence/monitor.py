@@ -3,16 +3,18 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+from common.config import get_config
+from intelligence_core.api import (
+    DragProfile,
+    DragProfileInput,
+    DragRun,
+)
 from sqlalchemy import bindparam, text
 from sqlalchemy.dialects.postgresql import JSONB
 
-from common.config import get_config
-from common.schemas.drag_monitor import (
-    DragProfileInput, DragProfile, DragRun,
-)
 from intelligence.db import session as db
-from intelligence.cli import fetch_release
-from intelligence.drag import assess_drag, DragDomainError, DragNotReadyError
+from intelligence.drag import DragDomainError, DragNotReadyError, assess_drag
+from intelligence.forecast_inputs import fetch_release
 
 
 class ProfileNotFound(ValueError):
@@ -95,7 +97,7 @@ async def operator_chart(owner_id, profile_id, *, run_id=None):
 
 async def list_profiles(owner_id):
     try:
-        from intelligence_core.api import summarize_monitor, prioritize_monitors
+        from intelligence_core.api import prioritize_monitors, summarize_monitor
     except ImportError:
         raise RuntimeError('Impact backend is not installed') from None
     max_age = get_config().models_registry['models']['atmospheric_density'].get('max_age_hours', 6)

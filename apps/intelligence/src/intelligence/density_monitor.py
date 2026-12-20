@@ -1,20 +1,27 @@
 """Owned density advisory storage and published-input orchestration only."""
 import asyncio
-from datetime import UTC, datetime
 import io
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pandas as pd
+from common.config import get_config
+from intelligence_core.api import (
+    AdvisoryEvent,
+    AdvisoryEventPage,
+    AdvisoryProfile,
+    AdvisoryProfileInput,
+    AdvisoryRun,
+    AdvisoryRunSummary,
+    EventInput,
+    parse_density_frame,
+)
 from sqlalchemy import bindparam, text
 from sqlalchemy.dialects.postgresql import JSONB
 
-from common.config import get_config
-from common.density_contract import parse_density_frame
-from common.schemas.density_advisory import AdvisoryProfile, AdvisoryProfileInput, AdvisoryRun, AdvisoryRunSummary, AdvisoryEvent, AdvisoryEventPage
-from common.schemas.solar_wind_events import SolarWindEventForecast
 from intelligence import forecast_inputs
 from intelligence.db import session as db
-from intelligence.cli import fetch_release
+from intelligence.forecast_inputs import fetch_release
 from intelligence.monitor import ProfileConflict, ProfileNotFound
 
 
@@ -144,7 +151,7 @@ def prepare_assessment(body,inputs,now):
             cme_sha256=cme_release.artifacts[0].sha256)
         try:
             frame=pd.read_csv(io.StringIO(cme_release.artifacts[0].csv_text))
-            kwargs['cme']=SolarWindEventForecast.model_validate_json(frame.iloc[0]['report_json'])
+            kwargs['cme']=EventInput.model_validate_json(frame.iloc[0]['report_json'])
         except (ValueError,KeyError,IndexError):
             kwargs['cme']=None
     return assess_density_exposure(body,now=now,max_age_hours=max_age(),**kwargs)

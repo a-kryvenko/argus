@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$root"
+
+up_test_database() {
+    if [[ -n "${TEST_DATABASE_ADMIN_DSN:-}" ]]; then
+        return
+    fi
+
+    echo "Starting test PostgeSQL..."
+
+    compose=(
+        docker compose
+        -p "argus-test-$$"
+        -f ".infra/docker-compose.test.yml"
+    )
+
+    trap '"${compose[@]}" down' EXIT
+
+    "${compose[@]}" up -d --wait --wait-timeout 30
+
+    local address
+    address=$("${compose[@]}" port postgres 5432)
+
+    export TEST_DATABASE_ADMIN_DSN="postgresql://postgres:postgres@$address/postgres"
+}
+
+unset PYTHONPATH UV_PROJECT_ENVIRONMENT
+pytest_args=(-m pytest --rootdir=. --confcutdir=. --import-mode=importlib -rs)
+
+run_service_tests() {
+    local service=$1
+
+    up_test_database
+
+    uv sync --locked --project "$service" --group test
+    "$service/.venv/bin/python" "${pytest_args[@]}" -n 8 "$service/tests"
+}
+run_services_tests() {
+    for service in apps/dashboard apps/clio apps/prophet apps/intelligence; do
+        run_service_tests "$service"
+    done
+}
+
+run_package_tests() {
+    local package=$1
+    local extras=()
+    if [[ "$package" == "packages/forecast-core" ]]; then extras=(--extra models --extra datasets); fi
+    uv sync --locked --project "$package" --group test "${extras[@]}"
+    "$package/.venv/bin/python" "${pytest_args[@]}" -n 8 "$package/tests"
+}
+run_packages_tests() {
+    for package in packages/common packages/forecast packages/forecast-core packages/intelligence-core; do
+        run_package_tests "$package"
+    done
+}
+
+run_api_test() {
+    local module=$1
+    go -C "$module" test ./...
+}
+run_apis_tests() {
+    for module in apps/api apps/clio/api-go apps/prophet/api-go; do
+        go -C "$module" test ./...
+    done
+}
+
+run_backend_tests() {
+    run_packages_tests
+    run_services_tests
+}
+
+run_frontend_tests() {
+    pnpm --dir apps/web install --frozen-lockfile
+    pnpm --dir apps/web exec playwright install ${CI:+--with-deps} chromium
+    pnpm --dir apps/web lint
+    pnpm --dir apps/web check-types
+    pnpm --dir apps/web test
+    pnpm --dir apps/web test:dashboard
+}
+
+run_general_tests() {
+    uv sync --locked --project tests/runtime
+    "tests/runtime/.venv/bin/python" "${pytest_args[@]}" -n 8 tests --ignore=tests/integration
+}
+
+run_notebooks_tests() {
+    uv sync --locked --project notebooks
+    "notebooks/.venv/bin/python" "${pytest_args[@]}" -n 8 notebooks/workflows/revalidation notebooks/workflows/training/thermosphere notebooks/tests
+}
+
+fail() {
+  echo "$*" >&2;
+  exit 2;
+}
+
+if (( $# == 0 )); then
+    set -- all
+fi
+
+for scope in "$@"; do
+    case "$scope" in
+        apps/api|apps/clio/api-go|apps/prophet/api-go)
+            run_api_test "$scope"
+            ;;
+        apps/dashboard|apps/clio|apps/prophet|apps/intelligence)
+            run_service_tests "$scope"
+            ;;
+        packages/common|packages/forecast|packages/forecast-core|packages/intelligence-core)
+            run_package_tests "$scope"
+            ;;
+        frontend)
+            run_frontend_tests
+            ;;
+        backend)
+            run_backend_tests
+            ;;
+        api)
+            run_apis_tests
+            ;;
+        general)
+            run_general_tests
+            ;;
+        notebooks)
+            run_notebooks_tests
+            ;;
+        all)
+            run_apis_tests
+            run_backend_tests
+            run_frontend_tests
+            run_general_tests
+            run_notebooks_tests
+            ;;
+        *) fail "Unknown tests scope" ;;
+    esac
+done
+

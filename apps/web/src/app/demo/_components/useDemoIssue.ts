@@ -8,11 +8,14 @@ export function useDemoIssue(bundle: DemoPageBundle | null, sectionPath: string,
   const [issues, setIssues] = useState(() => new Map<string, DemoIssue>());
   const [failure, setFailure] = useState<IssueFailure>();
   const [attempt, setAttempt] = useState(0);
-  const version = bundle?.version;
+  const event = bundle?.event.id;
+  const version = bundle?.event.generated_at;
   const initial = bundle?.initialIssue;
-  const scope = version && initial ? `${version}:${sectionPath}` : null;
+  const scope = version && initial ? `${event}:${version}:${sectionPath}` : null;
   const [displayed, setDisplayed] = useState<DisplayedIssue>();
-  const request = initial && version ? new URLSearchParams({ section: sectionPath, offset: String(offset), version }).toString() : null;
+  const request = initial && event && version
+    ? `/demo/${event}/data?${new URLSearchParams({ section: sectionPath, offset: String(offset), version })}`
+    : null;
   const issue = initial?.offset === offset ? initial.data : request ? issues.get(request) : undefined;
   const error = failure?.key === request && failure.attempt === attempt ? failure : undefined;
   const retry = useCallback(() => setAttempt(current => current + 1), []);
@@ -30,7 +33,7 @@ export function useDemoIssue(bundle: DemoPageBundle | null, sectionPath: string,
     async function load() {
       let reload = false;
       try {
-        const response = await fetch(`/demo/data?${key}`, { signal: controller.signal });
+        const response = await fetch(key, { signal: controller.signal });
         reload = response.status === 409;
         if (!response.ok) throw new Error('Demo issue request failed');
         const data = await response.json() as DemoIssue;

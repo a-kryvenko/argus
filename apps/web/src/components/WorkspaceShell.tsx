@@ -22,7 +22,7 @@ export default function WorkspaceShell({ children, section, contentId = 'forecas
   const pathname = usePathname();
   const demo = useDemo();
   const hrefFor = (href: string) => demo ? demo.href(href) : href;
-  const currentPath = demo ? pathname.replace(/^\/demo/, '') || '/' : pathname;
+  const currentPath = demo?.sectionPath ?? pathname;
   const dashboard = pathname === '/dashboard' || pathname.startsWith('/dashboard/');
   // The dashboard leads with the client's own groups; public pages and the replay show the impact examples.
   const items = dashboard ? [] : demo ? demoNavigation : primaryNavigation;

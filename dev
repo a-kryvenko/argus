@@ -1,2 +1,94 @@
 #!/usr/bin/env bash
-exec python3 -B "$(dirname -- "$0")/tools/dev/check.py" "$@"
+set -euo pipefail
+root="$(cd "$(dirname "$0")/" && pwd)"
+
+mode=prod
+[[ ! -f "$root/.argus-mode" ]] || read -r mode < "$root/.argus-mode"
+
+if [[ "$mode" != "dev" ]]; then
+    echo 'Allowed only in dev mode' >&2;
+    exit 2
+fi
+
+usage() {
+    cat <<HELP
+Usage: ./dev <command> 
+  help [command]
+    - Show help for specific command if has one
+  
+  build TARGET
+    demo - Rebuild presentations for all demo events
+    images - Build docker images
+    docs - Build architecture docs
+
+  report observations [--port PORT | --output HTML]
+    - Generate visual report for observations fetching configuration
+  
+  test [PACKAGE|frontend|backend|general|notebooks]
+    - Run tests for service or scope. Run all if nothing specified
+
+  check
+    - Run checks
+  
+  deploy [patch|minor|major] -m message [--maintenance]
+    - Commit and push to github. With patch|minor|major will be shipped to production
+HELP
+}
+
+fail() {
+  echo "$*" >&2;
+  exit 2;
+}
+
+case "${1:-help}" in
+  help|-h|--help) usage; exit 0 ;;
+  build)
+    shift;
+    target="${1:-}"
+    shift
+    case "$target" in
+      demo)
+        exec "$root/tools/demo/build-demo.sh" "$@"
+      ;;
+      images)
+        exec "$root/argus" compose build \
+          clio-api-blue \
+          public-api-blue \
+          prophet-api-blue \
+          dashboard-blue \
+          clio-worker \
+          prophet-worker \
+          proswin \
+          intelligence-worker \
+          frontend-build \
+        ;;
+      docs)
+        exec "$root/tools/architecture/build-architecture" "$@"
+        ;;
+      *) fail "Unknown build target" ;;
+    esac;
+    ;;
+  report)
+    shift
+    case "${1:-}" in
+      observations)
+        shift;
+        clio_python="$root/apps/clio/.venv/bin/python";
+        [[ -x "$clio_python" ]] || fail 'Set up Clio with uv sync --project apps/clio';
+        exec "$clio_python" "$root/tools/observations.py" --config "$root/configs/project.yaml" "$@" ;;
+      *) fail 'Usage: ./argus report REPORT' ;;
+    esac
+    ;;
+  test)
+    shift
+    "$root/tools/dev/run-tests" "$@"
+    ;;
+  check)
+    exec python3 "$root/tools/dev/check.py" "$@"
+    ;;
+  deploy)
+    shift;
+    exec "$root/tools/release/deploy" "$@"
+    ;;
+  *) fail "Unknown command" ;;
+esac

@@ -6,7 +6,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from python_checks import Check
+Check = tuple[str, str, list[tuple[str, ...]]]
 
 
 def _is_python(path: Path) -> bool:

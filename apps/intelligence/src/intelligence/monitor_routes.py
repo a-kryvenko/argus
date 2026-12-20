@@ -1,11 +1,19 @@
 """Owner identity is supplied only by the authenticated API service."""
 from uuid import UUID
 
-from sqlalchemy.exc import SQLAlchemyError
 from fastapi import APIRouter, HTTPException, Query
-from common.schemas.drag_monitor import DragProfileInput, DragProfile, DragMonitorItem, DragRun, DragOperatorChart, DragEventPage, DragEvent
-from intelligence import monitor
-from intelligence import events
+from intelligence_core.api import (
+    DragEvent,
+    DragEventPage,
+    DragMonitorItem,
+    DragOperatorChart,
+    DragProfile,
+    DragProfileInput,
+    DragRun,
+)
+from sqlalchemy.exc import SQLAlchemyError
+
+from intelligence import events, monitor
 
 router = APIRouter(prefix='/internal/v1/drag-monitor/{owner_id}')
 

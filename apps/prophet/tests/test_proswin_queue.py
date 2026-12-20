@@ -5,8 +5,8 @@ import threading
 import time
 from datetime import UTC, datetime, timedelta
 
-from clio_contracts.observation import Observation
 from forecast.inputs import ForecastInputs
+from forecast.observation import Observation
 from prophet.services.proswin import queue
 
 

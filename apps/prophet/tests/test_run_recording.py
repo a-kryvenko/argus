@@ -2,7 +2,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, call
 
 import pytest
-from common.schemas.forecast_status import ForecastPublication
+from prophet.schemas.forecast_status import ForecastPublication
 from prophet.services.generation import cycle
 from prophet.services.generation.products import PRODUCTS
 
@@ -125,8 +125,8 @@ async def test_retry_subset_does_not_create_successful_product_attempts():
 async def test_timed_out_optional_input_uses_fallback(monkeypatch):
     from datetime import UTC, datetime
 
-    from clio_contracts.observation import Observation
     from forecast.inputs import ForecastInputs
+    from forecast.observation import Observation
     from prophet.services.inputs.loader import load_product_inputs, read_source
 
     now = datetime.now(UTC)

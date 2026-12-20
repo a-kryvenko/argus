@@ -126,7 +126,7 @@ async def test_verification_timeout_leaves_time_to_release_writer(monkeypatch, e
 
 @pytest.mark.anyio
 async def test_verification_reuses_scores_until_evidence_changes(monkeypatch):
-    from common.schemas.forecast_release import PREDICTION_COLUMNS
+    from forecast.predictions import PREDICTION_COLUMNS
 
     now = datetime(2026, 12, 4, 12, tzinfo=UTC)
     day = datetime(2026, 11, 28, tzinfo=UTC)
@@ -149,10 +149,6 @@ async def test_verification_reuses_scores_until_evidence_changes(monkeypatch):
     monkeypatch.setattr(verification, 'read_release', AsyncMock(return_value=SimpleNamespace(artifacts=[artifact])))
     monkeypatch.setattr(verification, 'read_targets', Mock(return_value=truth))
     monkeypatch.setattr(verification, 'score', score)
-    project = {
-        'clio': {'observations': {}, 'retention': {'normalized_days': 60}},
-    }
-    monkeypatch.setattr(verification, 'get_config', lambda: SimpleNamespace(project_config=project))
     monkeypatch.setattr(verification, 'load_config', ProphetConfig)
 
     first = await verification.verify('dst', writer=None, now=now)
@@ -172,11 +168,18 @@ async def test_verification_reuses_scores_until_evidence_changes(monkeypatch):
     assert revised['evidence_sha256'] != original['evidence_sha256']
     assert revised['tables']['regression.csv'][0]['mae'] == 10.
 
+    session.scalar.return_value = revised
+    truth['points'].clear()
+    monkeypatch.setattr(verification, 'load_config', lambda: ProphetConfig(verification_refresh_days=6))
+    await verification.verify('dst', writer=None, now=now)
+    assert verification.read_targets.call_args.args[0] == now - timedelta(days=6)
+    assert session.execute.call_args.args[1]['report']['pairs'] == revised['pairs']
+
 
 @pytest.mark.anyio
 @pytest.mark.parametrize('leads', [(1, 128), (1, 128, 140)])
 async def test_verification_waits_for_and_reads_actual_target_hours(monkeypatch, leads):
-    from common.schemas.forecast_release import PREDICTION_COLUMNS
+    from forecast.predictions import PREDICTION_COLUMNS
 
     day = datetime(2026, 11, 28, tzinfo=UTC)
     issue = day + timedelta(hours=23)
@@ -204,7 +207,6 @@ async def test_verification_waits_for_and_reads_actual_target_hours(monkeypatch,
     monkeypatch.setattr(verification, 'transaction', lambda writer: nullcontext(session))
     monkeypatch.setattr(verification, 'read_release', AsyncMock(return_value=SimpleNamespace(artifacts=[artifact])))
     monkeypatch.setattr(verification, 'read_targets', fetch)
-    monkeypatch.setattr(verification, 'get_config', lambda: SimpleNamespace(project_config={}))
     monkeypatch.setattr(verification, 'load_config', ProphetConfig)
 
     if target_end > now:

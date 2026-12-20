@@ -1,24 +1,7 @@
 import { defineConfig } from "@playwright/test";
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, unlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { demoFixture } from './tests/fixtures/demo';
 
-const demoDirectory = mkdtempSync(path.join(tmpdir(), 'argus-demo-test-'));
-const demoBundle = path.join(demoDirectory, 'current.json');
-const demoHourly = path.join(demoDirectory, 'hourly');
-const demoExporter = fileURLToPath(new URL('../../scripts/deployment/demo_archive.py', import.meta.url));
-const fixture = demoFixture();
-writeFileSync(demoBundle, JSON.stringify({ ...fixture, version: 'pruned-version', replay_offsets: [-47, 0] }));
-execFileSync('python3', [demoExporter, demoBundle, demoHourly]);
-unlinkSync(path.join(demoHourly, 'pruned-version/dst/-47.json'));
-writeFileSync(demoBundle, JSON.stringify({ ...fixture, version: 'previous-version' }));
-execFileSync('python3', [demoExporter, demoBundle, demoHourly]);
-writeFileSync(demoBundle, JSON.stringify({ ...fixture, replay_offsets: [-96, 71] }));
-execFileSync('python3', [demoExporter, demoBundle, demoHourly]);
-unlinkSync(demoBundle);
+const demoDirectory = fileURLToPath(new URL('./tests/fixtures/demo', import.meta.url));
 
 export default defineConfig({
   testDir: "./tests/dashboard",
@@ -37,13 +20,13 @@ export default defineConfig({
   webServer: {
     command: [
       "pnpm run build",
-      "cp -R public .next/playwright/standalone/apps/web/public",
-      "cp -R .next/playwright/static .next/playwright/standalone/apps/web/.next/playwright/static",
-      "node tests/support/start-standalone.mjs .next/playwright/standalone/apps/web/server.js",
+      "cp -R public .next/playwright/standalone/public",
+      "cp -R .next/playwright/static .next/playwright/standalone/.next/playwright/static",
+      "node tests/support/start-standalone.mjs .next/playwright/standalone/server.js",
     ].join(' && '),
     url: "http://localhost:3100",
     reuseExistingServer: false,
-    env: { NEXT_DIST_DIR: ".next/playwright", DEMO_HOURLY_PATH: demoHourly, PORT: '3100', HOSTNAME: '127.0.0.1' },
+    env: { NEXT_DIST_DIR: ".next/playwright", DEMO_PATH: demoDirectory, PORT: '3100', HOSTNAME: '127.0.0.1' },
     timeout: 120000,
   },
 });

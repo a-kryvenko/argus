@@ -1,0 +1,70 @@
+name: argus-sunwatch
+
+x-frontend: &frontend
+  restart: unless-stopped
+  expose:
+    - '3000'
+  environment:
+    DEMO_PATH: /var/www/demo
+  command: [sh, -c, 'cp -rn /var/www/apps/web/.next/static/. /var/www/next-static/ && exec node /var/www/apps/web/server.js']
+  volumes:
+    - ./log/frontend:/var/www/log
+    - ./data/demo:/var/www/demo:ro
+    - next_static:/var/www/next-static
+  networks:
+    frontend:
+  healthcheck:
+    test: [CMD, node, -e, 'fetch(''http://127.0.0.1:3000/'').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))']
+    interval: 30s
+    timeout: 10s
+    retries: 3
+    start_period: 30s
+    start_interval: 1s
+  stop_grace_period: 60s
+
+services:
+  frontend-blue:
+    <<: *frontend
+    image: ghcr.io/a-kryvenko/argus-frontend:${FRONTEND_IMAGE_VERSION}
+    container_name: frontend-blue
+    profiles: [frontend-blue]
+    labels:
+      deployment.service: frontend
+      deployment.color: blue
+  
+  frontend-green:
+    <<: *frontend
+    image: ghcr.io/a-kryvenko/argus-frontend:${FRONTEND_IMAGE_VERSION}
+    container_name: frontend-green
+    profiles: [frontend-green]
+    labels:
+      deployment.service: frontend
+      deployment.color: green
+  
+  alloy:
+    image: grafana/alloy:latest
+    container_name: argus-alloy
+    restart: unless-stopped
+    tty: true
+    environment:
+      - LOKI_MONITORING_ENDPOINT=${LOKI_MONITORING_ENDPOINT}
+      - PROMETHEUS_MONITORING_ENDPOINT=${PROMETHEUS_MONITORING_ENDPOINT}
+      - MONITORING_AUTH_USER=${MONITORING_AUTH_USER}
+      - MONITORING_AUTH_PASSWORD=${MONITORING_AUTH_PASSWORD}
+    volumes:
+      - ./.infra/.docker/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /:/host/root:ro,rslave
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - ./log/nginx:/var/log/nginx:ro
+      - alloy_data:/var/lib/alloy/data
+    command: [run, /etc/alloy/config.alloy, '--server.http.listen-addr=0.0.0.0:12345', '--storage.path=/var/lib/alloy/data']
+
+volumes:
+  alloy_data:
+  postgres_data:
+    name: www_postgres_data
+
+networks:
+  nginx-proxy-network:
+    external: true

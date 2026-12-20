@@ -4,17 +4,17 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from intelligence import cli
+from intelligence import cli, forecast_inputs
 
 
 @pytest.fixture
 def payload(monkeypatch):
     monkeypatch.setenv('FORECASTS_URL', 'http://prophet-api:8000')
     monkeypatch.setenv('FORECASTS_SERVICE_TOKEN', 'secret-token')
-    csv = 'issue_time,valid_time,lead_hours,dst_q10,dst_q50,dst_q90\n2026-09-13T00:00:00Z,2026-09-13T01:00:00Z,1,-20,-10,0\n'
-    return {'contract_version': 1, 'product': 'dst', 'release_id': str(uuid4()), 'run_id': str(uuid4()),
+    csv = 'issue_time,valid_time,lead_hours,altitude_km,latitude_deg,rho_kg_m3,rho_lon_p10_kg_m3,rho_lon_p90_kg_m3\n2026-09-13T00:00:00Z,2026-09-13T01:00:00Z,1,400,0,1e-12,8e-13,1.2e-12\n'
+    return {'contract_version': 1, 'product': 'atmospheric-density', 'release_id': str(uuid4()), 'run_id': str(uuid4()),
             'published_at': '2026-09-13T00:00:00Z', 'issue_time': '2026-09-13T00:00:00Z',
-            'artifacts': [{'name': 'dst_quantile', 'csv_text': csv, 'sha256': hashlib.sha256(csv.encode()).hexdigest(),
+            'artifacts': [{'name': 'atmospheric_density', 'csv_text': csv, 'sha256': hashlib.sha256(csv.encode()).hexdigest(),
                            'row_count': 1, 'columns': csv.splitlines()[0].split(','), 'model_info': {}}]}
 
 
@@ -23,25 +23,26 @@ def test_valid_release_is_identified_without_claiming_risk_readiness(payload, pi
     def respond(request):
         assert request.headers['Authorization'] == 'Bearer secret-token'
         suffix = f"releases/{payload['release_id']}" if pinned else 'latest'
-        assert request.url.path == '/internal/v1/forecasts/dst/' + suffix
+        assert request.url.path == '/internal/v1/forecasts/atmospheric-density/' + suffix
         return httpx.Response(200, json=payload)
-    result = cli.check('dst', release_id=payload['release_id'] if pinned else None,
+    result = cli.check('atmospheric-density', release_id=payload['release_id'] if pinned else None,
                        transport=httpx.MockTransport(respond))
     assert result['release_id'] == payload['release_id']
     assert result['run_id'] == payload['run_id']
-    assert result['status'] == 'ok' and result['mode'] == 'stub'
+    assert result['status'] == 'ok' and 'mode' not in result
     assert result['risk_assessment'] is None
 
 
-@pytest.mark.parametrize('failure', ['checksum', 'version', 'missing', 'wrong-release', 'wrong-product', 'too-large', 'unauthorized', 'unavailable'])
+@pytest.mark.parametrize('failure', ['checksum', 'version', 'missing', 'wrong-artifact', 'wrong-release', 'wrong-product', 'too-large', 'unauthorized', 'unavailable'])
 def test_invalid_inputs_never_report_success(payload, failure, monkeypatch):
-    product, release_id = 'dst', None
+    product, release_id = 'atmospheric-density', None
     if failure == 'checksum': payload['artifacts'][0]['csv_text'] += 'bad'
     if failure == 'version': payload['contract_version'] = 2
     if failure == 'missing': payload['artifacts'] = []
+    if failure == 'wrong-artifact': payload['artifacts'][0]['name'] = 'solar_wind_events'
     if failure == 'wrong-release': release_id = uuid4()
-    if failure == 'wrong-product': product = 'hmf'
-    if failure == 'too-large': monkeypatch.setattr(cli, 'MAX_RESPONSE_BYTES', 10)
+    if failure == 'wrong-product': product = 'solar-wind-events'
+    if failure == 'too-large': monkeypatch.setattr(forecast_inputs, 'MAX_RESPONSE_BYTES', 10)
     status = 401 if failure == 'unauthorized' else 503 if failure == 'unavailable' else 200
     with pytest.raises((ValueError, httpx.HTTPError)):
         cli.check(product, release_id=release_id, transport=httpx.MockTransport(lambda r: httpx.Response(status, json=payload)))
@@ -58,32 +59,48 @@ def test_cli_failure_is_nonzero_and_does_not_leak_inputs(monkeypatch, capsys):
     assert 'secret-token' not in output and json.loads(output)['status'] == 'error'
 
 
-def test_refresh_all_is_handled_by_service_and_stops_on_failure(monkeypatch, capsys):
-    from unittest.mock import AsyncMock
-    from common.schemas.forecast_release import PRODUCT_ARTIFACTS
-    from intelligence import worker
-    operation = AsyncMock(side_effect=lambda product: {'product': product})
-    monkeypatch.setattr(worker, 'process_once', operation)
-    cli.main(['refresh'])
-    expected = [product for product in PRODUCT_ARTIFACTS if product != 'solar-radiation']
-    assert 'solar-wind-temperature' in expected
-    assert list(cli.PROCESS_PRODUCTS) == expected
-    assert [call.args[0] for call in operation.call_args_list] == expected
-    assert json.loads(capsys.readouterr().out) == [{'product': product} for product in expected]
-    operation.reset_mock()
-    operation.side_effect = ValueError('failed')
+@pytest.mark.parametrize('command', ['process', 'refresh', 'status', 'worker dst', 'check dst'])
+def test_obsolete_processing_commands_are_not_available(command):
     with pytest.raises(SystemExit) as result:
-        cli.main(['refresh'])
-    assert result.value.code == 1
-    assert operation.call_count == 1
-
-
-def test_invalid_refresh_product_does_not_process(monkeypatch):
-    from unittest.mock import AsyncMock
-    from intelligence import worker
-    operation = AsyncMock()
-    monkeypatch.setattr(worker, 'process_once', operation)
-    with pytest.raises(SystemExit) as result:
-        cli.main(['refresh', 'unknown'])
+        cli.main(command.split())
     assert result.value.code == 2
-    operation.assert_not_called()
+
+
+def set_csv(payload, content):
+    payload['artifacts'][0].update(csv_text=content, columns=content.splitlines()[0].split(','),
+                                   sha256=hashlib.sha256(content.encode()).hexdigest())
+
+
+@pytest.mark.parametrize('failure', ['missing', 'nan', 'inf', 'rows', 'issue'])
+def test_check_rejects_bad_density_with_valid_checksum(payload, failure):
+    artifact = payload['artifacts'][0]
+    content = artifact['csv_text']
+    if failure == 'missing':
+        content = content.replace('rho_kg_m3', 'unrelated')
+    elif failure == 'rows':
+        artifact['row_count'] = 2
+    elif failure == 'issue':
+        payload['issue_time'] = '2026-09-10T00:00:00Z'
+    else:
+        content = content.replace('1e-12', failure)
+    set_csv(payload, content)
+    with pytest.raises(ValueError):
+        cli.check(payload['product'], transport=httpx.MockTransport(lambda _: httpx.Response(200, json=payload)))
+
+
+def test_event_input_needs_only_assessment_fields(payload):
+    import csv
+    import io
+
+    payload['product'] = 'solar-wind-events'
+    payload['artifacts'][0]['name'] = 'solar_wind_events'
+    stamp = payload['issue_time']
+    report = {'issue_time': stamp, 'source_status': {}, 'events': [], 'extra': 'private'}
+    stream = io.StringIO()
+    writer = csv.writer(stream)
+    writer.writerow(['issue_time', 'valid_time', 'lead_hours', 'report_json'])
+    writer.writerow([stamp, stamp, 0, json.dumps(report)])
+    set_csv(payload, stream.getvalue())
+    result = cli.check(payload['product'], transport=httpx.MockTransport(lambda _: httpx.Response(200, json=payload)))
+    assert result['status'] == 'ok'
+    assert 'private' not in json.dumps(result)

@@ -1,7 +1,0 @@
-{
-  "name": "api",
-  "version": "0.1.0",
-  "scripts": {
-    "build": "echo 'Backend is Python - no build step'"
-  }
-}

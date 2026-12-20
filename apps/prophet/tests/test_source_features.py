@@ -8,11 +8,11 @@ from uuid import uuid4
 
 import pandas as pd
 import pytest
-from clio_contracts.observation import Observation, ObservationPoint
-from clio_contracts.observation_files import RawObservationFile
 from common.data import datamanager as object_files
-from common.schemas.files import FileReference
+from common.data.files import FileReference
 from forecast.inputs import ForecastInputs
+from forecast.observation import Observation, ObservationPoint
+from forecast.observation_inputs import RawObservationFile
 from prophet.services.inputs import cache as source_cache
 from prophet.services.inputs import solar_indices as service
 

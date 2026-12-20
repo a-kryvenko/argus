@@ -5,9 +5,8 @@ from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
+from intelligence_core.api import DragPoint, LeoDragAssessment, LeoDragRequest
 from pydantic import BaseModel, Field
-
-from common.schemas.leo_drag import DragPoint, LeoDragAssessment, LeoDragRequest
 
 
 class PublicDragSource(BaseModel):

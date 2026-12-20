@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from clio_contracts.wire import CONTRACTS
+from clio.wire import CONTRACTS
 
 DIRECTORY = Path(__file__).resolve().parents[2] / 'contracts'
 

@@ -5,10 +5,10 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from clio_contracts.observation import Observation
-from clio_contracts.solar_wind_events import EventInputs, SolarWindEvent, SourcePoll
-from common.schemas.forecast_release import ForecastArtifact, ForecastRelease
+from forecast.event_inputs import EventInputs, SolarWindEvent, SourcePoll
 from forecast.inputs import ForecastInputs
+from forecast.observation import Observation
+from prophet.schemas.forecast_release import ForecastArtifact, ForecastRelease
 from prophet.services.events.arrival import forecast_events as forecast
 from prophet.services.generation.calculation import (
     CalculationRequest,
@@ -133,7 +133,7 @@ def test_CME_only_release_excludes_DBEM_and_verifies_ensemble_count():
     import csv
     import io
 
-    from common.schemas.forecast_release import ForecastArtifact
+    from prophet.schemas.forecast_release import ForecastArtifact
     from prophet.services.events.calculation import calculate
     from pydantic import ValidationError
     inputs = ForecastInputs(as_of=NOW, read_at=NOW, observations=Observation(points=[]), solar_wind_events=source(poll('CME', [{

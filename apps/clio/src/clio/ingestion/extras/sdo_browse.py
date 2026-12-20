@@ -3,7 +3,6 @@
 import asyncio
 import hashlib
 
-from clio_contracts.sdo_browse import SIZES
 from common.data.datamanager import bucket_name
 from PIL import Image
 
@@ -15,6 +14,7 @@ from clio.ingestion.file_batch import (
 )
 from clio.ingestion.report import JobStatus
 from clio.ingestion.utils.file_observations import find
+from clio.sdo_browse import SIZES
 
 
 def _download(channel, path):

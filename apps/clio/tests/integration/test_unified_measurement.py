@@ -183,10 +183,10 @@ def test_backfill_normalize_and_cleanup_lifecycle(database_url, project_config, 
     from clio.ingestion import backfill_numeric as backfill
     from clio.ingestion import cleanup as cleanup_operation
     from clio.ingestion import normalize as normalized
-    from clio_contracts.observationcatalog import MODEL_INPUT_METRICS
+    from clio.observationcatalog import NORMALIZED_METRICS
 
     config = load_observation_config().model_copy(deep=True)
-    config.observations = {m: config.observations[m] for m in MODEL_INPUT_METRICS}
+    config.observations = {m: config.observations[m] for m in NORMALIZED_METRICS}
     for policy in config.observations.values():
         policy.backfill_days = 2
         policy.sources.historical = ['omni.hourly']
@@ -196,7 +196,7 @@ def test_backfill_normalize_and_cleanup_lifecycle(database_url, project_config, 
     monkeypatch.setattr(backfill, 'datetime', clock)
     start = now - timedelta(days=2)
     archived = pd.DataFrame([{'metric': metric, 'observed_at': start+timedelta(hours=h), 'value': 2.}
-                             for h in range(48) for metric in MODEL_INPUT_METRICS])
+                             for h in range(48) for metric in NORMALIZED_METRICS])
     provider = Mock()
     provider.return_value = archived
     monkeypatch.setattr(backfill, 'historical_loaders', lambda: {'omni.hourly': provider})
@@ -212,9 +212,9 @@ def test_backfill_normalize_and_cleanup_lifecycle(database_url, project_config, 
                     await conn.run_sync(model.__table__.create)
             existing = start + timedelta(hours=3)
             async with factory() as session:
-                session.add(NormalizedObservation(observed_at=existing, **{m: 7. for m in MODEL_INPUT_METRICS}))
+                session.add(NormalizedObservation(observed_at=existing, **{m: 7. for m in NORMALIZED_METRICS}))
                 await session.commit()
-                report = await backfill.backfill_numeric(session, config, list(MODEL_INPUT_METRICS), now=now)
+                report = await backfill.backfill_numeric(session, config, list(NORMALIZED_METRICS), now=now)
                 assert report.status == 'complete'
                 assert await session.scalar(sa.select(sa.func.count()).select_from(NormalizedObservation)) == 1
                 await normalized.refresh_normalized_observations(config, now)
@@ -224,7 +224,7 @@ def test_backfill_normalize_and_cleanup_lifecycle(database_url, project_config, 
                 # Filling a missing hourly row must also work when all raw history is already stored.
                 await session.execute(sa.delete(NormalizedObservation).where(NormalizedObservation.observed_at == start))
                 await session.commit()
-                await backfill.backfill_numeric(session, config, list(MODEL_INPUT_METRICS), now=now)
+                await backfill.backfill_numeric(session, config, list(NORMALIZED_METRICS), now=now)
                 provider.assert_called_once()
                 await normalized.refresh_normalized_observations(config, now)
                 assert await session.scalar(sa.select(NormalizedObservation.bz).where(
@@ -233,7 +233,7 @@ def test_backfill_normalize_and_cleanup_lifecycle(database_url, project_config, 
                 session.add_all([Measurement(metric=m, value=5., observed_at=live_hour+timedelta(
                     minutes=15 if m in ('bx', 'by', 'bz', 'n', 'v', 't') else 0),
                     source_product=config.observations[m].sources.live[0], received_at=now)
-                    for m in MODEL_INPUT_METRICS])
+                    for m in NORMALIZED_METRICS])
                 await session.commit()
                 await normalized.refresh_normalized_observations(config, now)
                 assert await session.scalar(sa.select(NormalizedObservation.bz).where(
@@ -257,8 +257,8 @@ def test_backfill_normalize_and_cleanup_lifecycle(database_url, project_config, 
                     Measurement(metric='bz', value=1., observed_at=boundary, source_product='swpc.rtsw_mag'),
                     Measurement(metric='bz', value=2., observed_at=ancient, source_product='omni.hourly'),
                     Measurement(metric='v', value=3., observed_at=ancient, source_product=None),
-                    NormalizedObservation(observed_at=now-timedelta(days=61), **{m: 2. for m in MODEL_INPUT_METRICS}),
-                    NormalizedObservation(observed_at=now-timedelta(days=60), **{m: 2. for m in MODEL_INPUT_METRICS}),
+                    NormalizedObservation(observed_at=now-timedelta(days=61), **{m: 2. for m in NORMALIZED_METRICS}),
+                    NormalizedObservation(observed_at=now-timedelta(days=60), **{m: 2. for m in NORMALIZED_METRICS}),
                 ])
                 await session.commit()
             report = (await cleanup_operation.cleanup(config, now)).details

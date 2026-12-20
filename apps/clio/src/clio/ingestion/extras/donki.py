@@ -6,13 +6,13 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 from botocore.exceptions import BotoCoreError, ClientError
-from clio_contracts import solar_wind_events as schemas
 from common.data import datamanager
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from clio import solar_wind_events as schemas
 from clio.db.locks import ingestion_lock
 from clio.db.models.donki_poll_status import DonkiPollStatus
 from clio.db.models.file import File

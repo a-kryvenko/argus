@@ -4,8 +4,8 @@ from unittest.mock import AsyncMock, Mock
 
 import numpy as np
 import pytest
-from clio_contracts.observation import Observation
 from forecast.inputs import ForecastInputs
+from forecast.observation import Observation
 from forecast.observation_inputs import SourceMeasurement
 from prophet.services import solar_indices
 

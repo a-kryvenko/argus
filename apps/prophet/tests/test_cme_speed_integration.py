@@ -1,39 +1,38 @@
+import json
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-import json
 
 import numpy as np
 import pandas as pd
 import pytest
-
-from common.schemas.forecast_release import ForecastArtifact
-from common.schemas.solar_wind_events import CMESpeedOutlook
 from forecast.calculation import ForecastResult
-from prophet.services.generation.calculation import serialize
+from forecast.solar_wind_events import CMESpeedOutlook
+from prophet.schemas.forecast_release import ForecastArtifact
 from prophet.services.events.speed import integrate_speed_forecast
+from prophet.services.generation.calculation import serialize
 
 
 def setup():
     issue = datetime(2026, 1, 18, 22, tzinfo=UTC)
     clock = pd.date_range(issue+timedelta(hours=1), periods=4, freq='h')
-    frame = pd.DataFrame(dict(issue_time=issue, valid_time=clock, lead_hours=range(1, 5)))
+    frame = pd.DataFrame({'issue_time': issue, 'valid_time': clock, 'lead_hours': range(1, 5)})
     q = frame.assign(v_q10=360., v_q50=400., v_q90=440., cme_speed_json='')
     samples = np.linspace(-50, 50, 101)
     p = frame.copy()
     for t in (450, 500, 600):
         p[f'p_v_ge_{t}'] = 1-np.searchsorted(samples, t-400, side='left')/len(samples)
-    results = {name: ForecastResult(name, values, dict(model='base', sha256='b'*64))
+    results = {name: ForecastResult(name, values, {'model': 'base', 'sha256': 'b'*64})
                for name, values in [('plasma_speed_quantile', q), ('plasma_speed_threshold', p)]}
-    bundle = dict(format='dlinear_aia_ridge_v1', thresholds=[450, 500, 600],
-                  uncertainty=[dict(lo=1, hi=4, dlinear=samples)])
+    bundle = {'format': 'dlinear_aia_ridge_v1', 'thresholds': [450, 500, 600],
+              'uncertainty': [{'lo': 1, 'hi': 4, 'dlinear': samples}]}
     services = {'plasma_speed_threshold': SimpleNamespace(models_bundle=bundle)}
-    registry = dict(solar_event_speed=dict(sha256='c'*64, integration=dict(enabled=True, version='cme-arrival-window-v2')),
-                    plasma_speed_quantile=dict(model='base'), plasma_speed_threshold=dict(model='base'))
+    registry = {'solar_event_speed': {'sha256': 'c'*64, 'integration': {'enabled': True, 'version': 'cme-arrival-window-v2'}},
+                'plasma_speed_quantile': {'model': 'base'}, 'plasma_speed_threshold': {'model': 'base'}}
     outlook = CMESpeedOutlook(model_version='cme-speed-v2', state='available', model_sha256='c'*64,
         # Before nominal arrival, the window correction can exceed the nominal profile.
-        points=[dict(valid_time=t, speed_background=400, speed_nominal=400, speed_early=400,
-                     speed_late=400, scenario_lower=400, scenario_upper=650,
-                     speed_integrated=500 if j == 1 else 400) for j,t in enumerate(clock)])
+        points=[{'valid_time': t, 'speed_background': 400, 'speed_nominal': 400, 'speed_early': 400,
+                 'speed_late': 400, 'scenario_lower': 400, 'scenario_upper': 650,
+                 'speed_integrated': 500 if j == 1 else 400} for j,t in enumerate(clock)])
     return SimpleNamespace(registry=registry), results, services, outlook
 
 
@@ -90,15 +89,15 @@ def test_new_speed_artifact_uses_causal_residual_mode_for_cme_probabilities(mode
     request.registry['solar_event_speed']['integration']['version'] = 'cme-arrival-arc-v3'
     fallback = np.linspace(-50, 50, 101)
     blend = np.linspace(-20, 80, 101)
-    services['plasma_speed_threshold'].models_bundle = dict(format='proswin_revalidated_raw',
-        point_quantile='raw', thresholds=[450, 500, 600],
-        residuals={'blend': [blend]*4, 'fallback': [fallback]*4})
+    services['plasma_speed_threshold'].models_bundle = {'format': 'proswin_revalidated_raw',
+        'point_quantile': 'raw', 'thresholds': [450, 500, 600],
+        'residuals': {'blend': [blend]*4, 'fallback': [fallback]*4}}
     services['plasma_speed_threshold'].allowed_model_versions = (model_version,)
     frame = results['plasma_speed_threshold'].frame
     issue = frame.issue_time.iloc[0]
     valid = frame.valid_time.iloc[1]
-    records = [dict(valid_time=valid, image_slot=valid-pd.Timedelta(hours=96),
-        available_at=valid-pd.Timedelta(hours=95), value=400., model_version=model_version)] if mode == 'blend' else []
+    records = [{'valid_time': valid, 'image_slot': valid-pd.Timedelta(hours=96),
+        'available_at': valid-pd.Timedelta(hours=95), 'value': 400., 'model_version': model_version}] if mode == 'blend' else []
     request.inputs = SimpleNamespace(as_of=issue, proswin_ready_at=None, proswin_predictions=records)
     if mode == 'blend':
         for threshold in (450, 500, 600):

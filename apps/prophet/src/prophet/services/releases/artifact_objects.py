@@ -5,7 +5,8 @@ from uuid import UUID
 
 from botocore.exceptions import BotoCoreError, ClientError
 from common.data import datamanager
-from common.schemas.forecast_release import MAX_ARTIFACT_BYTES
+
+from prophet.schemas.forecast_release import MAX_ARTIFACT_BYTES
 
 FORECAST_ARTIFACT_BUCKET = 'argus-private'
 FORECAST_ARTIFACT_PREFIX = 'prophet/forecasts/'

@@ -1,0 +1,231 @@
+name: argus-sunwatch-dev
+
+x-frontend: &frontend
+  image: node:22-bookworm-slim
+  working_dir: /app/apps/web
+  restart: "unless-stopped"
+  command: >
+    sh -c "corepack enable &&
+           pnpm install --frozen-lockfile &&
+           pnpm dev --hostname 0.0.0.0"
+  environment:
+    NODE_ENV: development
+    NEXT_TELEMETRY_DISABLED: "1"
+    DEMO_PATH: /var/www/demo
+    APP_NAME: ${APP_NAME}
+  volumes:
+    - ./apps/web:/app/apps/web
+    - ./configs/models:/app/configs/models:ro
+    - ./data/demo:/var/www/demo:ro
+    - frontend_web_modules:/app/apps/web/node_modules
+    - frontend_next:/app/apps/web/.next
+    - frontend_corepack:/root/.cache/node/corepack
+  ports:
+    - "127.0.0.1:3000:3000"
+  networks:
+    frontend:
+  healthcheck:
+    test:
+      - CMD
+      - node
+      - -e
+      - "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+    interval: 30s
+    timeout: 10s
+    retries: 3
+    start_period: 30s
+    start_interval: 1s
+
+services:
+  nginx-front:
+    ports:
+      - '80:80'
+    volumes:
+      - ./.infra/.docker/nginx-front/dev:/etc/nginx/dev:ro
+  
+  frontend-blue:
+    <<: *frontend
+    container_name: frontend-blue
+    profiles: [frontend-blue]
+    labels:
+      deployment.service: frontend
+      deployment.color: blue
+  
+  frontend-green:
+    <<: *frontend
+    container_name: frontend-green
+    profiles: [frontend-green]
+    labels:
+      deployment.service: frontend
+      deployment.color: green
+  
+  frontend-build:
+    image: argus-frontend-prod
+    pull_policy: never
+    profiles: [frontend-build]
+    build:
+      context: .
+      dockerfile: .docker/frontend.Dockerfile
+  
+  clio-api-blue:
+    image: argus-clio-api-dev
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: .docker/clio-api.Dockerfile
+  
+  clio-api-green:
+    image: argus-clio-api-dev
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: .docker/clio-api.Dockerfile
+  
+  clio-worker:
+    image: argus-clio-dev
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: .docker/clio.Dockerfile
+    volumes:
+      - ./apps/clio/src:/var/www/apps/clio/src:ro
+      - ./packages/common/src:/var/www/packages/common/src:ro
+  
+  prophet-api-blue:
+    image: argus-prophet-api-dev
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: .docker/prophet-api.Dockerfile
+  
+  prophet-api-green:
+    image: argus-prophet-api-dev
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: .docker/prophet-api.Dockerfile
+  
+  prophet-worker:
+    image: argus-prophet-dev
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: .docker/prophet.Dockerfile
+    volumes: &prophet-sources
+      - ./apps/prophet/src:/var/www/apps/prophet/src:ro
+      - ./packages/common/src:/var/www/packages/common/src:ro
+      - ./packages/forecast/src:/var/www/packages/forecast/src:ro
+      - ./packages/forecast-core/src:/var/www/packages/forecast-core/src:ro
+  
+  proswin:
+    image: argus-proswin-dev
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: .docker/proswin.Dockerfile
+    volumes: *prophet-sources
+  
+  intelligence-api-blue:
+    image: argus-intelligence-dev
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: .docker/intelligence.Dockerfile
+    volumes: &intelligence-sources
+      - ./apps/intelligence/src:/var/www/apps/intelligence/src:ro
+      - ./packages/common/src:/var/www/packages/common/src:ro
+      - ./packages/intelligence-core/src:/var/www/packages/intelligence-core/src:ro
+  
+  intelligence-api-green:
+    image: argus-intelligence-dev
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: .docker/intelligence.Dockerfile
+    volumes: *intelligence-sources
+  
+  intelligence-worker:
+    image: argus-intelligence-dev
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: .docker/intelligence.Dockerfile
+    volumes: *intelligence-sources
+  
+  public-api-blue:
+    image: argus-public-api-dev
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: .docker/public-api.Dockerfile
+  
+  public-api-green:
+    image: argus-public-api-dev
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: .docker/public-api.Dockerfile
+  
+  dashboard-blue:
+    image: argus-dashboard-dev
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: .docker/dashboard.Dockerfile
+    volumes: &dashboard-sources
+      - ./apps/dashboard/src:/var/www/apps/dashboard/src:ro
+      - ./packages/common/src:/var/www/packages/common/src:ro
+      - ./packages/gic/src:/var/www/packages/gic/src:ro
+  
+  dashboard-green:
+    image: argus-dashboard-dev
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: .docker/dashboard.Dockerfile
+    volumes: *dashboard-sources
+  
+  dashboard-worker:
+    image: argus-dashboard-dev
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: .docker/dashboard.Dockerfile
+    volumes: *dashboard-sources
+  
+  maintenance:
+    ports:
+      - "80:80"
+  
+  storage:
+    image: chrislusf/seaweedfs:4.52
+    entrypoint: [weed]
+    command: [mini, -dir=/data, -ip=storage, -ip.bind=0.0.0.0, -s3.config=/etc/seaweedfs/s3.json, '-bucket=argus-private,argus-public']
+    restart: unless-stopped
+    volumes:
+      - seaweed-data:/data
+      - ./.docker/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+    ports:
+      - 127.0.0.1:8333:8333
+    healthcheck:
+      test: [CMD, nc, -z, 127.0.0.1, '8333']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 10s
+      start_interval: 1s
+    networks:
+      backend:
+
+volumes:
+  seaweed-data:
+    name: argus-sunwatch-dev_seaweed-data
+  postgres_data:
+    name: argus-sunwatch-dev_postgres_data
+  frontend_web_modules:
+  frontend_next:
+  frontend_corepack:
+
+networks:
+  nginx-proxy-network:
+    driver: bridge

@@ -1,8 +1,8 @@
 from datetime import UTC, datetime
 
 import pytest
-from clio_contracts.observation import Observation
 from forecast.inputs import ForecastInputs
+from forecast.observation import Observation
 from prophet.config import InputPolicy, ProphetConfig
 
 

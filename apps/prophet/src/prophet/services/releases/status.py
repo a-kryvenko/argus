@@ -3,8 +3,9 @@ import math
 from datetime import UTC
 from itertools import pairwise
 
-from clio_contracts.observationcatalog import MODEL_INPUT_METRICS
 from forecast.observation_inputs import DENSITY_METRICS
+
+from prophet.services.inputs.observations import MODEL_INPUT_METRICS
 
 NORMALIZED_FIELDS = (*MODEL_INPUT_METRICS, 's10', 'm10', 'y10')
 

@@ -1,11 +1,11 @@
-import asyncio
 from unittest.mock import AsyncMock
+
 import pytest
-from pydantic import ValidationError
-from common.schemas.drag_monitor import DragProfileInput
+from fastapi.testclient import TestClient
 from intelligence import monitor
 from intelligence.main import app
-from fastapi.testclient import TestClient
+from intelligence_core.api import DragProfileInput
+from pydantic import ValidationError
 
 
 def profile_body():

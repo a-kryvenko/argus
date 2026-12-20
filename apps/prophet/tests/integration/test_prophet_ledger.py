@@ -6,8 +6,8 @@ from datetime import UTC, datetime, timedelta
 
 import psycopg
 import pytest
-from clio_contracts.observation import Observation
 from forecast.inputs import ForecastInputs
+from forecast.observation import Observation
 from prophet.services.releases.artifact_objects import ArtifactObjectReadError
 from prophet.services.releases.publication import (
     ReleaseNotFound,
@@ -29,8 +29,8 @@ async def test_cme_arrival_and_speed_snapshot_release_roundtrip(recorder_setup, 
     import json
     from uuid import uuid4
 
-    from clio_contracts.solar_wind_events import EventInputs, SolarWindEvent, SourcePoll
-    from common.schemas.solar_wind_events import SolarWindEventForecast
+    from forecast.event_inputs import EventInputs, SolarWindEvent, SourcePoll
+    from forecast.solar_wind_events import SolarWindEventForecast
     from prophet.services.events.calculation import calculate
     dsn, passwords, config, writer = recorder_setup
     now = datetime(2026, 10, 13, 12, tzinfo=UTC)

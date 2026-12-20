@@ -7,25 +7,15 @@ import subprocess
 import sys
 from pathlib import Path
 
-from lint_checks import lint_checks
-from python_checks import Check, python_checks
+from lint_checks import Check, lint_checks
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB_INPUTS = {"package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "turbo.json", ".npmrc"}
 ESLINT_INPUTS = WEB_INPUTS | {"apps/web/eslint.config.js", "apps/web/package.json", "apps/web/tsconfig.json"}
 WEB_SOURCE_SUFFIXES = {".ts", ".tsx", ".cts", ".mts", ".js", ".jsx", ".cjs", ".mjs"}
 DIAGRAM_INPUTS = {
-    "scripts/build-architecture", "scripts/architecture-tools.json",
-    ".github/workflows/architecture-docs.yml", "package.json",
-}
-# The two shared Go modules have their own go.mod, so go test ./... in
-# a consuming service alone would omit the shared module's tests.
-GO_CONSUMERS = {
-    "apps/api/api-go": (),
-    "apps/clio/api-go": (),
-    "apps/prophet/api-go": (),
-    "packages/common/src/common/publicforecast": ("apps/prophet/api-go", "apps/api/api-go"),
-    "packages/clio-contracts/src/clio_contracts/observationcatalog": ("apps/clio/api-go", "apps/api/api-go"),
+    "tools/architecture/build-architecture", "tools/architecture/architecture-tools.json",
+    ".github/workflows/architecture-docs.yml", "dev",
 }
 
 
@@ -49,14 +39,11 @@ def changed_paths(base: str | None) -> set[str]:
 
 def check_plan(paths: set[str]) -> tuple[list[Check], set[str]]:
     unmatched = paths.copy()
-    python_tests = python_checks(unmatched, ROOT)
-    remaining = paths.copy()
-    plan = lint_checks(remaining, ROOT)
-    unmatched.intersection_update(remaining)
+    plan = lint_checks(unmatched, ROOT)
 
-    def add(name: str, inputs: list[str], *commands: tuple[str, ...]) -> None:
+    def add(name: str, inputs: list[str], command: tuple[str, ...]) -> None:
         if inputs:
-            plan.append((name, ", ".join(sorted(inputs)), list(commands)))
+            plan.append((name, ", ".join(sorted(inputs)), [command]))
             unmatched.difference_update(inputs)
 
     web = [
@@ -74,35 +61,17 @@ def check_plan(paths: set[str]) -> tuple[list[Check], set[str]]:
             relative = ("./" + path.removeprefix("apps/web/") for path in sources)
             add("ESLint", sources, (*lint, "--no-warn-ignored", "--", *relative))
 
-    plan.extend(python_tests)
-    clio_contracts = [
-        path for path in paths if path == "apps/clio/src/clio/contracts.py"
-        or path.startswith(("apps/clio/contracts/", "packages/clio-contracts/src/"))
+    add("Root Python lock", sorted(paths & {"pyproject.toml", "uv.lock"}),
+        ("uv", "lock", "--check", "--project", "."))
+    clio_schemas = [
+        path for path in paths if path.startswith(("apps/clio/contracts/", "apps/clio/src/clio/"))
     ]
-    add("Clio response schemas", clio_contracts,
+    add("Clio response schemas", clio_schemas,
         ("uv", "run", "--locked", "--project", "apps/clio", "python", "-m", "clio.contracts", "--check"))
-    add("Web", web, ("pnpm", "--filter", "web", "check-types"), ("pnpm", "--filter", "web", "test"))
-    browser = [
-        path for path in web if path == "apps/web/playwright.config.ts"
-        or path.startswith(("apps/web/src/app/dashboard/", "apps/web/tests/dashboard/",
-                            "apps/web/tests/fixtures/", "apps/web/tests/support/"))
-    ]
-    add("Dashboard browser tests", browser, ("pnpm", "--filter", "web", "test:dashboard"))
-
-    go_inputs: dict[str, list[str]] = {module: [] for module in GO_CONSUMERS}
-    for path in paths:
-        if path.endswith((".md", ".py")):
-            continue
-        modules = [module for module in GO_CONSUMERS if path.startswith(module + "/")]
-        if modules:
-            owner = max(modules, key=len)
-            for module in (owner, *GO_CONSUMERS[owner]):
-                go_inputs[module].append(path)
-    for module, inputs in go_inputs.items():
-        add(module, inputs, ("go", "-C", module, "test", "./..."))
+    add("Web", web, ("pnpm", "--filter", "web", "check-types"))
 
     diagrams = [path for path in paths if path in DIAGRAM_INPUTS or path.startswith("docs/architecture/")]
-    add("Architecture diagrams", diagrams, ("python3", "scripts/build-architecture", "--check"))
+    add("Architecture diagrams", diagrams, ("./dev", "build", "docs", "--check"))
     return plan, unmatched
 
 

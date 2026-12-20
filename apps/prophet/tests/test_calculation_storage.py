@@ -10,15 +10,15 @@ import joblib
 import numpy as np
 import pandas as pd
 import pytest
-from clio_contracts.observation import Observation, ObservationPoint
-from common.schemas.forecast_release import ForecastArtifact
 from forecast.adapters import forecast_to_dataframe
 from forecast.calculation import calculate_snapshot
 from forecast.inputs import ForecastInputs
+from forecast.observation import Observation, ObservationPoint
 from forecast_core.inference.geomagnetic.dst.lightgbm import (
     LightgbmDstQuantileFS as DstFS,
 )
 from prophet.exceptions import ConfigurationException
+from prophet.schemas.forecast_release import ForecastArtifact
 from prophet.services.generation import calculation as generation
 from prophet.services.generation.models import load_model
 from prophet.services.releases import recording as ledger

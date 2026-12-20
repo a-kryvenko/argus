@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
-from clio_contracts.observation import Observation, ObservationPoint
 from forecast.inputs import ForecastInputs
+from forecast.observation import Observation, ObservationPoint
 from forecast.observation_inputs import SourceMeasurement
 from prophet.services.releases.status import input_diagnostics
 

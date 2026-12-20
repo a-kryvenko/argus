@@ -7,9 +7,9 @@ from typing import Annotated
 
 from common.config import load_project_config
 from common.db.session import dispose_engine
-from common.schemas.leo_drag import LeoDragAssessment, LeoDragRequest
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from intelligence_core.api import LeoDragAssessment, LeoDragRequest
 from sqlalchemy import text
 
 from intelligence.db.session import get_db_session

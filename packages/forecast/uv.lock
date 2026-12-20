@@ -26,21 +26,6 @@ wheels = [
 ]
 
 [[package]]
-name = "clio-contracts"
-version = "0.1.0"
-source = { editable = "../clio-contracts" }
-dependencies = [
-    { name = "common" },
-    { name = "pydantic" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "common", editable = "../common" },
-    { name = "pydantic", specifier = ">=2.12" },
-]
-
-[[package]]
 name = "cloudpickle"
 version = "3.1.2"
 source = { registry = "https://pypi.org/simple" }
@@ -107,7 +92,6 @@ name = "forecast"
 version = "0.3.0"
 source = { editable = "." }
 dependencies = [
-    { name = "clio-contracts" },
     { name = "common" },
     { name = "numpy" },
     { name = "pandas" },
@@ -127,7 +111,6 @@ test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "clio-contracts", editable = "../clio-contracts" },
     { name = "common", editable = "../common" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "pandas", specifier = ">=2.2,<3" },

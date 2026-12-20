@@ -1,10 +1,10 @@
 """Verify published releases against deterministic observation inputs."""
 from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, call
 
 import pytest
-from common.schemas.forecast_release import PREDICTION_COLUMNS
+from forecast.predictions import PREDICTION_COLUMNS
+from prophet.config import ProphetConfig
 from prophet.db.session import get_db_session
 from prophet.services import verification
 from prophet.services.releases.recording import RunRecorder
@@ -96,7 +96,7 @@ async def test_complete_releases_are_skipped_and_incomplete_evidence_is_retried(
     # A formerly observed hour still contributes when reprocessing after Clio expiry.
     truth['points'] = []
     await replace_report({**updated, 'protocol': 'old'})
-    monkeypatch.setattr(verification, 'load_config', lambda: SimpleNamespace(verification_days=90))
+    monkeypatch.setattr(verification, 'load_config', lambda: ProphetConfig(verification_days=90))
     await verification.verify(now=now + timedelta(days=61), writer=writer)
     expired = await read_report()
     assert expired['pairs'][-1]['value'] == 450.

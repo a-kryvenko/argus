@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/a-kryvenko/argus/publicforecast"
+	"github.com/a-kryvenko/argus/apps/prophet/api-go/internal/publicforecast"
 )
 
 func TestFastBtMetricsWithoutHourlyReport(t *testing.T) {

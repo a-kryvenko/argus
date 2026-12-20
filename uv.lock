@@ -279,7 +279,6 @@ dependencies = [
     { name = "astropy" },
     { name = "beautifulsoup4" },
     { name = "cdflib" },
-    { name = "clio-contracts" },
     { name = "common" },
     { name = "dask", extra = ["distributed"] },
     { name = "distributed" },
@@ -331,7 +330,6 @@ requires-dist = [
     { name = "astropy" },
     { name = "beautifulsoup4", specifier = ">=4.15.0" },
     { name = "cdflib", specifier = ">=1.1.0" },
-    { name = "clio-contracts", editable = "packages/clio-contracts" },
     { name = "common", editable = "packages/common" },
     { name = "dask", extras = ["distributed"], specifier = ">=2026.6.0" },
     { name = "distributed", specifier = ">=2026.6.0" },
@@ -802,21 +800,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/76/d4/81420972a676e8ffea40450d8c8c92943e7218a78fe9b64359836cc9876b/click-8.4.2.tar.gz", hash = "sha256:9a6cea6e60b17ebe0a44c5cc636d94f09bd66142c1cd7d8b4cd731c4917a15f6", size = 338000, upload-time = "2026-06-24T17:45:15.148Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/fb/e2/79c688af8b210d232694e31e59da9f6ec747bae31c3f5946e4e9b98860d5/click-8.4.2-py3-none-any.whl", hash = "sha256:e6f9f66136c816745b9d65817da91d61d957fb16e02e4dcd0552553c5a197b76", size = 119243, upload-time = "2026-06-24T17:45:13.73Z" },
-]
-
-[[package]]
-name = "clio-contracts"
-version = "0.1.0"
-source = { editable = "packages/clio-contracts" }
-dependencies = [
-    { name = "common" },
-    { name = "pydantic" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "common", editable = "packages/common" },
-    { name = "pydantic", specifier = ">=2.12" },
 ]
 
 [[package]]
@@ -1396,7 +1379,6 @@ name = "forecast"
 version = "0.3.0"
 source = { editable = "packages/forecast" }
 dependencies = [
-    { name = "clio-contracts" },
     { name = "common" },
     { name = "numpy" },
     { name = "pandas" },
@@ -1404,7 +1386,6 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "clio-contracts", editable = "packages/clio-contracts" },
     { name = "common", editable = "packages/common" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "pandas", specifier = ">=2.2,<3" },

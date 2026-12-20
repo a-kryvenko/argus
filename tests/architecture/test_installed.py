@@ -1,6 +1,6 @@
 """Installed service environments stay isolated from each other."""
-from pathlib import Path
 import tomllib
+from pathlib import Path
 
 import pytest
 
@@ -8,16 +8,16 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.mark.parametrize('application,blocked', [
-    ('api', {'clio', 'prophet', 'intelligence', 'forecast', 'forecast_core', 'intelligence_core'}),
-    ('clio', {'api', 'prophet', 'intelligence', 'forecast', 'forecast_core', 'intelligence_core'}),
-    ('prophet', {'app', 'api', 'clio', 'intelligence', 'intelligence_core'}),
-    ('intelligence', {'api', 'clio', 'prophet', 'forecast', 'forecast_core'}),
+    ('dashboard', {'clio', 'prophet', 'intelligence', 'forecast', 'forecast_core', 'intelligence_core'}),
+    ('clio', {'dashboard', 'prophet', 'intelligence', 'forecast', 'forecast_core', 'intelligence_core'}),
+    ('prophet', {'app', 'dashboard', 'clio', 'clio_contracts', 'intelligence', 'intelligence_core'}),
+    ('intelligence', {'dashboard', 'clio', 'prophet', 'forecast', 'forecast_core'}),
 ])
 def test_installed_application_imports_without_other_services(application, blocked, tmp_path):
     import os
     import subprocess
     entrypoint = {
-        'api': 'api.main',
+        'dashboard': 'dashboard.main',
         'clio': 'clio.scheduler.worker',
         'prophet': 'prophet.scheduler',
         'intelligence': 'intelligence.main',
@@ -37,7 +37,7 @@ from forecast_core.api import AtmosphericDensityForecastService
 '''
     result = subprocess.run([str(ROOT / 'apps' / application / '.venv/bin/python'), '-c', code],
                             cwd=tmp_path, env={**os.environ, 'PYTHONPATH': '', 'ARGUS_WORKDIR': str(ROOT)},
-                            capture_output=True, text=True)
+                            capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr
 
 
@@ -45,8 +45,8 @@ def test_project_test_environment_does_not_install_applications():
     import importlib.util
     config = tomllib.loads((ROOT / 'tests/runtime/pyproject.toml').read_text())
     locked = tomllib.loads((ROOT / 'tests/runtime/uv.lock').read_text())
-    assert not {'api', 'clio', 'prophet', 'intelligence',
+    assert not {'dashboard', 'clio', 'prophet', 'intelligence',
                 'forecast-core', 'intelligence-core'} & {p['name'] for p in locked['package']}
     assert not config.get('tool', {}).get('uv', {}).get('sources')
-    for module in ('api', 'clio', 'prophet', 'intelligence', 'forecast_core', 'intelligence_core'):
+    for module in ('dashboard', 'clio', 'prophet', 'intelligence', 'forecast_core', 'intelligence_core'):
         assert importlib.util.find_spec(module) is None, module

@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Deploy a release or restore the previous application under the deployment lock."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+RELEASES = ROOT / "releases"
+STATE = RELEASES / "state.json"
+SAVED = RELEASES / ".saved"
+
+
+def _run(*command: str) -> None:
+    subprocess.run(command, cwd=ROOT, check=True)
+
+
+def _get_release(directory: Path, name: str) -> Path:
+    if not name or not re.fullmatch(r"[a-zA-Z0-9_-]+", name):
+        raise ValueError(f"Invalid release ID: {name!r}")
+    
+    path = directory / name
+
+    if path.is_symlink():
+        raise ValueError(f"Unexpected symlink: {path}")
+    
+    return path
+
+def _is_maintenance(release: Path) -> bool:
+    mode = os.environ.get("MAINTENANCE") or "false"
+    settings = release / ".release"
+
+    if settings.exists():
+        mode = settings.read_text().strip().removeprefix("MAINTENANCE=")
+
+    if mode not in ("true", "false"):
+        raise ValueError(f"Invalid maintenance setting: {mode!r}")
+    
+    return mode == "true"
+
+
+def _sync_release(release: Path) -> None:
+    sync = ("rsync", "-a", "--checksum", "--no-owner", "--no-group")
+    # Only configs is fully release-managed. Preserve host files and nginx links.
+    _run(*sync, "--delete", f"{release}/configs/", f"{ROOT}/configs/")
+    _run(*sync, "--exclude=/configs/", "--exclude=/.release", f"{release}/", str(ROOT))
+
+
+def _restart_services() -> None:
+    _run("./.infra/blue-green-services.sh", "switch")
+    _run(
+        "./argus", "compose", "up", "-d", "--no-deps", "--wait", "--wait-timeout", "120",
+        "clio-worker", "prophet-worker", "intelligence-worker", "proswin",
+    )
+
+
+def _apply_release(release: Path, *, rollback: bool, maintenance: bool = False) -> None:
+    print(f"[deploy] Applying {release.name}", flush=True)
+
+    _sync_release(release)
+
+    if not rollback:
+        _run("./argus", "compose", "--profile", "*", "pull")
+ 
+        if maintenance:
+            _run("./argus", "up")
+            return
+        
+        _run("./argus", "db", "migrate")
+
+    _restart_services()
+
+
+def _save_release(release: Path) -> Path:
+    SAVED.mkdir(exist_ok=True)
+    saving_path = SAVED / release.name
+    shutil.copytree(release, saving_path, dirs_exist_ok=True)
+
+    return saving_path
+
+
+def _deploy(rollback: bool, release_id: str) -> None:
+    state = json.loads(STATE.read_text()) if STATE.exists() else {}
+    live_release = _get_release(SAVED, state["live"]) if state else None
+
+    if rollback:
+        if not state.get("previous"):
+            raise ValueError("No previous release to restore")
+        
+        target_release = _get_release(SAVED, state["previous"])
+    else:
+        target_release = _get_release(RELEASES, release_id)
+
+    maintenance = not rollback and _is_maintenance(target_release)
+
+    try:
+        _apply_release(target_release, rollback=rollback, maintenance=maintenance)
+
+        saved = target_release if rollback else _save_release(target_release)
+
+        new_state = {
+            "live": saved.name,
+            "previous": (
+                state.get("previous")
+                if state.get("live") == saved.name
+                else state.get("live")
+            ),
+        }
+
+        temporary = STATE.with_suffix(".tmp")
+        temporary.write_text(json.dumps(new_state) + "\n")
+        temporary.replace(STATE)
+    
+    except (OSError, subprocess.CalledProcessError) as failure:
+        if live_release and not maintenance:
+            print(f"[deploy] {failure}. Restoring {live_release.name}", file=sys.stderr)
+            try:
+                _apply_release(live_release, rollback=True)
+            except (OSError, subprocess.CalledProcessError) as recovery:
+                print(f"[deploy] Recovery failed. Check services manually. {recovery}", file=sys.stderr)
+        raise
+
+
+def main() -> None:
+    if sys.argv[1:] not in ([], ["rollback"]):
+        raise SystemExit("Usage: hook [rollback]")
+
+    release_id = os.environ.get("RELEASE_ID", "")
+    rollback = len(sys.argv) == 2
+    
+    with (ROOT / ".deployment.lock").open("a") as lock:
+        fd = lock.fileno()
+        subprocess.run(["flock", "-w", "600", "-E", "75", str(fd)], pass_fds=(fd,), check=True)
+
+        _deploy(rollback=rollback, release_id=release_id)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        print(f"[deploy] {error}", file=sys.stderr)
+        sys.exit(error.returncode)
+    except (OSError, ValueError) as error:
+        sys.exit(f"[deploy] {error}")

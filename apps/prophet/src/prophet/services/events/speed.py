@@ -57,7 +57,7 @@ def calculate_speed(request, events, *, baseline=None):
 
 def attach_speed_outlook(request, result):
     """Store the scenario with its own baseline release, never from another run."""
-    from common.schemas.solar_wind_events import CMESpeedOutlook
+    from forecast.solar_wind_events import CMESpeedOutlook
 
     from prophet.services.events.arrival import forecast_events
     inputs=request.inputs

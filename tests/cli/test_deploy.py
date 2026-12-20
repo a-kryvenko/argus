@@ -1,156 +1,121 @@
-"""Release checks must finish before any upload or Git mutation."""
+"""Exercise the release scripts without publishing data or changing Git repositories."""
 import os
-from pathlib import Path
 import shutil
 import subprocess
-import sys
+from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-CHECKS = [
-    'pnpm --filter web lint',
-    'pnpm --filter web check-types',
-    'pnpm --filter web test',
-    'pnpm --filter web test:dashboard',
-    'test-python',
-    'pnpm docs:architecture',
-    *[f'docker build --file .docker/{component}.Dockerfile --tag argus-{component}:build-check '
-      '--build-arg DEPLOYMENT_VERSION=build-check .'
-      for component in ('frontend', 'api', 'clio', 'prophet', 'proswin', 'intelligence')],
-]
+CHECKS = ['dev test', 'dev build docs', 'dev build images']
 
 
-@pytest.mark.parametrize('failure', [None, *CHECKS])
-def test_checks_gate_release_and_tests_only_never_publishes(tmp_path, failure):
-    shutil.copy2(ROOT / 'deploy.sh', tmp_path / 'deploy.sh')
-    binaries = tmp_path / 'bin'
-    binaries.mkdir()
-    (tmp_path / 'scripts').mkdir()
+@pytest.fixture
+def deploy(tmp_path, monkeypatch):
+    release = tmp_path / 'tools/release'
+    release.mkdir(parents=True)
+    for name in ('deploy', 'upload-bundle'):
+        shutil.copy2(ROOT / 'tools/release' / name, release)
+    plan = release / 'release-plan'
+    plan.write_text('#!/bin/sh\necho test-bundle\n')
+    plan.chmod(0o755)
+    for name in ('demo', 'metrics', 'models'):
+        directory = tmp_path / 'data' / name
+        directory.mkdir(parents=True)
+        (directory / 'example').write_text(name)
+
     log = tmp_path / 'commands'
-    stub = f'#!{sys.executable}\n' + '''import os
-from pathlib import Path
-import sys
-command = ' '.join([Path(sys.argv[0]).name, *sys.argv[1:]])
-with open(os.environ['CHECK_LOG'], 'a') as log:
-    log.write(command + '\\n')
-if Path(sys.argv[0]).name in ('git', 'rsync'):
-    raise SystemExit(99)
-raise SystemExit(17 if command == os.getenv('FAIL_CHECK') else 0)
-'''
-    for file in [*(binaries / name for name in ('pnpm', 'docker', 'git', 'rsync')),
-                 tmp_path / 'scripts/test-python']:
-        file.write_text(stub)
-        file.chmod(0o755)
-    result = subprocess.run(['bash', str(tmp_path / 'deploy.sh'), *(['patch', '-m', 'Release'] if failure else [])],
-                            env={**os.environ, 'PATH': str(binaries) + os.pathsep + os.environ['PATH'],
-                                 'CHECK_LOG': str(log), 'FAIL_CHECK': failure or ''},
-                            capture_output=True, text=True)
-    assert result.returncode == (17 if failure else 0), result.stdout + result.stderr
-    expected = CHECKS[:CHECKS.index(failure)+1] if failure else CHECKS
-    assert log.read_text().splitlines() == expected
+    local_rsync = shutil.which('rsync')
+    assert local_rsync, 'Release tests require rsync'
+    monkeypatch.setenv('LOCAL_RSYNC', local_rsync)
+    monkeypatch.setenv('PATH', str(tmp_path) + os.pathsep + os.environ['PATH'])
+    monkeypatch.setenv('CHECK_LOG', str(log))
+    for name in ('dev', 'git', 'rsync'):
+        executable = tmp_path / name
+        executable.write_text('''#!/bin/sh
+command="${0##*/} $*"
+if [ "${0##*/}" = rsync ] && [ "$#" = 4 ]; then
+    for name in demo metrics models; do
+        if [ "$3" = "$PWD/data/$name/" ] && [ "$4" = "$PWD/tmp/releases/test-bundle/data/$name/" ]; then
+            exec "$LOCAL_RSYNC" "$@"
+        fi
+    done
+fi
+echo "$command" >> "$CHECK_LOG"
+if [ "$command" = "$FAIL_CHECK" ]; then exit 17; fi
+case "$command" in
+    "git tag --sort=-v:refname") echo v1.2.3 ;;
+    "git -C "*" status --porcelain") echo ' M example' ;;
+    "git -C notebooks diff --cached --quiet") test "$CLEAN_INDEX" = 1 ;;
+    "git -C "*" diff --cached --quiet") exit 1 ;;
+    "rsync -avzh --mkpath "*) if [ "$FAIL_UPLOAD" = bundle ]; then exit 17; fi ;;
+esac
+''')
+        executable.chmod(0o755)
+
+    def run(*args, fail_check='', fail_upload='', clean_index=False):
+        result = subprocess.run(
+            [release / 'deploy', *args], cwd=tmp_path,
+            env={**os.environ, 'FAIL_CHECK': fail_check, 'FAIL_UPLOAD': fail_upload,
+                 'CLEAN_INDEX': str(int(clean_index))},
+            capture_output=True, text=True, check=False,
+        )
+        return result, log.read_text().splitlines() if log.exists() else []
+
+    return run
+
+
+@pytest.mark.parametrize('failure', ['', *CHECKS])
+def test_checks_gate_release_and_tests_only_never_publishes(deploy, failure):
+    args = ['patch', '-m', 'Release'] if failure else []
+    result, commands = deploy(*args, fail_check=failure)
+    assert result.returncode == (17 if failure else 0), result.stderr
+    assert commands == (CHECKS[:CHECKS.index(failure) + 1] if failure else CHECKS)
 
 
 @pytest.mark.parametrize('args', [
-    ['-t'], ['patch'], ['minor'], ['major'], ['-m'], ['invalid'],
-    ['--maintenance'], ['-m', 'Message', '--maintenance'],
+    ['-t'], ['patch'], ['minor'], ['major'], ['-m'], ['invalid'], ['--', 'unexpected'],
 ])
-def test_invalid_arguments_fail_before_checks(tmp_path, args):
-    shutil.copy2(ROOT / 'deploy.sh', tmp_path / 'deploy.sh')
-    result = subprocess.run(['bash', str(tmp_path / 'deploy.sh'), *args],
-                            capture_output=True, text=True)
+def test_invalid_arguments_fail_before_checks(deploy, args):
+    result, commands = deploy(*args)
     assert result.returncode == 1
     assert 'Usage:' in result.stderr
-    assert 'Running web' not in result.stdout
+    assert not commands
 
 
 @pytest.mark.parametrize('bump,tag,maintenance', [
     (None, None, False), ('patch', 'v1.2.4', False), ('patch', 'v1.2.4', True),
-    ('minor', 'v1.3.0', False), ('major', 'v2.0.0', False),
-    ('patch', 'upload-failure', False), ('patch', 'manifest-upload-failure', False),
+    ('minor', 'v1.3.0', True), ('major', 'v2.0.0', False),
 ])
-@pytest.mark.parametrize('dirty_submodule_only', [False, True])
-def test_commit_and_release_modes(tmp_path, bump, tag, maintenance, dirty_submodule_only):
-    shutil.copy2(ROOT / 'deploy.sh', tmp_path / 'deploy.sh')
-    binaries = tmp_path / 'bin'
-    binaries.mkdir()
-    (tmp_path / 'scripts').mkdir()
-    (tmp_path / 'scripts/deployment').mkdir()
-    artifact_id = 'a' * 64
-    (tmp_path / 'scripts/deployment/release-bundle.py').write_text(
-        'import json, sys\nfrom pathlib import Path\n'
-        'assert sys.argv[1] == "--output"\n'
-        f'assert sys.argv[3:] == {(["--maintenance"] if maintenance else [])!r}\n'
-        'destination = Path(sys.argv[2])\n'
-        'destination.mkdir()\n'
-        '(destination / "deploy.sh").write_text("server entrypoint")\n'
-        f'manifest = {{"release_id": {artifact_id!r}, "mode": {("maintenance" if maintenance else "rolling")!r}}}\n'
-        '(destination.parent / ".release_manifest").write_text(json.dumps(manifest))\n'
-        '(destination.parent / ".release").write_text(manifest["release_id"] + "\\n")\n'
-        f'print({artifact_id!r})\n'
-    )
-    log = tmp_path / 'commands'
-    stub = f'#!{sys.executable}\n' + '''import json, os
-from pathlib import Path
-import sys
-command = ' '.join([Path(sys.argv[0]).name, *sys.argv[1:]])
-with open(os.environ['CHECK_LOG'], 'a') as log:
-    log.write(command + '\\n')
-if command == 'git tag --sort=-v:refname':
-    print('v1.2.3')
-if 'status --porcelain' in command:
-    print(' M example')
-if 'diff --cached --quiet' in command:
-    raise SystemExit(0 if sys.argv[2] == 'notebooks' and os.getenv('DIRTY_SUBMODULE_ONLY') == '1' else 1)
-if command.startswith('rsync ') and os.getenv('FAIL_BUNDLE_UPLOAD') == '1':
-    raise SystemExit(17)
-if command.startswith('rsync ') and sys.argv[-1] == 'argus:/var/www/':
-    entrypoint = Path(sys.argv[-4])
-    marker = Path(sys.argv[-2])
-    manifest = Path(sys.argv[-3])
-    assert marker.name == '.release' and manifest.name == '.release_manifest'
-    assert entrypoint.name == 'deploy.sh' and entrypoint.read_text() == 'server entrypoint'
-    assert json.loads(manifest.read_text())['release_id'] == marker.read_text().strip()
-    if os.getenv('FAIL_METADATA_UPLOAD') == '1':
-        raise SystemExit(17)
-'''
-    for file in [*(binaries / name for name in ('pnpm', 'docker', 'git', 'rsync')),
-                 tmp_path / 'scripts/test-python']:
-        file.write_text(stub)
-        file.chmod(0o755)
+@pytest.mark.parametrize('clean_index', [False, True])
+def test_commit_and_release_modes(deploy, tmp_path, bump, tag, maintenance, clean_index):
     args = ([bump] if bump else []) + ['-m', 'Release message']
     if maintenance:
         args.append('--maintenance')
-    result = subprocess.run(['bash', str(tmp_path / 'deploy.sh'), *args],
-                            env={**os.environ, 'PATH': str(binaries) + os.pathsep + os.environ['PATH'],
-                                 'CHECK_LOG': str(log), 'DIRTY_SUBMODULE_ONLY': str(int(dirty_submodule_only)),
-                                 'FAIL_BUNDLE_UPLOAD': str(int(tag == 'upload-failure')),
-                                 'FAIL_METADATA_UPLOAD': str(int(tag == 'manifest-upload-failure'))},
-                            capture_output=True, text=True)
-    if tag in ('upload-failure', 'manifest-upload-failure'):
-        assert result.returncode == 17, result.stdout + result.stderr
-        commands = log.read_text().splitlines()
-        if tag == 'upload-failure':
-            assert commands[-1].endswith(f'release-bundle/ argus:/var/www/incoming/{artifact_id}/')
-        else:
-            assert commands[-1].endswith('.release argus:/var/www/')
-        assert not any(command.startswith(('git tag -a ', 'git push ')) for command in commands)
-        return
-    assert result.returncode == 0, result.stdout + result.stderr
-    commands = log.read_text().splitlines()
+    result, commands = deploy(*args, clean_index=clean_index)
+    assert result.returncode == 0, result.stderr
     assert commands[:len(CHECKS)] == CHECKS
     for repo in ('notebooks', 'packages/forecast-core', 'packages/intelligence-core', '.'):
-        assert (f'git -C {repo} commit -m Release message' in commands) == (repo != 'notebooks' or not dirty_submodule_only)
+        assert (f'git -C {repo} commit -m Release message' in commands) == (repo != 'notebooks' or not clean_index)
         assert f'git -C {repo} push origin HEAD' in commands
+
     uploads = [command for command in commands if command.startswith('rsync ')]
-    if tag:
-        assert len(uploads) == 2
-        assert uploads[0].endswith(f'release-bundle/ argus:/var/www/incoming/{artifact_id}/')
-        assert uploads[1].endswith('.release argus:/var/www/')
-        assert '.release_manifest ' in uploads[1]
-        assert 'release-bundle/deploy.sh ' in uploads[1]
-        assert commands[-2:] == [f'git tag -a {tag} -m Release message',
-                                 f'git push origin {tag}']
-    else:
+    if not tag:
         assert not uploads
         assert not any(command.startswith(('git tag', 'git push origin v')) for command in commands)
+        return
+
+    releases = tmp_path / 'tmp/releases'
+    bundle = releases / 'test-bundle'
+    for name in ('demo', 'metrics', 'models'):
+        assert (bundle / 'data' / name / 'example').read_text() == name
+    assert (bundle / '.release').read_text() == f'MAINTENANCE={str(maintenance).lower()}\n'
+    assert uploads == [f'rsync -avzh --mkpath {bundle}/ argus:/var/www/releases/test-bundle/']
+    assert commands[-2:] == [f'git tag -a {tag} -m Release message', f'git push origin {tag}']
+
+
+def test_upload_failure_prevents_release_tag(deploy):
+    result, commands = deploy('patch', '-m', 'Release', fail_upload='bundle')
+    assert result.returncode == 17, result.stderr
+    assert commands[-1].endswith('argus:/var/www/releases/test-bundle/')
+    assert not any(command.startswith(('git tag -a ', 'git push origin v')) for command in commands)

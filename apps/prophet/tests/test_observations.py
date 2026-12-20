@@ -5,10 +5,9 @@ from unittest.mock import Mock
 import httpx
 import pandas as pd
 import pytest
-from clio_contracts.observation import Observation, ObservationPoint
-from clio_contracts.observationcatalog import MODEL_INPUT_METRICS
 from forecast.calculation import ForecastResult
 from forecast.inputs import ForecastInputs
+from forecast.observation import Observation, ObservationPoint
 from prophet.services.inputs import loader as observations
 
 NOW = datetime(2026, 9, 12, 12, tzinfo=UTC)
@@ -69,7 +68,7 @@ def test_reads_generic_resources_and_owns_history_windows(monkeypatch):
     assert calls[0].url.params['from'] == f'{NOW-timedelta(days=60):%Y-%m-%dT%H:%M:%SZ}'
     assert calls[0].url.params['to'] == '2026-09-12T12:00:00.000001Z'
     assert calls[0].url.path.endswith('/history')
-    assert calls[0].url.params['metrics'] == ','.join(MODEL_INPUT_METRICS)
+    assert calls[0].url.params['metrics'] == 'bx,by,bz,v,n,t,kp,dst,ap,f10_7'
     geomagnetic = load_inputs('geomagnetic-activity', shared)
     assert geomagnetic.geomagnetic_history.prior[0].kp == 3.67
     for product in ('solar-wind-density', 'solar-wind-temperature', 'hmf'):
@@ -81,7 +80,7 @@ def test_reads_generic_resources_and_owns_history_windows(monkeypatch):
     assert calls[1].url.params['from'] == f'{NOW-timedelta(days=29):%Y-%m-%dT%H:%M:%SZ}'
     assert calls[1].url.params['to'] == '2026-09-12T12:00:00Z'
     assert set(calls[1].url.params) == {'from', 'to', 'metrics'}
-    assert calls[1].url.params['metrics'] == ','.join(MODEL_INPUT_METRICS)
+    assert calls[1].url.params['metrics'] == 'bx,by,bz,v,n,t,kp,dst,ap,f10_7'
     radiation = load_inputs('solar-radiation', shared)
     assert radiation.as_of == NOW
     assert calls[2].url.params['observation'] == 'goes'
@@ -284,11 +283,23 @@ def test_selected_product_uses_one_snapshot(monkeypatch, selection, artifacts):
 
 
 def test_catalog_matches_public_contract():
-    from common.schemas.forecast_release import PRODUCT_ARTIFACTS
+    from prophet.schemas.forecast_release import PRODUCT_ARTIFACTS
     from prophet.services.generation.products import PRODUCTS
     assert set(PRODUCTS) == set(PRODUCT_ARTIFACTS)
     for name, product in PRODUCTS.items():
         assert product.artifacts == PRODUCT_ARTIFACTS[name]
+
+
+def test_go_publications_match_versioned_release_artifacts():
+    import json
+    from pathlib import Path
+
+    from prophet.schemas.forecast_release import RELEASE_ARTIFACTS
+
+    catalog = Path(__file__).parents[1] / 'api-go/internal/publicforecast/catalog.json'
+    products = json.loads(catalog.read_text())['products']
+    assert {item['name']: tuple(item.get('artifacts') or [v['artifact'] for v in item['variables']])
+            for item in products} == RELEASE_ARTIFACTS
 
 
 def test_temperature_verification_uses_hourly_observations():
@@ -361,7 +372,7 @@ def test_published_means_are_read_without_a_time_window():
     def handler(request):
         assert set(request.url.params) == {'metrics'}
         return httpx.Response(200, json={'success': True, 'data': {'samples': {
-            'f10_7_81mean': {'value': 125., 'observed_at': NOW.isoformat()},
+            'f10_7_81mean': {'value': 125., 'observed_at': NOW.isoformat(), 'extra': 42},
             's10_81mean': {'value': 112., 'observed_at': newer.isoformat()},
             'm10_81mean': {'value': 105., 'observed_at': older.isoformat()},
             'y10_81mean': {'value': None, 'observed_at': NOW.isoformat()},

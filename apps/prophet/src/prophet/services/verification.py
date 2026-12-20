@@ -14,8 +14,6 @@ from time import monotonic
 
 import httpx
 import pandas as pd
-from common.config import get_config
-from common.schemas.forecast_release import PRODUCT_ARTIFACTS
 from forecast.evaluation import TARGETS, match_observations, score, validate_predictions
 from sqlalchemy import bindparam, text
 from sqlalchemy.dialects.postgresql import JSONB
@@ -24,6 +22,7 @@ from prophet.config import load_config
 from prophet.db.locks import transaction
 from prophet.db.session import get_db_session
 from prophet.execution import before_dispatch, execute
+from prophet.schemas.forecast_release import PRODUCT_ARTIFACTS
 from prophet.services.generation.products import VERIFIED_PRODUCTS as PRODUCTS
 from prophet.services.inputs.observations import read_hourly_history
 from prophet.services.releases.artifact_objects import ArtifactObjectReadError
@@ -120,7 +119,8 @@ async def pending_releases(session, products: tuple[str, ...], start: datetime, 
 async def verify(selection='solar-wind-speed', *, writer, now=None, deadline=None):
     if selection not in (*PRODUCTS, 'all'):
         raise ValueError('Select a supported product')
-    days = load_config().verification_days
+    config = load_config()
+    days = config.verification_days
     now = now or datetime.now(UTC)
     if now.utcoffset() is None:
         raise ValueError('now must include timezone')
@@ -133,10 +133,8 @@ async def verify(selection='solar-wind-speed', *, writer, now=None, deadline=Non
                'source': OBSERVATION_SOURCE}
     if not releases:
         return summary
-    from clio_contracts.clio_config import Retention
-
-    retention = Retention.model_validate(get_config().project_config.get('clio', {}).get('retention', {})).normalized_days
-    cutoff = now.astimezone(UTC) - timedelta(days=retention)
+    # Freeze older evidence when rechecking long verification windows.
+    cutoff = now.astimezone(UTC) - timedelta(days=config.verification_refresh_days)
     retained_from = cutoff.replace(minute=0, second=0, microsecond=0)
     if retained_from < cutoff:
         retained_from += timedelta(hours=1)

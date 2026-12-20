@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "replay-copy",
+  "name": "January 2026 · Dst fixture",
+  "description": "Second copy of the archived Dst page for navigation tests.",
+  "starts_at": "2026-01-19T19:38:00Z",
+  "generated_at": "2026-12-19T11:58:19.776937+00:00",
+  "replay_offsets": [0, 1],
+  "pages": ["dst"]
+}

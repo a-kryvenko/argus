@@ -1,18 +1,21 @@
 """Adapt a validated Prophet release to the private impact backend."""
+import io
 from concurrent.futures import Future
 from dataclasses import dataclass
-from datetime import UTC, datetime
-import io
+from datetime import UTC, datetime, timedelta
 from threading import Lock
 from uuid import UUID
 
 import pandas as pd
 from common.config import get_config
-from common.density_contract import parse_density_frame
-from common.schemas.atmospheric_density import DensityForecast
-from common.schemas.leo_drag import LeoDragAssessment, LeoDragRequest
+from intelligence_core.api import (
+    DensityForecast,
+    LeoDragAssessment,
+    LeoDragRequest,
+    parse_density_frame,
+)
 
-from intelligence.cli import fetch_release
+from intelligence.forecast_inputs import fetch_release
 
 
 class DragNotReadyError(RuntimeError):
@@ -91,7 +94,7 @@ def _density_input(release, now) -> _DensityInput:
                     else _parse_release(release, max_age_hours=max_age_hours, now=now))
         density = selected.density
         if (selected.published_at > now or density.issue_time > now
-                or now - density.issue_time > pd.Timedelta(hours=max_age_hours)):
+                or now - density.issue_time > timedelta(hours=max_age_hours)):
             raise ValueError('Future or stale density release')
     except Exception:
         raise DragNotReadyError('Atmospheric density or impact backend is not ready') from None
@@ -106,7 +109,7 @@ def assess_drag(request: LeoDragRequest, *, release=None) -> LeoDragAssessment:
     now = datetime.now(UTC)
     selected = _density_input(release, now)
     try:
-        from intelligence_core.api import assess_density, ModelDomainError
+        from intelligence_core.api import ModelDomainError, assess_density
     except Exception:
         raise DragNotReadyError('Atmospheric density or impact backend is not ready') from None
     try:

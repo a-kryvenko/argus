@@ -4,14 +4,13 @@ import os
 import shlex
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB_FILE = 'apps/web/src/chart with spaces.tsx'
-CATALOG = 'packages/clio-contracts/src/clio_contracts/observationcatalog/catalog.go'
+CATALOG = 'apps/clio/src/clio/observationcatalog/catalog.go'
 
 
 def git(repo: Path, *args: str) -> None:
@@ -30,6 +29,7 @@ def repo(tmp_path, monkeypatch):
     monkeypatch.setenv('GIT_CONFIG_NOSYSTEM', '1')
     repo = tmp_path / 'project with spaces'
     repo.mkdir()
+    (repo / '.argus-mode').write_text('dev\n')
     shutil.copy2(ROOT / '.gitignore', repo / '.gitignore')
     shutil.copy2(ROOT / 'dev', repo / 'dev')
     shutil.copytree(
@@ -78,35 +78,42 @@ def test_web_explanation_covers_each_worktree_state_without_running_pnpm(repo, s
     assert not (repo.parent / 'calls').exists()
 
 
-def test_dashboard_page_selects_browser_checks(repo):
-    page = repo / 'apps/web/src/app/dashboard/login/page.tsx'
-    page.parent.mkdir(parents=True)
-    page.touch()
+def test_check_excludes_test_runners_and_keeps_static_checks(repo):
+    for path in (
+        'apps/web/src/app/dashboard/login/page.tsx',
+        'apps/clio/src/clio/worker.py',
+        'apps/clio/tests/test_worker.py',
+        'apps/api/main.go',
+        'uv.lock',
+        'tools/architecture/build-architecture',
+    ):
+        source = repo / path
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text('changed')
     result = check(repo, '--explain')
     assert result.returncode == 0, result.stderr
-    assert 'pnpm --filter web test:dashboard' in result.stdout
-
-
-def test_change_to_shared_catalog_includes_both_go_readers(repo):
-    (repo / CATALOG).unlink()
-    result = check(repo, '--explain')
-    assert result.returncode == 0, result.stderr
-    for module in ('apps/clio/api-go', 'apps/api/api-go'):
-        assert module in result.stdout
+    commands = [shlex.split(line[4:]) for line in result.stdout.splitlines() if line.startswith('  $ ')]
+    assert not any({'pytest', 'test', 'test:dashboard', './scripts/test-python'} & set(cmd) for cmd in commands)
+    assert ['uv', 'lock', '--check', '--project', '.'] in commands
+    assert ['pnpm', '--filter', 'web', 'check-types'] in commands
+    assert ['go', '-C', 'apps/api', 'vet', '.'] in commands
+    assert any(cmd[-2:] == ['clio.contracts', '--check'] for cmd in commands)
+    assert any('ruff' in cmd and 'apps/clio/tests/test_worker.py' in cmd for cmd in commands)
+    assert ['./dev', 'build', 'docs', '--check'] in commands
 
 
 def test_rename_checks_both_owners(repo):
-    dest = 'apps/api/api-go/chart.go'
+    dest = 'apps/api/chart.go'
     (repo / dest).parent.mkdir(parents=True)
     git(repo, 'mv', WEB_FILE, dest)
     result = check(repo, '--explain')
     assert result.returncode == 0, result.stderr
     assert 'pnpm --filter web check-types' in result.stdout
-    assert 'go -C apps/api/api-go test ./...' in result.stdout
+    assert 'go -C apps/api vet .' in result.stdout
 
 
-def test_lint_uses_existing_changed_files_and_go_packages_before_tests(repo):
-    module = repo / 'apps/api/api-go'
+def test_lint_uses_existing_changed_files_and_go_packages(repo):
+    module = repo / 'apps/api'
     for package in ('history', 'unchanged', 'removed'):
         (module / package).mkdir(parents=True)
         (module / package / 'reader.go').write_text(f'package {package}\n')
@@ -137,79 +144,7 @@ def test_lint_uses_existing_changed_files_and_go_packages_before_tests(repo):
     vet = vets[0]
     assert any(arg.endswith('history') for arg in vet)
     assert './...' not in vet
-    unit_test = next(command for command in commands if 'test' in command)
-    assert max(commands.index(linter) for linter in (ruff, vet, eslint)) < commands.index(unit_test)
     assert not (repo.parent / 'calls').exists()
-
-
-def test_shared_forecast_catalog_checks_python_and_go_consumers(repo):
-    catalog = repo / 'packages/common/src/common/publicforecast/catalog.json'
-    catalog.parent.mkdir(parents=True)
-    catalog.write_text('{}')
-    result = check(repo, '--explain')
-    assert result.returncode == 0, result.stderr
-    for module in ('packages/common/src/common/publicforecast', 'apps/prophet/api-go', 'apps/api/api-go'):
-        assert f'go -C {module} test ./...' in result.stdout
-    assert '--project packages/common' in result.stdout
-    assert '--project apps/prophet' in result.stdout
-
-
-@pytest.mark.parametrize(('path', 'projects', 'unrelated'), [
-    ('apps/clio/src/clio/worker.py', ('apps/clio',), 'apps/api'),
-    ('packages/forecast/src/forecast/model.py', ('packages/forecast', 'apps/prophet'), 'apps/clio'),
-])
-def test_python_source_checks_affected_projects_and_architecture(repo, path, projects, unrelated):
-    source = repo / path
-    source.parent.mkdir(parents=True)
-    source.touch()
-    result = check(repo, '--explain')
-    assert result.returncode == 0, result.stderr
-    for project in projects:
-        assert f'--project {project}' in result.stdout
-        assert f'{project}/tests' in result.stdout
-    assert '--project tests/runtime' in result.stdout
-    assert 'tests/architecture/test_boundaries.py' in result.stdout
-    assert f'--project {unrelated}' not in result.stdout
-
-
-def test_change_to_one_python_test_runs_that_file(repo):
-    test = repo / 'apps/clio/tests/test_worker.py'
-    test.parent.mkdir(parents=True)
-    test.touch()
-    result = check(repo, '--explain')
-    assert result.returncode == 0, result.stderr
-    commands = [line for line in result.stdout.splitlines() if ' -m pytest ' in line]
-    assert len(commands) == 1
-    assert '--project apps/clio' in commands[0]
-    args = shlex.split(commands[0])
-    assert 'apps/clio/tests/test_worker.py' in args
-    assert 'apps/clio/tests' not in args
-
-
-@pytest.mark.parametrize('service', ['api', 'clio', 'intelligence', 'prophet'])
-@pytest.mark.parametrize('name', ['pyproject.toml', 'uv.lock'])
-def test_service_dependencies_select_isolation_checks(repo, service, name):
-    manifest = repo / 'apps' / service / name
-    manifest.parent.mkdir(parents=True)
-    manifest.touch()
-    result = check(repo, '--explain')
-    assert result.returncode == 0, result.stderr
-    assert 'tests/architecture/test_isolation.py' in result.stdout
-
-
-def test_success_summary_when_pytest_skips_all_tests(repo):
-    test = repo / 'tests/integration/test_missing_resource.py'
-    test.parent.mkdir(parents=True)
-    test.write_text('import pytest\n\ndef test_missing_resource():\n    pytest.skip("fixture unavailable")\n')
-    uv = repo.parent / 'uv'
-    uv.write_text('#!/bin/sh\n'
-                  'if [ "$1" = tool ]; then exit 0; fi\n'
-                  f'exec {shlex.quote(sys.executable)} -m pytest -q {test.relative_to(repo)}\n')
-    uv.chmod(0o755)
-    result = check(repo)
-    assert result.returncode == 0, result.stderr
-    assert '1 skipped' in result.stdout
-    assert result.stdout.splitlines()[-1] == 'All selected commands exited successfully.'
 
 
 def test_base_includes_branch_and_local_work_but_excludes_base_only_changes(repo):
@@ -243,7 +178,7 @@ def test_web_command_failure_is_reported(repo):
     assert (repo.parent / 'calls').read_text().strip()
 
 
-def test_failed_web_lint_stops_before_types_and_tests(repo):
+def test_failed_web_lint_stops_before_types(repo):
     (repo / WEB_FILE).write_text('export const chart = 2;\n')
     result = check(repo)
     assert result.returncode == 9, result.stderr
@@ -271,3 +206,26 @@ def test_gofmt_findings_fail_check_without_editing_source_or_running_go(repo):
     assert 'gofmt' in result.stdout + result.stderr
     assert source.read_text() == unformatted
     assert not (repo.parent / 'calls').exists()
+
+
+@pytest.mark.parametrize('scope', ['api', 'backend', 'all'])
+def test_scopes_select_go_and_python_suites(repo, scope):
+    go = repo.parent / 'go'
+    go.write_text('#!/bin/sh\necho "$@" >> "$PNPM_CALLS"\n')
+    go.chmod(0o755)
+    uv = repo.parent / 'uv'
+    uv.write_text('#!/bin/sh\necho "$@" >> "$PNPM_CALLS"\nexit 17\n')
+    uv.chmod(0o755)
+
+    result = subprocess.run([str(repo / 'dev'), 'test', scope], cwd=repo, check=False)
+    assert result.returncode == (0 if scope == 'api' else 17)
+    expected = []
+    if scope in ('api', 'all'):
+        expected.extend([
+            '-C apps/api test ./...',
+            '-C apps/clio/api-go test ./...',
+            '-C apps/prophet/api-go test ./...',
+        ])
+    if scope in ('backend', 'all'):
+        expected.append('sync --locked --project packages/common --group test')
+    assert (repo.parent / 'calls').read_text().splitlines() == expected

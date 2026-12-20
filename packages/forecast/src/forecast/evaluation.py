@@ -2,8 +2,7 @@
 import numpy as np
 import pandas as pd
 
-from common.schemas.forecast_release import PREDICTION_COLUMNS
-
+from forecast.predictions import PREDICTION_COLUMNS
 
 TARGETS = {
     'plasma_speed_quantile': 'v', 'plasma_speed_threshold': 'v',

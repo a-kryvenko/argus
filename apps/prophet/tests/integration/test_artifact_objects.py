@@ -8,11 +8,11 @@ from unittest.mock import AsyncMock
 
 import pytest
 from botocore.exceptions import ClientError
-from clio_contracts.observation import Observation
 from common import config as common_config
 from common.data import datamanager
-from common.schemas.solar_wind_events import SolarWindEventForecast
 from forecast.inputs import ForecastInputs
+from forecast.observation import Observation
+from forecast.solar_wind_events import SolarWindEventForecast
 from prophet.services import summary, verification
 from prophet.services.generation import cycle
 from prophet.services.generation.service import GenerationFailed

@@ -19,7 +19,7 @@ __all__ = ['database']
 @pytest.fixture
 def recorder_database(database, forecast_s3, monkeypatch, tmp_path):
     dsn, passwords, environment = database
-    migrate(environment)
+    migrate(environment, domains=('clio', 'prophet'))
     for key, value in environment.items():
         if key.startswith('PROPHET_DB_') or key == 'ARGUS_WORKDIR':
             monkeypatch.setenv(key, value)
@@ -74,16 +74,16 @@ async def store_density(run, issue: datetime) -> None:
 
 
 def product_artifacts(names=('dst_quantile',), issue='2026-09-13T00:00:00+00:00'):
-    from common.schemas.forecast_release import PREDICTION_COLUMNS
+    from forecast.predictions import PREDICTION_COLUMNS
     from prophet.services.generation.calculation import Artifact
     valid = (datetime.fromisoformat(issue) + timedelta(hours=1)).isoformat()
     for name in names:
         if name == 'solar_wind_events':
             from pathlib import Path
 
-            from clio_contracts.observation import Observation
-            from clio_contracts.solar_wind_events import EventInputs
+            from forecast.event_inputs import EventInputs
             from forecast.inputs import ForecastInputs
+            from forecast.observation import Observation
             from prophet.services.generation.calculation import (
                 CalculationRequest,
                 calculate_product,

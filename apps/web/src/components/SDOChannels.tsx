@@ -3,12 +3,11 @@
 import { useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { LoaderCircle, Play, X } from 'lucide-react';
-import observationCatalog from '../../../../packages/clio-contracts/src/clio_contracts/observationcatalog/catalog.json';
 import styles from './sdo.module.css';
 
 type ImageAsset = { asset_id: string; urls: Record<string, string> };
 type SolarImage = ImageAsset & { channel: string };
-const channels = observationCatalog.sdo_channels.filter(channel => channel.browse).map(channel => channel.id);
+const expectedChannelCount = 9;
 const small = [128, 256, 512];
 const large = [1024, 2048, 4096];
 const url = (image: SolarImage, size: number, format: string) => {
@@ -87,6 +86,8 @@ export default function SDOChannels({ assets, onViewerOpenChange }: { assets: Re
   const [selected, setSelected] = useState<SolarImage | null>(null);
   const [unavailable, setUnavailable] = useState<string | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
+  const channels = Object.keys(assets).sort((a, b) => Number(a) - Number(b));
+  if (channels.length !== expectedChannelCount) return null;
   const images = channels.flatMap(channel => {
     const asset = assets[channel];
     return asset?.urls['jpg.256'] && asset.urls['webp.256'] ? [{ channel, ...asset }] : [];

@@ -1,0 +1,39 @@
+[project]
+name = "dashboard"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  "alembic>=1.16,<2",
+  "anyio>=4,<5",
+  "fastapi>=0.115",
+  "uvicorn>=0.30",
+  "httpx>=0.28,<1",
+  "common[sentry]", "gic",
+  "sentry-sdk>=2.61.1",
+  "pydantic>=2.13.4",
+  "sqlalchemy[asyncio]>=2.0,<3",
+  "psycopg[binary]>=3.2,<4",
+]
+
+[project.scripts]
+dashboard = "dashboard.cli:main"
+
+[tool.uv.sources]
+common = { path = "../../packages/common", editable = true }
+gic = { path = "../../packages/gic", editable = true }
+
+[tool.uv.workspace]
+members = []
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+dashboard = ["db/migrations/script.py.mako"]
+
+[dependency-groups]
+test = ["pytest>=8,<10", "pytest-xdist>=3,<4", "httpx2"]

@@ -9,10 +9,10 @@ from pathlib import Path
 import pandas as pd
 import pytest
 import yaml
-from clio_contracts.observation import Observation
-from common.schemas.forecast_release import ForecastArtifact
 from forecast.inputs import ForecastInputs
+from forecast.observation import Observation
 from forecast.observation_inputs import SourceMeasurement
+from prophet.schemas.forecast_release import ForecastArtifact
 from prophet.services.generation import calculation, models
 from prophet.services.generation.f107 import DailyF107Forecaster
 from prophet.services.generation.products import PRODUCTS

@@ -7,6 +7,7 @@ import { EmptyState, Message, Pending } from '@/app/dashboard/_components/presen
 import { PageAction, PageHeader } from '@/components/ui/Page';
 import { formatForecastTime } from '@/forecast/format';
 import { cn } from '@/app/dashboard/_lib/classes';
+import referenceRiskModel from '../../../../../configs/models/gic-reference-line-v1.json';
 import GicForecastView from './GicForecastView';
 import GicReferenceLine, { referenceLineMethod, type ReferenceLineSnapshot } from './GicReferenceLine';
 import HistoryChart, { historyMinutes, utcClock } from './HistoryChart';
@@ -68,7 +69,7 @@ export default function GicRiskView({ endpoint }: { endpoint: GicEndpoint }) {
         actions={<PageAction href="/access">Get access</PageAction>} />
       : <PageHeader title="Power-grid GIC"
         description="Estimated geomagnetically induced current in the reference western Montana line, with live magnetometer observations." />}
-    <GicForecastView outlook={outlook} />
+    <GicForecastView outlook={outlook} station={referenceRiskModel.provenance.magnetometer.name} />
     {loading && <Pending label="Loading magnetometer observations…" />}
     {failed && <Message>{data ? 'Refresh failed. The last available observation history is shown.' : 'Magnetometer data could not be loaded. Retrying automatically.'}</Message>}
     {!loading && <GicReferenceLine snapshot={data} failed={failed} />}

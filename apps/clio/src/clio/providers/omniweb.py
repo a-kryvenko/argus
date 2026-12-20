@@ -91,7 +91,7 @@ def fetch_history(start_date: datetime, end_date: datetime) -> pd.DataFrame:
     # malformed/error responses must still fail visibly.
     message = ' '.join(unescape(re.sub(r'<[^>]*>', ' ', response.text)).split())
     coverage = re.search(
-        r'INVALID (?:START|END) DATE,\s*correct range:\s*(\d{8})\s*-\s*(\d{8})',
+        r'INVALID (?:START|END|STOP) DATE,\s*correct range:\s*(\d{8})\s*-\s*(\d{8})',
         message, re.IGNORECASE)
     if coverage:
         lower, upper = coverage.groups()

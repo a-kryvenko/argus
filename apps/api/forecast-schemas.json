@@ -1,0 +1,2161 @@
+{
+  "ArrivalSourceReceipt": {
+    "properties": {
+      "poll_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "received_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "sha256": {
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "poll_id",
+      "sha256",
+      "received_at"
+    ],
+    "type": "object"
+  },
+  "BinaryForecast": {
+    "properties": {
+      "probability": {
+        "description": "Probability of value >= threshold, from 0 to 1 (not percent).",
+        "format": "double",
+        "type": "number"
+      },
+      "threshold": {
+        "description": "Inclusive threshold in the parent variable's units.",
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "threshold",
+      "probability"
+    ],
+    "type": "object"
+  },
+  "BinaryMetricsPoint": {
+    "properties": {
+      "average_precision": {
+        "description": "Average precision summarizing precision and recall; higher is better. Null when unavailable.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "brier_score": {
+        "description": "Mean squared error of event probabilities; lower is better. Null when unavailable.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "heidke_skill_score": {
+        "description": "Classification skill relative to chance agreement; 1 is perfect, 0 means no skill over chance. Null when unavailable.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "lead_hours": {
+        "description": "Number of hours between forecast issuance (issue_time) and the time being predicted (valid_time).",
+        "format": "int64",
+        "type": "integer"
+      },
+      "reliability": {
+        "description": "Calibration points comparing predicted probabilities with observed frequencies; empty when unavailable.",
+        "items": {
+          "$ref": "#/components/schemas/ReliabilityPoint"
+        },
+        "type": "array"
+      },
+      "roc_auc": {
+        "description": "Area under the ROC curve; higher is better. Null when unavailable.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "threat_score": {
+        "description": "Hits divided by hits + misses + false alarms (critical success index). Null when unavailable.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "lead_hours"
+    ],
+    "type": "object"
+  },
+  "BinaryMetricsSeries": {
+    "properties": {
+      "by_lead_hour": {
+        "description": "Threshold metrics grouped by forecast lead time in hours.",
+        "items": {
+          "$ref": "#/components/schemas/BinaryMetricsPoint"
+        },
+        "type": "array"
+      },
+      "operator": {
+        "default": "gte",
+        "description": "gte means the event is variable value >= threshold.",
+        "enum": [
+          "gte"
+        ],
+        "type": "string"
+      },
+      "threshold": {
+        "description": "Event threshold in the variable's units; see the endpoint's product table.",
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "threshold",
+      "by_lead_hour"
+    ],
+    "type": "object"
+  },
+  "CMEEnsembleForecast": {
+    "properties": {
+      "analysis_sha256": {
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "arrival_count": {
+        "format": "int64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "arrival_feature": {
+        "default": "cme_leading_edge",
+        "enum": [
+          "cme_leading_edge"
+        ],
+        "type": "string"
+      },
+      "arrival_q10": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "arrival_q50": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "arrival_q90": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "arrival_within_horizon_count": {
+        "format": "int64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "available_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "calibrated": {
+        "default": false,
+        "enum": [
+          false
+        ],
+        "type": "boolean"
+      },
+      "cme_id": {
+        "type": "string"
+      },
+      "earth_distance_at_median_km": {
+        "exclusiveMinimum": 0,
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "ensemble_size": {
+        "exclusiveMinimum": 0,
+        "format": "int64",
+        "type": "integer"
+      },
+      "forecast_id": {
+        "type": "string"
+      },
+      "future_arrival_count": {
+        "format": "int64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "geometric_hit_count": {
+        "format": "int64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "geometric_hit_fraction": {
+        "format": "double",
+        "maximum": 1,
+        "minimum": 0,
+        "type": "number"
+      },
+      "initial_parameters": {
+        "additionalProperties": {
+          "format": "double",
+          "type": "number"
+        },
+        "type": "object"
+      },
+      "initial_time": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "model_version": {
+        "default": "argus-dbem-v1",
+        "enum": [
+          "argus-dbem-v1"
+        ],
+        "type": "string"
+      },
+      "policy": {
+        "additionalProperties": {},
+        "type": "object"
+      },
+      "potential_interaction_ids": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "quantile_kind": {
+        "default": "uncalibrated_conditional_ensemble",
+        "enum": [
+          "uncalibrated_conditional_ensemble"
+        ],
+        "type": "string"
+      },
+      "right_censored_count": {
+        "format": "int64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "seed": {
+        "format": "int64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "source_poll_id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "source_sha256": {
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "speed_q10_km_s": {
+        "exclusiveMinimum": 0,
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "speed_q50_km_s": {
+        "exclusiveMinimum": 0,
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "speed_q90_km_s": {
+        "exclusiveMinimum": 0,
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "status": {
+        "enum": [
+          "geometric_miss",
+          "right_censored",
+          "expected",
+          "elapsed",
+          "timing_straddles_issue"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "forecast_id",
+      "cme_id",
+      "source_poll_id",
+      "source_sha256",
+      "analysis_sha256",
+      "available_at",
+      "initial_time",
+      "initial_parameters",
+      "policy",
+      "seed",
+      "ensemble_size",
+      "geometric_hit_count",
+      "geometric_hit_fraction",
+      "arrival_count",
+      "right_censored_count",
+      "future_arrival_count",
+      "arrival_within_horizon_count",
+      "status"
+    ],
+    "type": "object"
+  },
+  "CMESpeedOutlook": {
+    "properties": {
+      "as_of": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "background_model": {
+        "additionalProperties": {},
+        "type": "object"
+      },
+      "conditional_on_impact": {
+        "default": true,
+        "enum": [
+          true
+        ],
+        "type": "boolean"
+      },
+      "events": {
+        "items": {
+          "additionalProperties": {},
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "excluded_events": {
+        "items": {
+          "additionalProperties": {},
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "integrated_into_speed": {
+        "default": false,
+        "type": "boolean"
+      },
+      "model_sha256": {
+        "pattern": "^[0-9a-f]{64}$",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "model_version": {
+        "type": "string"
+      },
+      "points": {
+        "items": {
+          "$ref": "#/components/schemas/CMESpeedPoint"
+        },
+        "type": "array"
+      },
+      "reason": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "scenario_kind": {
+        "default": "conditional_scenarios_not_quantiles",
+        "enum": [
+          "conditional_scenarios_not_quantiles"
+        ],
+        "type": "string"
+      },
+      "state": {
+        "enum": [
+          "available",
+          "partial",
+          "unavailable"
+        ],
+        "type": "string"
+      },
+      "units": {
+        "default": "km/s",
+        "enum": [
+          "km/s"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "model_version",
+      "state"
+    ],
+    "type": "object"
+  },
+  "CMESpeedPoint": {
+    "properties": {
+      "scenario_lower": {
+        "format": "double",
+        "minimum": 0,
+        "type": "number"
+      },
+      "scenario_upper": {
+        "format": "double",
+        "minimum": 0,
+        "type": "number"
+      },
+      "speed_background": {
+        "format": "double",
+        "minimum": 0,
+        "type": "number"
+      },
+      "speed_early": {
+        "format": "double",
+        "minimum": 0,
+        "type": "number"
+      },
+      "speed_integrated": {
+        "format": "double",
+        "minimum": 0,
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "speed_late": {
+        "format": "double",
+        "minimum": 0,
+        "type": "number"
+      },
+      "speed_nominal": {
+        "format": "double",
+        "minimum": 0,
+        "type": "number"
+      },
+      "valid_time": {
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "required": [
+      "valid_time",
+      "speed_background",
+      "speed_nominal",
+      "speed_early",
+      "speed_late",
+      "scenario_lower",
+      "scenario_upper"
+    ],
+    "type": "object"
+  },
+  "ContinuousMetrics": {
+    "properties": {
+      "by_lead_hour": {
+        "description": "Quantile/regression metrics grouped by forecast lead time in hours.",
+        "items": {
+          "$ref": "#/components/schemas/ContinuousMetricsPoint"
+        },
+        "type": "array"
+      },
+      "quantiles": {
+        "description": "Evaluated quantile levels as fractions, corresponding to q10, q50 and q90 in the forecast.",
+        "items": {
+          "format": "double",
+          "type": "number"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "quantiles",
+      "by_lead_hour"
+    ],
+    "type": "object"
+  },
+  "ContinuousMetricsPoint": {
+    "properties": {
+      "lead_hours": {
+        "description": "Number of hours between forecast issuance (issue_time) and the time being predicted (valid_time).",
+        "format": "int64",
+        "type": "integer"
+      },
+      "values": {
+        "additionalProperties": {},
+        "description": "Metric names mapped to numeric scores, or null for missing scores. Available names depend on the product's evaluation output.",
+        "type": "object"
+      }
+    },
+    "required": [
+      "lead_hours",
+      "values"
+    ],
+    "type": "object"
+  },
+  "CoronalHoleFrame": {
+    "properties": {
+      "available_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "b0_deg": {
+        "format": "double",
+        "type": "number"
+      },
+      "feature_version": {
+        "default": "euv-dark-unipolar-v1",
+        "enum": [
+          "euv-dark-unipolar-v1"
+        ],
+        "type": "string"
+      },
+      "magnetic_state": {
+        "enum": [
+          "available",
+          "unavailable",
+          "rejected"
+        ],
+        "type": "string"
+      },
+      "observed_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "regions": {
+        "items": {
+          "$ref": "#/components/schemas/CoronalHoleRegion"
+        },
+        "type": "array"
+      },
+      "source_receipts": {
+        "items": {
+          "additionalProperties": {},
+          "type": "object"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "observed_at",
+      "available_at",
+      "b0_deg",
+      "source_receipts",
+      "regions",
+      "magnetic_state"
+    ],
+    "type": "object"
+  },
+  "CoronalHoleRegion": {
+    "properties": {
+      "area_fraction": {
+        "exclusiveMinimum": 0,
+        "format": "double",
+        "maximum": 1,
+        "type": "number"
+      },
+      "classification": {
+        "enum": [
+          "euv_dark_region",
+          "magnetically_supported_candidate"
+        ],
+        "type": "string"
+      },
+      "earth_band_fraction": {
+        "format": "double",
+        "maximum": 1,
+        "minimum": 0,
+        "type": "number"
+      },
+      "east_edge_deg": {
+        "format": "double",
+        "maximum": 60,
+        "minimum": -60,
+        "type": "number"
+      },
+      "latitude_deg": {
+        "format": "double",
+        "maximum": 60,
+        "minimum": -60,
+        "type": "number"
+      },
+      "longitude_deg": {
+        "format": "double",
+        "maximum": 60,
+        "minimum": -60,
+        "type": "number"
+      },
+      "magnetic_unipolarity": {
+        "format": "double",
+        "maximum": 1,
+        "minimum": 0,
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "mean_radial_field_gauss": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "region_id": {
+        "type": "string"
+      },
+      "west_edge_deg": {
+        "format": "double",
+        "maximum": 60,
+        "minimum": -60,
+        "type": "number"
+      }
+    },
+    "required": [
+      "region_id",
+      "longitude_deg",
+      "west_edge_deg",
+      "east_edge_deg",
+      "latitude_deg",
+      "area_fraction",
+      "earth_band_fraction",
+      "classification"
+    ],
+    "type": "object"
+  },
+  "DensityBackground": {
+    "properties": {
+      "dtc_kelvin": {
+        "format": "double",
+        "minimum": 0,
+        "type": "number"
+      },
+      "geomagnetic_ap": {
+        "default": 4,
+        "enum": [
+          4
+        ],
+        "format": "double",
+        "type": "number"
+      },
+      "method": {
+        "enum": [
+          "jb2008_fixed_ap4_v1"
+        ],
+        "type": "string"
+      },
+      "solar_drivers": {
+        "default": "same_as_forecast",
+        "enum": [
+          "same_as_forecast"
+        ],
+        "type": "string"
+      },
+      "spatial_support": {
+        "default": "longitude_mean",
+        "enum": [
+          "longitude_mean"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "method",
+      "dtc_kelvin"
+    ],
+    "type": "object"
+  },
+  "DensityCell": {
+    "properties": {
+      "altitude_km": {
+        "format": "double",
+        "maximum": 2500,
+        "minimum": 90,
+        "type": "number"
+      },
+      "latitude_deg": {
+        "format": "double",
+        "maximum": 90,
+        "minimum": -90,
+        "type": "number"
+      },
+      "rho_kg_m3": {
+        "exclusiveMinimum": 0,
+        "format": "double",
+        "type": "number"
+      },
+      "rho_lon_p10_kg_m3": {
+        "exclusiveMinimum": 0,
+        "format": "double",
+        "type": "number"
+      },
+      "rho_lon_p90_kg_m3": {
+        "exclusiveMinimum": 0,
+        "format": "double",
+        "type": "number"
+      },
+      "rho_reference_kg_m3": {
+        "exclusiveMinimum": 0,
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "altitude_km",
+      "latitude_deg",
+      "rho_kg_m3",
+      "rho_lon_p10_kg_m3",
+      "rho_lon_p90_kg_m3"
+    ],
+    "type": "object"
+  },
+  "DensityForecast": {
+    "properties": {
+      "background_interpolated": {
+        "description": "True when background drivers include gap-filled daily values.",
+        "type": "boolean"
+      },
+      "driver_mode": {
+        "default": "observed_persistence",
+        "enum": [
+          "observed_persistence"
+        ],
+        "type": "string"
+      },
+      "dtc_observed_at": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "geomagnetic_observed_at": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "horizon_hours": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "issue_time": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "meta": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/DensityMetadata",
+            "description": "Density model and background inputs for this forecast."
+          },
+          {
+            "enum": [
+              null
+            ],
+            "type": "null"
+          }
+        ],
+        "description": "Density model and background inputs for this forecast."
+      },
+      "observed_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "predictions": {
+        "items": {
+          "$ref": "#/components/schemas/DensityPoint"
+        },
+        "type": "array"
+      },
+      "reference": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/DensityBackground"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "type": "null"
+          }
+        ]
+      },
+      "target": {
+        "default": "atmospheric-density",
+        "enum": [
+          "atmospheric-density"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "issue_time",
+      "observed_at",
+      "background_interpolated",
+      "horizon_hours",
+      "predictions"
+    ],
+    "type": "object"
+  },
+  "DensityMetadata": {
+    "properties": {
+      "background_interpolated_days": {
+        "additionalProperties": {
+          "items": {
+            "format": "date",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": "object"
+      },
+      "background_mean_observed_at": {
+        "additionalProperties": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "type": "object"
+      },
+      "background_method": {
+        "enum": [
+          "trailing_81_daily_values",
+          "trailing_81_daily_values_linear_gapfill",
+          "published_81_day_mean_persistence"
+        ],
+        "type": "string"
+      },
+      "dtc_method": {
+        "enum": [
+          "causal_dst_ap_v1",
+          null
+        ],
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "geomagnetic_method": {
+        "enum": [
+          "causal_dst_ap_v1",
+          "ap_to_kp_lag3h_mean24h_v1",
+          null
+        ],
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "history_start": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "model": {
+        "default": "JB2008",
+        "enum": [
+          "JB2008",
+          "DTM2020"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "history_start",
+      "background_method",
+      "background_interpolated_days"
+    ],
+    "type": "object"
+  },
+  "DensityPoint": {
+    "properties": {
+      "cells": {
+        "items": {
+          "$ref": "#/components/schemas/DensityCell"
+        },
+        "type": "array"
+      },
+      "lead_hours": {
+        "format": "int64",
+        "maximum": 48,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "valid_time": {
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "required": [
+      "valid_time",
+      "lead_hours",
+      "cells"
+    ],
+    "type": "object"
+  },
+  "EvaluationContext": {
+    "properties": {
+      "label": {
+        "type": "string"
+      },
+      "notes": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "period": {
+        "type": "string"
+      },
+      "sample": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "label",
+      "period",
+      "sample"
+    ],
+    "type": "object"
+  },
+  "FastBtCohort": {
+    "properties": {
+      "by_delay": {
+        "items": {
+          "$ref": "#/components/schemas/FastBtDelay"
+        },
+        "type": "array"
+      },
+      "id": {
+        "type": "string"
+      },
+      "label": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "label",
+      "by_delay"
+    ],
+    "type": "object"
+  },
+  "FastBtDelay": {
+    "properties": {
+      "delay_minutes": {
+        "description": "Simulated L1 delivery delay in minutes.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "targets": {
+        "description": "Number of matched complete native-L1 hours.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "thresholds": {
+        "items": {
+          "$ref": "#/components/schemas/FastBtThreshold"
+        },
+        "type": "array"
+      },
+      "updates": {
+        "description": "Number of target hours updated by the fast Bt model.",
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "delay_minutes",
+      "targets",
+      "updates",
+      "thresholds"
+    ],
+    "type": "object"
+  },
+  "FastBtEvaluation": {
+    "properties": {
+      "cohorts": {
+        "description": "All archived detections and the strict catalog-matched subset.",
+        "items": {
+          "$ref": "#/components/schemas/FastBtCohort"
+        },
+        "type": "array"
+      },
+      "notes": {
+        "description": "Replay timing and alert cutoff assumptions.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "period": {
+        "description": "Period of the archived verification targets.",
+        "type": "string"
+      },
+      "sample": {
+        "description": "Matched target clock and verification horizon.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "period",
+      "sample",
+      "notes",
+      "cohorts"
+    ],
+    "type": "object"
+  },
+  "FastBtScores": {
+    "properties": {
+      "alert_threshold": {
+        "description": "Evaluation probability cutoff, expressed as a fraction.",
+        "format": "double",
+        "type": "number"
+      },
+      "average_precision": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "brier_score": {
+        "format": "double",
+        "type": "number"
+      },
+      "false_alerts": {
+        "description": "Observed non-exceedance hours with an alert.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "hits": {
+        "description": "Observed exceedance hours with an alert.",
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "brier_score",
+      "average_precision",
+      "alert_threshold",
+      "hits",
+      "false_alerts"
+    ],
+    "type": "object"
+  },
+  "FastBtThreshold": {
+    "properties": {
+      "baseline": {
+        "$ref": "#/components/schemas/FastBtScores"
+      },
+      "brier_delta_ci95": {
+        "description": "Paired 95% interval for candidate minus baseline Brier score.",
+        "items": {
+          "format": "double",
+          "type": "number"
+        },
+        "type": "array"
+      },
+      "candidate": {
+        "$ref": "#/components/schemas/FastBtScores"
+      },
+      "observed_events": {
+        "description": "Number of target hours reaching this threshold.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "threshold": {
+        "description": "Inclusive Bt threshold in nT.",
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "threshold",
+      "observed_events",
+      "baseline",
+      "candidate"
+    ],
+    "type": "object"
+  },
+  "FastL1Delay": {
+    "properties": {
+      "ap_mae_delta_ci95": {
+        "description": "Paired 95% interval for candidate minus baseline ap MAE.",
+        "items": {
+          "format": "double",
+          "type": "number"
+        },
+        "type": "array"
+      },
+      "baseline": {
+        "$ref": "#/components/schemas/FastL1Scores",
+        "description": "Scheduled Kp/ap forecast on the same targets."
+      },
+      "candidate": {
+        "$ref": "#/components/schemas/FastL1Scores",
+        "description": "Fast L1 forecast with scheduled fallback."
+      },
+      "delay_minutes": {
+        "description": "Simulated L1 observation delivery delay in minutes.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "kp5_brier_delta_ci95": {
+        "description": "Paired 95% interval for candidate minus baseline Kp ≥ 5 Brier score.",
+        "items": {
+          "format": "double",
+          "type": "number"
+        },
+        "type": "array"
+      },
+      "observed_events": {
+        "description": "Number of target intervals reaching Kp 5.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "targets": {
+        "description": "Number of matched native three-hour target intervals.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "updates": {
+        "description": "Number of intervals updated by the L1 model.",
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "delay_minutes",
+      "targets",
+      "updates",
+      "observed_events",
+      "baseline",
+      "candidate"
+    ],
+    "type": "object"
+  },
+  "FastL1Evaluation": {
+    "properties": {
+      "by_delay": {
+        "description": "Pairwise scores under each simulated observation delay.",
+        "items": {
+          "$ref": "#/components/schemas/FastL1Delay"
+        },
+        "type": "array"
+      },
+      "notes": {
+        "description": "Replay timing and alert threshold assumptions.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "period": {
+        "description": "Period of the archived verification targets.",
+        "type": "string"
+      },
+      "sample": {
+        "description": "Matched target intervals and evaluation horizon.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "period",
+      "sample",
+      "notes",
+      "by_delay"
+    ],
+    "type": "object"
+  },
+  "FastL1Scores": {
+    "properties": {
+      "alert_threshold": {
+        "description": "Evaluation cutoff for P(Kp ≥ 5), expressed as a fraction.",
+        "format": "double",
+        "type": "number"
+      },
+      "ap_coverage_80": {
+        "description": "Observed fraction covered by the Q10–Q90 interval.",
+        "format": "double",
+        "type": "number"
+      },
+      "ap_interval_width_80": {
+        "description": "Mean width of the Q10–Q90 interval in ap units.",
+        "format": "double",
+        "type": "number"
+      },
+      "ap_mae": {
+        "format": "double",
+        "type": "number"
+      },
+      "false_alerts": {
+        "description": "Observed Kp < 5 intervals with an alert.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "hits": {
+        "description": "Observed Kp ≥ 5 intervals with an alert.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "kp4_brier": {
+        "format": "double",
+        "type": "number"
+      },
+      "kp5_brier": {
+        "format": "double",
+        "type": "number"
+      },
+      "kp6_brier": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "kp4_brier",
+      "kp5_brier",
+      "kp6_brier",
+      "ap_mae",
+      "ap_coverage_80",
+      "ap_interval_width_80",
+      "alert_threshold",
+      "hits",
+      "false_alerts"
+    ],
+    "type": "object"
+  },
+  "Forecast": {
+    "properties": {
+      "available_variables": {
+        "description": "Variable names available for this forecast issuance. A particular prediction may contain only a subset.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "cme_speed": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/CMESpeedOutlook",
+            "description": "CME-conditioned speed scenarios from this release; separate from background quantiles and threshold probabilities."
+          },
+          {
+            "enum": [
+              null
+            ],
+            "type": "null"
+          }
+        ],
+        "description": "CME-conditioned speed scenarios from this release; separate from background quantiles and threshold probabilities."
+      },
+      "horizon_hours": {
+        "description": "Largest lead_hours among returned predictions; may be shorter than the product's maximum horizon.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "issue_time": {
+        "description": "Date and time when the forecast was made (ISO 8601).",
+        "format": "date-time",
+        "type": "string"
+      },
+      "meta": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ForecastMetadata",
+            "description": "Units of the reported variables."
+          },
+          {
+            "enum": [
+              null
+            ],
+            "type": "null"
+          }
+        ],
+        "description": "Units of the reported variables."
+      },
+      "predictions": {
+        "description": "Forecast points, each with its own valid_time and lead_hours.",
+        "items": {
+          "$ref": "#/components/schemas/ForecastPoint"
+        },
+        "type": "array"
+      },
+      "target": {
+        "description": "Forecast product identifier; see the endpoint's target list.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "target",
+      "issue_time",
+      "horizon_hours",
+      "available_variables",
+      "predictions"
+    ],
+    "type": "object"
+  },
+  "ForecastMetadata": {
+    "properties": {
+      "variables": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/ForecastVariableMetadata"
+        },
+        "type": "object"
+      }
+    },
+    "required": [
+      "variables"
+    ],
+    "type": "object"
+  },
+  "ForecastMetrics": {
+    "properties": {
+      "evaluation": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/EvaluationContext"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "type": "null"
+          }
+        ]
+      },
+      "fast_bt_evaluation": {
+        "$ref": "#/components/schemas/FastBtEvaluation",
+        "description": "Matched archive evaluation for rapid Bt updates after an L1 trigger."
+      },
+      "fast_l1_evaluation": {
+        "$ref": "#/components/schemas/FastL1Evaluation",
+        "description": "Matched archive evaluation for rapid Kp/ap updates after an L1 trigger."
+      },
+      "meta": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ForecastMetadata",
+            "description": "Units of the reported variables."
+          },
+          {
+            "enum": [
+              null
+            ],
+            "type": "null"
+          }
+        ],
+        "description": "Units of the reported variables."
+      },
+      "target": {
+        "description": "Forecast product identifier; see the endpoint's target list.",
+        "type": "string"
+      },
+      "variables": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/VariableMetrics"
+        },
+        "description": "Metrics keyed by variable name. See the endpoint's product table for names and units. Variables without available metrics are omitted.",
+        "type": "object"
+      }
+    },
+    "required": [
+      "target",
+      "variables"
+    ],
+    "type": "object"
+  },
+  "ForecastPoint": {
+    "properties": {
+      "lead_hours": {
+        "description": "Number of hours between forecast issuance (issue_time) and the time being predicted (valid_time).",
+        "format": "int64",
+        "type": "integer"
+      },
+      "update_issued_at": {
+        "description": "Issue time of a fast L1 update applied to this Kp/ap interval (ISO 8601).",
+        "format": "date-time",
+        "type": "string"
+      },
+      "valid_time": {
+        "description": "Date and time for which the forecast predicts values (ISO 8601).",
+        "format": "date-time",
+        "type": "string"
+      },
+      "variables": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/VariableForecast"
+        },
+        "description": "Values keyed by variable name. See the endpoint's product table for the variables and units supported by each target. Only available variables are included; individual forecast points may contain a subset.",
+        "type": "object"
+      }
+    },
+    "required": [
+      "valid_time",
+      "lead_hours",
+      "variables"
+    ],
+    "type": "object"
+  },
+  "ForecastVariableMetadata": {
+    "properties": {
+      "unit": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "unit"
+    ],
+    "type": "object"
+  },
+  "ForecastVerification": {
+    "properties": {
+      "days": {
+        "default": 30,
+        "format": "int64",
+        "type": "integer"
+      },
+      "end": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "groups": {
+        "items": {
+          "$ref": "#/components/schemas/VerificationGroup"
+        },
+        "type": "array"
+      },
+      "product": {
+        "type": "string"
+      },
+      "protocol": {
+        "default": "published-hourly-v1",
+        "enum": [
+          "published-hourly-v1"
+        ],
+        "type": "string"
+      },
+      "start": {
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "required": [
+      "product",
+      "start",
+      "end"
+    ],
+    "type": "object"
+  },
+  "HSSForecast": {
+    "properties": {
+      "arrival_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "arrival_window_end": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "arrival_window_start": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "attribution": {
+        "default": "candidate",
+        "enum": [
+          "candidate",
+          "ambiguous_cme_overlap"
+        ],
+        "type": "string"
+      },
+      "cme_overlap_ids": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "coronal_hole_region_ids": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "end_at": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "end_right_censored": {
+        "default": false,
+        "type": "boolean"
+      },
+      "evidence_sources": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "forecast_id": {
+        "type": "string"
+      },
+      "kind": {
+        "default": "hss_candidate",
+        "enum": [
+          "hss_candidate"
+        ],
+        "type": "string"
+      },
+      "magnetic_support": {
+        "default": false,
+        "type": "boolean"
+      },
+      "onset_left_censored": {
+        "default": false,
+        "type": "boolean"
+      },
+      "peak_at": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "peak_speed_km_s": {
+        "exclusiveMaximum": 3000,
+        "exclusiveMinimum": 0,
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "recurrence_support": {
+        "default": false,
+        "type": "boolean"
+      },
+      "status": {
+        "enum": [
+          "expected",
+          "ongoing_candidate"
+        ],
+        "type": "string"
+      },
+      "timing_method": {
+        "enum": [
+          "proswin_profile",
+          "rotation_profile",
+          "coronal_hole_transport"
+        ],
+        "type": "string"
+      },
+      "window_kind": {
+        "enum": [
+          "uncalibrated_timing_envelope",
+          "heuristic_transport_range"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "forecast_id",
+      "status",
+      "timing_method",
+      "arrival_at",
+      "arrival_window_start",
+      "arrival_window_end",
+      "window_kind",
+      "evidence_sources"
+    ],
+    "type": "object"
+  },
+  "HSSSpeedPoint": {
+    "properties": {
+      "source": {
+        "enum": [
+          "PROSWIN",
+          "rotation"
+        ],
+        "type": "string"
+      },
+      "speed_km_s": {
+        "exclusiveMaximum": 3000,
+        "exclusiveMinimum": 0,
+        "format": "double",
+        "type": "number"
+      },
+      "valid_time": {
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "required": [
+      "valid_time",
+      "speed_km_s",
+      "source"
+    ],
+    "type": "object"
+  },
+  "L1Detection": {
+    "properties": {
+      "attribution": {
+        "default": "unresolved",
+        "enum": [
+          "unresolved"
+        ],
+        "type": "string"
+      },
+      "candidate_event_ids": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "detected_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "detection_id": {
+        "type": "string"
+      },
+      "evidence": {
+        "additionalProperties": {
+          "format": "double",
+          "type": "number"
+        },
+        "type": "object"
+      },
+      "kind": {
+        "default": "compression_candidate",
+        "enum": [
+          "compression_candidate"
+        ],
+        "type": "string"
+      },
+      "onset_at": {
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "required": [
+      "detection_id",
+      "onset_at",
+      "detected_at",
+      "evidence"
+    ],
+    "type": "object"
+  },
+  "QuantileForecast": {
+    "properties": {
+      "q10": {
+        "description": "Predicted 10th percentile (quantile 0.1).",
+        "format": "double",
+        "type": "number"
+      },
+      "q50": {
+        "description": "Predicted median (quantile 0.5).",
+        "format": "double",
+        "type": "number"
+      },
+      "q90": {
+        "description": "Predicted 90th percentile (quantile 0.9).",
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "q10",
+      "q50",
+      "q90"
+    ],
+    "type": "object"
+  },
+  "ReliabilityPoint": {
+    "properties": {
+      "observed_frequency": {
+        "description": "Observed fraction of events for this calibration point, from 0 to 1.",
+        "format": "double",
+        "type": "number"
+      },
+      "predicted_probability": {
+        "description": "Predicted event probability for this calibration point, from 0 to 1.",
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "predicted_probability",
+      "observed_frequency"
+    ],
+    "type": "object"
+  },
+  "SolarWindEvent": {
+    "properties": {
+      "arrival_at": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "arrival_method": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "arrival_model": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "arrival_receipts": {
+        "items": {
+          "$ref": "#/components/schemas/ArrivalSourceReceipt"
+        },
+        "type": "array"
+      },
+      "arrival_target": {
+        "enum": [
+          "Earth",
+          null
+        ],
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "arrival_window_end": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "arrival_window_start": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "available_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "duration_hours": {
+        "exclusiveMinimum": 0,
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "event_id": {
+        "type": "string"
+      },
+      "glancing_blow": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "initial_speed_km_s": {
+        "exclusiveMinimum": 0,
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "kind": {
+        "enum": [
+          "cme",
+          "hss",
+          "interplanetary_shock",
+          "solar_wind_disturbance"
+        ],
+        "type": "string"
+      },
+      "minor_impact": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "model_completed_at": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "observed_at": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "simulation_id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "source": {
+        "enum": [
+          "DONKI",
+          "DONKI/WSA-ENLIL",
+          "ARGUS"
+        ],
+        "type": "string"
+      },
+      "source_ids": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "source_url": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "status": {
+        "enum": [
+          "detected",
+          "predicted_hit",
+          "no_predicted_hit",
+          "prediction_elapsed",
+          "observed"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "event_id",
+      "kind",
+      "status",
+      "source",
+      "available_at"
+    ],
+    "type": "object"
+  },
+  "SolarWindEventForecast": {
+    "properties": {
+      "cme_ensembles": {
+        "items": {
+          "$ref": "#/components/schemas/CMEEnsembleForecast"
+        },
+        "type": "array"
+      },
+      "cme_speed": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/CMESpeedOutlook"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "type": "null"
+          }
+        ]
+      },
+      "coronal_holes": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/CoronalHoleFrame"
+          },
+          {
+            "enum": [
+              null
+            ],
+            "type": "null"
+          }
+        ]
+      },
+      "events": {
+        "items": {
+          "$ref": "#/components/schemas/SolarWindEvent"
+        },
+        "type": "array"
+      },
+      "experimental": {
+        "default": true,
+        "enum": [
+          true
+        ],
+        "type": "boolean"
+      },
+      "horizon_hours": {
+        "default": 168,
+        "enum": [
+          168
+        ],
+        "format": "int64",
+        "type": "integer"
+      },
+      "hss_forecasts": {
+        "items": {
+          "$ref": "#/components/schemas/HSSForecast"
+        },
+        "type": "array"
+      },
+      "hss_speed_profile": {
+        "items": {
+          "$ref": "#/components/schemas/HSSSpeedPoint"
+        },
+        "type": "array"
+      },
+      "issue_time": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "l1_detections": {
+        "items": {
+          "$ref": "#/components/schemas/L1Detection"
+        },
+        "type": "array"
+      },
+      "limitations": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "model_version": {
+        "default": "solar-wind-events-v1",
+        "enum": [
+          "solar-wind-events-v1",
+          "solar-wind-events-v2",
+          "solar-wind-events-v3",
+          "solar-wind-events-v4"
+        ],
+        "type": "string"
+      },
+      "product": {
+        "default": "solar-wind-events",
+        "enum": [
+          "solar-wind-events"
+        ],
+        "type": "string"
+      },
+      "schema_version": {
+        "default": 1,
+        "enum": [
+          1
+        ],
+        "format": "int64",
+        "type": "integer"
+      },
+      "source_status": {
+        "additionalProperties": {
+          "additionalProperties": {},
+          "type": "object"
+        },
+        "type": "object"
+      }
+    },
+    "required": [
+      "issue_time",
+      "source_status",
+      "events",
+      "l1_detections"
+    ],
+    "type": "object"
+  },
+  "VariableForecast": {
+    "properties": {
+      "binary": {
+        "description": "Available threshold probabilities; empty when unavailable or unsupported. Thresholds with missing probabilities are omitted.",
+        "items": {
+          "$ref": "#/components/schemas/BinaryForecast"
+        },
+        "type": "array"
+      },
+      "continuous": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/QuantileForecast",
+            "description": "Quantile forecast, or null when unavailable or unsupported for this variable."
+          },
+          {
+            "enum": [
+              null
+            ],
+            "type": "null"
+          }
+        ],
+        "description": "Quantile forecast, or null when unavailable or unsupported for this variable."
+      },
+      "l1_point": {
+        "description": "Updated point forecast for mean hourly L1 speed in km/s. Continuous and binary retain the scheduled distribution.",
+        "format": "double",
+        "type": "number"
+      },
+      "update_issued_at": {
+        "description": "Issue time of a fast L1 update applied to this variable (ISO 8601).",
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "VariableMetrics": {
+    "properties": {
+      "binary": {
+        "description": "Metrics for available thresholds; empty when unavailable or unsupported.",
+        "items": {
+          "$ref": "#/components/schemas/BinaryMetricsSeries"
+        },
+        "type": "array"
+      },
+      "continuous": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ContinuousMetrics",
+            "description": "Quantile/regression metrics, or null when unavailable or unsupported."
+          },
+          {
+            "enum": [
+              null
+            ],
+            "type": "null"
+          }
+        ],
+        "description": "Quantile/regression metrics, or null when unavailable or unsupported."
+      }
+    },
+    "type": "object"
+  },
+  "VerificationGroup": {
+    "properties": {
+      "artifact": {
+        "type": "string"
+      },
+      "by_lead_hour": {
+        "items": {
+          "$ref": "#/components/schemas/VerificationLead"
+        },
+        "type": "array"
+      },
+      "counts": {
+        "additionalProperties": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "type": "object"
+      },
+      "evaluated_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "last_issue_time": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "model": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "model_sha256": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "releases": {
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "artifact",
+      "releases",
+      "evaluated_at",
+      "counts"
+    ],
+    "type": "object"
+  },
+  "VerificationLead": {
+    "properties": {
+      "binary": {
+        "additionalProperties": {
+          "additionalProperties": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "object"
+        },
+        "type": "object"
+      },
+      "continuous": {
+        "additionalProperties": {
+          "format": "double",
+          "type": "number"
+        },
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "counts": {
+        "additionalProperties": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "type": "object"
+      },
+      "lead_hours": {
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "lead_hours",
+      "counts"
+    ],
+    "type": "object"
+  }
+}

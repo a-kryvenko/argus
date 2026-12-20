@@ -1,0 +1,20 @@
+events:
+  - name: 19 January 2026 · G4 geomagnetic storm onset
+    id: january-2026
+    starts_at: "2026-01-19T19:38:00Z"
+    source_url: "https://swpc-drupal.woc.noaa.gov/news/g4-severe-geomagnetic-storm-levels-reached-19-jan-2026"
+    description: >-
+      The severe G4 phase first reached at 19:38 UTC on 19 January,
+      as reported by NOAA SWPC. T0 marks this onset, not the storm peak.
+    
+  - name: 12 November 2025 · G4 geomagnetic storm onset
+    id: november-2025
+    starts_at: "2025-11-12T01:20:00Z"
+    source_url: "https://swpc-drupal.woc.noaa.gov/news/g4-severe-storm-levels-reached"
+    description: >-
+      A sequence of Earth-directed coronal mass ejections
+      triggered severe geomagnetic storm conditions.
+      T0 marks the first G4 threshold reached at 01:20 UTC
+      on 12 November 2025, as reported by NOAA SWPC.
+
+  

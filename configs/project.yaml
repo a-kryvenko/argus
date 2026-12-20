@@ -6,6 +6,55 @@ storage:
     private: {name: argus-private, public: false}
     public: {name: argus-public, public: true}
 
+dashboard:
+  observations:
+    aia_171_nrt: {freshness_minutes: 120, kind: file}
+    aia_211_nrt: {freshness_minutes: 120, kind: file}
+    aia_094_browse: {freshness_minutes: 120, kind: file}
+    aia_131_browse: {freshness_minutes: 120, kind: file}
+    aia_171_browse: {freshness_minutes: 120, kind: file}
+    aia_193_browse: {freshness_minutes: 120, kind: file}
+    aia_211_browse: {freshness_minutes: 120, kind: file}
+    aia_304_browse: {freshness_minutes: 120, kind: file}
+    aia_335_browse: {freshness_minutes: 120, kind: file}
+    aia_1600_browse: {freshness_minutes: 120, kind: file}
+    aia_1700_browse: {freshness_minutes: 120, kind: file}
+    gong: {freshness_minutes: 180, kind: file}
+    bx: {freshness_minutes: 10}
+    by: {freshness_minutes: 10}
+    bz: {freshness_minutes: 10}
+    bt: {freshness_minutes: 10}
+    v: {freshness_minutes: 10}
+    n: {freshness_minutes: 10}
+    t: {freshness_minutes: 10}
+    kp: {freshness_minutes: 240, interval_minutes: 180}
+    ap: {freshness_minutes: 240, interval_minutes: 180}
+    dst: {freshness_minutes: 120, interval_minutes: 60}
+    f10_7: {freshness_minutes: 2880}
+    f10_7_81mean: {freshness_minutes: 2880}
+    s10_81mean: {freshness_minutes: 20160}
+    m10_81mean: {freshness_minutes: 20160}
+    y10_81mean: {freshness_minutes: 20160}
+    xrs_a: {freshness_minutes: 10}
+    xrs_b: {freshness_minutes: 10}
+    proton_10mev: {freshness_minutes: 15}
+    proton_100mev: {freshness_minutes: 15}
+    goes: {freshness_minutes: 120, kind: file}
+
+public_api:
+  trend_freshness_minutes:
+    bx: 10
+    by: 10
+    bz: 10
+    bt: 10
+    v: 10
+    n: 10
+    t: 10
+    kp: 240
+    dst: 120
+    ap: 240
+    f10_7: 2880
+
 prophet:
   calculation_timeout_seconds: 540
   shutdown_grace_seconds: 570

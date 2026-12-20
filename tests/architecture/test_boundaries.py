@@ -6,24 +6,16 @@ import tomllib
 from pathlib import Path
 
 import pytest
-import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_architecture_workflow_references_existing_local_paths():
-    workflow = (ROOT / '.github/workflows/architecture-docs.yml').read_text()
-    paths = re.findall(r'(?<![\w/])(?:apps|packages|tests|docs|scripts)/[\w/.-]+', workflow)
+def test_deploy_workflow_references_existing_local_paths():
+    workflow = (ROOT / '.github/workflows/argus-deploy.yml').read_text()
+    paths = re.findall(r'(?<![\w/])(?:apps|packages|tests|docs|tools|scripts|\./\.github/actions)/[\w/.-]+', workflow)
     assert paths
-    # Additional checkouts are created by Actions, not present in a public clone.
-    jobs = yaml.safe_load(workflow)['jobs']
-    checkout_paths = {
-        step.get('with', {}).get('path')
-        for job in jobs.values() for step in job.get('steps', [])
-        if step.get('uses', '').startswith('actions/checkout@')
-    }
-    missing = [path for path in paths if path not in checkout_paths and not (ROOT / path).exists()]
-    assert not missing, f'Architecture workflow references missing paths: {missing}'
+    missing = [path for path in paths if not (ROOT / path).exists()]
+    assert not missing, f'Deploy workflow references missing paths: {missing}'
 
 
 def imports(path):
@@ -41,8 +33,8 @@ def imports(path):
 
 def test_package_dependency_direction():
     forbidden = {
-        'common': {'clio_contracts', 'api', 'clio', 'forecast', 'forecast_core', 'gic', 'intelligence_core', 'fastapi', 'sqlalchemy', 'psycopg', 'prophet', 'intelligence'},
-        'forecast': {'api', 'clio', 'forecast_core', 'intelligence_core', 'fastapi', 'sqlalchemy', 'psycopg', 'prophet', 'intelligence'},
+        'common': {'clio_contracts', 'dashboard', 'clio', 'forecast', 'forecast_core', 'gic', 'intelligence_core', 'fastapi', 'sqlalchemy', 'psycopg', 'prophet', 'intelligence'},
+        'forecast': {'clio_contracts', 'dashboard', 'clio', 'forecast_core', 'intelligence_core', 'fastapi', 'sqlalchemy', 'psycopg', 'prophet', 'intelligence'},
     }
     violations = []
     for package, blocked in forbidden.items():
@@ -66,17 +58,16 @@ def dependency_names(config):
 
 
 @pytest.mark.parametrize(('path', 'allowed', 'required'), [
-    ('packages/forecast', {'common', 'clio-contracts'}, {'common', 'clio-contracts'}),
-    ('apps/api', {'common', 'clio-contracts', 'gic'}, {'common', 'clio-contracts', 'gic'}),
-    ('apps/clio', {'common', 'clio-contracts'}, {'common', 'clio-contracts'}),
+    ('packages/forecast', {'common'}, {'common'}),
+    ('apps/dashboard', {'common', 'gic'}, {'common', 'gic'}),
+    ('apps/clio', {'common'}, {'common'}),
     ('packages/common', set(), set()),
     ('packages/gic', set(), set()),
-    ('packages/clio-contracts', {'common'}, {'common'}),
     ('apps/intelligence', {'common', 'intelligence-core'}, {'common', 'intelligence-core'}),
     ('packages/intelligence-core', {'common'}, {'common'}),
-    ('apps/prophet', {'common', 'clio-contracts', 'forecast', 'forecast-core'},
-     {'common', 'clio-contracts', 'forecast', 'forecast-core'}),
-    ('packages/forecast-core', {'common', 'clio-contracts', 'forecast'}, {'clio-contracts', 'forecast'}),
+    ('apps/prophet', {'common', 'forecast', 'forecast-core'},
+     {'common', 'forecast', 'forecast-core'}),
+    ('packages/forecast-core', {'common', 'forecast'}, {'forecast'}),
 ])
 def test_declared_package_boundaries(path, allowed, required):
     manifest = ROOT / path / 'pyproject.toml'
@@ -84,7 +75,7 @@ def test_declared_package_boundaries(path, allowed, required):
         pytest.skip('Private checkout is not required for public CI')
     names = dependency_names(tomllib.loads(manifest.read_text()))
     internal = {'common', 'clio-contracts', 'forecast', 'forecast-core', 'gic', 'intelligence-core',
-                'api', 'clio', 'prophet', 'intelligence'}
+                'dashboard', 'clio', 'prophet', 'intelligence'}
     assert names & internal <= allowed, (path, names & internal - allowed)
     assert required <= names, (path, required - names)
 
@@ -140,7 +131,7 @@ def test_sql_domain_scan_ignores_only_docstrings(source, expected):
 
 
 def test_runtime_sql_does_not_read_foreign_domain_tables():
-    roots = {'api': ROOT / 'apps/api/src/api', 'clio': ROOT / 'apps/clio/src/clio',
+    roots = {'api': ROOT / 'apps/dashboard/src/dashboard', 'clio': ROOT / 'apps/clio/src/clio',
              'prophet': ROOT / 'apps/prophet/src/prophet',
              'intelligence': ROOT / 'apps/intelligence/src/intelligence'}
     for owner, root in roots.items():
@@ -152,12 +143,12 @@ def test_runtime_sql_does_not_read_foreign_domain_tables():
 
 
 @pytest.mark.parametrize('root,blocked,private_surface', [
-    ('apps/api/src/api', {'forecast', 'clio', 'forecast_core', 'intelligence_core', 'prophet', 'intelligence'}, set()),
-    ('apps/clio/src', {'api', 'prophet', 'intelligence', 'intelligence_core', 'forecast', 'forecast_core'}, set()),
-    ('apps/prophet/src', {'api', 'clio', 'intelligence', 'intelligence_core'}, {'forecast_core'}),
-    ('apps/intelligence/src', {'api', 'clio', 'prophet', 'forecast', 'forecast_core'}, {'intelligence_core.api'}),
-    ('packages/forecast-core/src', {'intelligence_core', 'clio', 'prophet', 'intelligence', 'api'}, None),
-    ('packages/intelligence-core/src', {'clio', 'prophet', 'intelligence', 'api', 'forecast_core'}, None),
+    ('apps/dashboard/src/dashboard', {'forecast', 'clio', 'forecast_core', 'intelligence_core', 'prophet', 'intelligence'}, set()),
+    ('apps/clio/src', {'dashboard', 'prophet', 'intelligence', 'intelligence_core', 'forecast', 'forecast_core'}, set()),
+    ('apps/prophet/src', {'dashboard', 'clio', 'intelligence', 'intelligence_core'}, {'forecast_core'}),
+    ('apps/intelligence/src', {'dashboard', 'clio', 'prophet', 'forecast', 'forecast_core'}, {'intelligence_core.api'}),
+    ('packages/forecast-core/src', {'intelligence_core', 'clio', 'prophet', 'intelligence', 'dashboard'}, None),
+    ('packages/intelligence-core/src', {'clio', 'prophet', 'intelligence', 'dashboard', 'forecast_core'}, None),
     ('packages/forecast-core/tools', {'notebooks'}, None),
     ('packages/intelligence-core/tools', {'notebooks'}, None),
 ])
@@ -187,11 +178,11 @@ def test_private_inference_has_no_configuration_or_observation_file_access():
                 assert not (isinstance(node.func, ast.Name) and node.func.id == 'open'), path
 
 
-def test_scripts_contain_only_infrastructure():
-    for directory in ('training', 'revalidation', 'benchmarks', 'demo'):
-        assert not (ROOT / 'scripts' / directory).exists()
+def test_tools_contain_only_infrastructure():
+    for directory in ('training', 'revalidation', 'benchmarks'):
+        assert not (ROOT / 'tools' / directory).exists()
     scientific = {'numpy', 'pandas', 'scipy', 'torch', 'matplotlib', 'mlflow'}
-    for path in (ROOT / 'scripts').rglob('*.py'):
+    for path in (ROOT / 'tools').rglob('*.py'):
         assert not scientific & {module.split('.')[0] for module in imports(path)}, path
 
 
@@ -206,7 +197,9 @@ def test_intelligence_runtime_is_infrastructure_only():
         for node in ast.walk(tree):
             assert not (isinstance(node, ast.Attribute) and node.attr in derived_fields), (
                 path, 'Derived impact fields belong to intelligence-core', node.attr)
-    schema = ROOT / 'packages/common/src/common/schemas/leo_drag.py'
+    schema = ROOT / 'packages/intelligence-core/src/intelligence_core/leo_drag.py'
+    if not schema.parent.exists():
+        return
     for node in ast.walk(ast.parse(schema.read_text())):
         if isinstance(node, ast.FunctionDef) and node.name == 'consistent_series':
             assert not any(isinstance(child, ast.Attribute) and child.attr in {'thresholds', 'drag_risk'}

@@ -208,6 +208,16 @@ def test_gofmt_findings_fail_check_without_editing_source_or_running_go(repo):
     assert not (repo.parent / 'calls').exists()
 
 
+def test_frontend_runs_pnpm_from_web_project(repo):
+    pnpm = repo.parent / 'pnpm'
+    pnpm.write_text('#!/bin/sh\npwd >> "$PNPM_CALLS"\n')
+
+    subprocess.run([repo / 'dev', 'test', 'frontend'], cwd=repo, check=True)
+
+    directories = (repo.parent / 'calls').read_text().splitlines()
+    assert set(directories) == {str(repo / 'apps/web')}
+
+
 @pytest.mark.parametrize('scope', ['api', 'backend', 'all'])
 def test_scopes_select_go_and_python_suites(repo, scope):
     go = repo.parent / 'go'

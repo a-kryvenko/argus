@@ -3,8 +3,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
-
-from common.schemas.forecast_release import ForecastArtifact, ForecastRelease
+from prophet.schemas.forecast_release import ForecastArtifact, ForecastRelease
 
 
 def artifact(name='dst_quantile', value='-10'):

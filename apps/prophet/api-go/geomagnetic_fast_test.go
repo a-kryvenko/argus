@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/a-kryvenko/argus/publicforecast"
+	"github.com/a-kryvenko/argus/apps/prophet/api-go/internal/publicforecast"
 )
 
 type fastProjectionSource struct {

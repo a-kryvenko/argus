@@ -2,6 +2,10 @@ FROM python:3.12-slim
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends wget \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /var/www/apps/intelligence
 
 COPY apps/intelligence/pyproject.toml apps/intelligence/uv.lock ./

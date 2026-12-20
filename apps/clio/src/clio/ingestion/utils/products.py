@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from importlib import import_module
 from typing import TYPE_CHECKING, Literal
 
-from clio_contracts.observationcatalog import METRICS, MODEL_INPUT_METRICS, SDO_CHANNELS
+from clio.observationcatalog import METRICS, NORMALIZED_METRICS, SDO_CHANNELS
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -24,7 +24,7 @@ PROTON_METRICS = frozenset(
     metric for metric, definition in METRICS.items() if definition["group"] == "protons"
 )
 WIND_METRICS = tuple(
-    metric for metric in MODEL_INPUT_METRICS if METRICS[metric]["group"] == "wind"
+    metric for metric in NORMALIZED_METRICS if METRICS[metric]["group"] == "wind"
 )
 MODEL_MEANS = frozenset(
     metric for metric, definition in METRICS.items() if definition["group"] == "model"

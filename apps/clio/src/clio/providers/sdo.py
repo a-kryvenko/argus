@@ -11,7 +11,7 @@ from pathlib import Path
 from time import monotonic
 
 import requests
-from clio_contracts.observationcatalog import SDO_CHANNELS
+from clio.observationcatalog import SDO_CHANNELS
 
 SDO_AIA_NRT_URL = 'https://jsoc1.stanford.edu/data/aia/synoptic/nrt'
 SDO_HMI_NRT_URL = 'https://jsoc1.stanford.edu/data/hmi/fits'

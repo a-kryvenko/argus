@@ -3,11 +3,45 @@ import gzip
 import hashlib
 import io
 import json
+import os
+from uuid import UUID
 
+import httpx
+from intelligence_core.api import PRODUCTS, ForecastInput
 from sqlalchemy import text
 
-from common.schemas.forecast_release import ForecastRelease
-from intelligence.cli import MAX_RESPONSE_BYTES
+MAX_RESPONSE_BYTES = 64 * 1024 * 1024
+
+
+def fetch_release(product, *, release_id=None, known_release_id: UUID | None = None, transport=None) -> ForecastInput | None:
+    if product not in PRODUCTS:
+        raise ValueError('Unsupported product')
+    url, token = os.getenv('FORECASTS_URL'), os.getenv('FORECASTS_SERVICE_TOKEN')
+    if not url or not token:
+        raise ValueError('FORECASTS_URL and FORECASTS_SERVICE_TOKEN are required')
+    suffix = 'latest' if release_id is None else f'releases/{UUID(str(release_id))}'
+    headers = {'Authorization': f'Bearer {token}'}
+    if known_release_id is not None:
+        headers['If-None-Match'] = f'"{known_release_id}"'
+    endpoint = url.rstrip('/') + f'/internal/v1/forecasts/{product}/{suffix}'
+    with (
+        httpx.Client(timeout=httpx.Timeout(60, connect=10), trust_env=False, transport=transport) as client,
+        client.stream('GET', endpoint, headers=headers) as response,
+    ):
+        if known_release_id is not None and response.status_code == 304:
+            if response.headers.get('ETag') != headers['If-None-Match']:
+                raise ValueError('Unexpected release validator')
+            return None
+        response.raise_for_status()
+        content = bytearray()
+        for chunk in response.iter_bytes():
+            content.extend(chunk)
+            if len(content) > MAX_RESPONSE_BYTES:
+                raise ValueError('Response too large')
+    release = ForecastInput.model_validate_json(content)
+    if release.product != product or (release_id is not None and str(release.release_id) != str(release_id)):
+        raise ValueError('Unexpected release')
+    return release
 
 
 async def retain(session, run_id, inputs, *, captured_at):
@@ -15,7 +49,7 @@ async def retain(session, run_id, inputs, *, captured_at):
     for product, release in inputs.items():
         if release is None:
             continue
-        if not isinstance(release, ForecastRelease) or release.product != product:
+        if not isinstance(release, ForecastInput) or release.product != product:
             raise ValueError('Unexpected forecast input')
         content = json.dumps(release.model_dump(mode='json'), sort_keys=True,
                              separators=(',', ':'), ensure_ascii=False).encode('utf-8')
@@ -41,7 +75,7 @@ def decode(row):
         content = stream.read(MAX_RESPONSE_BYTES + 1)
     if len(content) > MAX_RESPONSE_BYTES or hashlib.sha256(content).hexdigest() != row['sha256']:
         raise ValueError('Retained forecast input is corrupt')
-    release = ForecastRelease.model_validate_json(content)
+    release = ForecastInput.model_validate_json(content)
     if release.release_id != row['release_id'] or release.product != row['product']:
         raise ValueError('Unexpected retained forecast input')
     return release

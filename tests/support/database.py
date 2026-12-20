@@ -3,17 +3,18 @@
 Never reads project .env credentials. Creates/drops only UUID-named databases
 and owners. TEST_DATABASE_ADMIN_DSN must be administrative.
 """
-from contextlib import contextmanager
 import os
-from pathlib import Path
 import subprocess
+from contextlib import contextmanager
+from pathlib import Path
 from uuid import uuid4
 
-import pytest
-
 import psycopg
+import pytest
 from psycopg import sql
 from sqlalchemy.engine import make_url
+
+from tests.support.migrations import alembic_command
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -25,8 +26,8 @@ def database_environment(urls):
     settings = {}
     for domain, value in urls.items():
         url = make_url(value)
-        for field, value in dict(HOST=url.host, PORT=str(url.port or 5432), NAME=url.database,
-                                 USER=url.username, PASSWORD=url.password).items():
+        for field, value in {'HOST': url.host, 'PORT': str(url.port or 5432), 'NAME': url.database,
+                                 'USER': url.username, 'PASSWORD': url.password}.items():
             settings[domain.upper() + '_DB_' + field] = value
     return settings
 
@@ -71,12 +72,11 @@ def database(tmp_path):
         yield settings
 
 
-def migrate(environment):
-    for domain in DOMAINS:
-        python = str(ROOT / 'apps' / domain / '.venv/bin/python')
-        command = [python, '-m', 'alembic', '-c', str(ROOT / 'apps' / domain / 'alembic.ini')]
+def migrate(environment, *, domains=DOMAINS):
+    for domain in domains:
+        command = alembic_command(domain)
         result = subprocess.run([*command, 'upgrade', 'head'], env={**environment, 'PYTHONPATH': ''},
-                                cwd=ROOT, capture_output=True, text=True)
+                                cwd=ROOT, capture_output=True, text=True, check=False)
         assert result.returncode == 0, result.stdout + result.stderr
 
 

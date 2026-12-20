@@ -36,11 +36,6 @@ type Forecast = {
     finished_at: string | null;
     error: string | null;
   } | null;
-  latest_attempt_artifacts: {
-    name: string;
-    status: string;
-    error: string | null;
-  }[];
 };
 type Project = {
   status: string;
@@ -52,6 +47,7 @@ type Project = {
     error?: string;
   } | null;
   forecasts: Forecast[];
+  forecast_error?: string;
 };
 const labels: Record<string, string> = {
   ok: "Healthy",
@@ -224,6 +220,7 @@ export default function ProjectOverview() {
           </section>
           <section className="space-y-3">
             <h2 className="text-lg font-medium">Prophet · Forecast</h2>
+            {project.forecast_error && <Message>{project.forecast_error}</Message>}
             <Card className="overflow-hidden">
               <Table label="Forecast checks">
                 <TableHeader>

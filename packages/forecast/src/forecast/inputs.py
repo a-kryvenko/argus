@@ -1,11 +1,11 @@
 """Explicit observation snapshots enriched for forecast calculation."""
 from typing import Literal
 
-from clio_contracts.solar_wind_events import EventInputs
-from common.schemas.solar_wind_events import CoronalHoleFrame
 from pydantic import AwareDatetime, BaseModel, Field, FiniteFloat
 
+from forecast.event_inputs import EventInputs
 from forecast.observation_inputs import ObservationInputs
+from forecast.solar_wind_events import CoronalHoleFrame
 
 
 class ProswinPrediction(BaseModel):

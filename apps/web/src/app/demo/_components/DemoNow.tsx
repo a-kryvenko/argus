@@ -5,7 +5,7 @@ import { StatTile } from '../../../components/ui/StatTile';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { formatMeasurement, formatShortTime } from '../../../forecast/format';
 import { conditionsSentence, geomagneticLevel } from '../../../forecast/spaceWeatherScale';
-import { latestKnownValues, type DemoEventReport, type DemoIssue, type DemoObservation } from '../_lib/replay';
+import type { DemoEventReport, DemoIssue } from '../_lib/replay';
 import styles from '../../../components/overview.module.css';
 
 // The same drivers as the live Now page, read from the archived hourly observations.
@@ -24,14 +24,14 @@ const enlilEvents = (report: DemoEventReport, now: number) => ({
   events: report.events.map(event => ({ ...event, source: 'DONKI/WSA-ENLIL' })),
 });
 
-export default function DemoNow({ observations, now, issue, loadFailed, href, eventDescription }: {
-  observations: DemoObservation[]; now: number; issue: DemoIssue | undefined; loadFailed: boolean;
+export default function DemoNow({ now, issue, loadFailed, href, eventDescription }: {
+  now: number; issue: DemoIssue | undefined; loadFailed: boolean;
   href: (path: string) => string; eventDescription: string;
 }) {
-  const values = latestKnownValues(observations, now);
+  const values = issue?.observations ?? {};
   const kp = values.kp?.value ?? null;
   const level = kp == null ? null : geomagneticLevel(kp);
-  const observedAt = values.v?.time ?? values.kp?.time;
+  const observedAt = values.v?.observed_at ?? values.kp?.observed_at;
   // A missing release for this hour is unavailable, not loading: the archive has no gaps to wait for.
   const source = <T,>(data: T | null | undefined) => ({ data: data ?? null, error: issue && !data || loadFailed ? 'unavailable' : null });
   return <>
@@ -41,7 +41,7 @@ export default function DemoNow({ observations, now, issue, loadFailed, href, ev
       status={observedAt ? `Observed ${formatShortTime(observedAt)}` : 'No observations at this hour'} />
     <NowOutlook href={href}
       geomagnetic={source(issue?.outlook?.geomagnetic)} wind={source(issue?.outlook?.speed)}
-      events={source(issue?.solarEvents && enlilEvents(issue.solarEvents, now))}
+      events={source(issue?.solar_events && enlilEvents(issue.solar_events, now))}
       eventsNote={`ENLIL arrival predictions published before ${formatShortTime(new Date(now).toISOString())}`} />
     <section className={styles.section} aria-labelledby="drivers-title">
       <h2 id="drivers-title">Current conditions</h2>

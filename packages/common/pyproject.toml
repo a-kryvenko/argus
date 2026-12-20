@@ -20,9 +20,6 @@ density = ["pandas>=2.2,<3"]
 [tool.setuptools.package-dir]
 "" = "src"
 
-[tool.setuptools.package-data]
-common = ["publicforecast/catalog.json"]
-
 [tool.uv.workspace]
 members = []
 

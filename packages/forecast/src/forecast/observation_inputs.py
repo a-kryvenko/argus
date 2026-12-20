@@ -1,12 +1,21 @@
 """Forecast-owned observation context assembled through the Clio API."""
 from typing import Literal
 
-from clio_contracts.observation import Observation
-from clio_contracts.observation_files import RawObservationFile
+from common.data.files import FileReference
 from pydantic import AwareDatetime, BaseModel, Field, FiniteFloat
+
+from forecast.observation import Observation
 
 DensityMetric = Literal['f10_7', 's10', 'm10', 'y10', 'dst', 'ap', 'f10_7_81mean', 's10_81mean', 'm10_81mean', 'y10_81mean']
 DENSITY_METRICS = ('f10_7', 's10', 'm10', 'y10', 'dst', 'ap')
+
+
+class RawObservationFile(BaseModel):
+    observation: str
+    observed_at: AwareDatetime
+    sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+    source_product: str
+    file: FileReference
 
 
 class SourceMeasurement(BaseModel):

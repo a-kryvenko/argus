@@ -233,7 +233,6 @@ dependencies = [
     { name = "apscheduler" },
     { name = "astropy" },
     { name = "cdflib" },
-    { name = "clio-contracts" },
     { name = "common", extra = ["scheduler", "sentry", "storage"] },
     { name = "h5netcdf" },
     { name = "h5py" },
@@ -241,6 +240,7 @@ dependencies = [
     { name = "pandas" },
     { name = "pillow" },
     { name = "psycopg", extra = ["binary"] },
+    { name = "pydantic" },
     { name = "requests" },
     { name = "scipy" },
     { name = "sentry-sdk" },
@@ -262,7 +262,6 @@ requires-dist = [
     { name = "apscheduler", specifier = ">=3.11.3" },
     { name = "astropy", specifier = ">=6" },
     { name = "cdflib", specifier = ">=1.1.0" },
-    { name = "clio-contracts", editable = "../../packages/clio-contracts" },
     { name = "common", extras = ["storage", "scheduler", "sentry"], editable = "../../packages/common" },
     { name = "h5netcdf", specifier = ">=1.8.1" },
     { name = "h5py", specifier = ">=3.16.0" },
@@ -270,6 +269,7 @@ requires-dist = [
     { name = "pandas", specifier = ">=2.2" },
     { name = "pillow", specifier = ">=11,<13" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2,<4" },
+    { name = "pydantic", specifier = ">=2.12" },
     { name = "requests", specifier = ">=2.32" },
     { name = "scipy", specifier = ">=1.14" },
     { name = "sentry-sdk", specifier = ">=2.61.1" },
@@ -283,21 +283,6 @@ test = [
     { name = "jsonschema", specifier = ">=4,<5" },
     { name = "pytest", specifier = ">=8,<10" },
     { name = "pytest-xdist", specifier = ">=3,<4" },
-]
-
-[[package]]
-name = "clio-contracts"
-version = "0.1.0"
-source = { editable = "../../packages/clio-contracts" }
-dependencies = [
-    { name = "common" },
-    { name = "pydantic" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "common", editable = "../../packages/common" },
-    { name = "pydantic", specifier = ">=2.12" },
 ]
 
 [[package]]

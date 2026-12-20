@@ -10,7 +10,8 @@ accesses only its own database. API reads all three; Web uses API.
 | `apps/clio` | Collection, original files, observation history and receipts |
 | `apps/prophet` | Prepared input snapshots, forecast releases and verification |
 | `apps/intelligence` | Spacecraft, immutable assessments, retained input releases and journal |
-| `apps/api` | Public HTTP, dashboard accounts, sessions and usage statistics |
+| `apps/api` | Public |
+| `apps/dashboard` | Public dashboard accounts, sessions and usage statistics |
 | `apps/web` | UI |
 | `packages/common` | Shared configuration and transport contracts |
 | `packages/forecast` | Public inference and feature primitives |
@@ -79,7 +80,7 @@ must not be presented as original provider publication times.
 
 ```bash
 ./scripts/test-python -q
-pnpm docs:architecture:check
+./dev docs --check
 ```
 
 Python suites use each owner's locked environment and eight workers (`-n 0` for

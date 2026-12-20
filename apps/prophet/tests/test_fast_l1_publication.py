@@ -11,10 +11,12 @@ import httpx
 import pandas as pd
 import pytest
 import yaml
-
-from common.schemas.forecast_release import (
-    FAST_BT_ARTIFACT, FAST_BT_COLUMNS, FAST_BT_PRODUCT, FAST_L1_ARTIFACT, FAST_L1_PRODUCT,
-    ForecastArtifact, ForecastRelease,
+from forecast.predictions import FAST_BT_ARTIFACT, FAST_BT_COLUMNS, FAST_L1_ARTIFACT
+from prophet.schemas.forecast_release import (
+    FAST_BT_PRODUCT,
+    FAST_L1_PRODUCT,
+    ForecastArtifact,
+    ForecastRelease,
 )
 from prophet.services.generation import fast_l1
 from prophet.services.inputs.l1_geomagnetic import WIND_PRODUCTS
@@ -103,16 +105,16 @@ def test_fast_l1_poll_calculates_all_products_from_clio(monkeypatch):
     front = clock_end - timedelta(minutes=15)
     wind = {metric: {'time_basis': 'measurement', 'aggregation': 'source', 'resolution_seconds': 60, 'points': []}
             for metric in WIND_PRODUCTS}
-    quiet = dict(v=400, n=5, bx=1, by=3, bz=-3, bt=5)
-    disturbed = dict(v=720, n=18, bx=3, by=4, bz=-16, bt=18)
+    quiet = {'v': 400, 'n': 5, 'bx': 1, 'by': 3, 'bz': -3, 'bt': 5}
+    disturbed = {'v': 720, 'n': 18, 'bx': 3, 'by': 4, 'bz': -16, 'bt': 18}
     for offset in range(240, 0, -1):
         observed_at = clock_end - timedelta(minutes=offset)
         values = quiet if observed_at < front else disturbed
         for metric, product in WIND_PRODUCTS.items():
-            wind[metric]['points'].append(dict(
-                observed_at=observed_at.isoformat(), received_at=(observed_at + timedelta(minutes=1)).isoformat(),
-                source_product=product, spacecraft='DSCOVR', value=values[metric],
-            ))
+            wind[metric]['points'].append({
+                'observed_at': observed_at.isoformat(), 'received_at': (observed_at + timedelta(minutes=1)).isoformat(),
+                'source_product': product, 'spacecraft': 'DSCOVR', 'value': values[metric],
+            })
 
     class Clock(datetime):
         @classmethod

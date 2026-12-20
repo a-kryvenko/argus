@@ -1,28 +1,39 @@
 """Publish fast L1 forecasts and eligible revisions after a front detection."""
 import asyncio
-from collections.abc import Callable
-from dataclasses import dataclass
-from datetime import UTC, datetime
 import json
 import logging
 import os
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
 
 import httpx
 import pandas as pd
+from common.config import get_config
+from forecast.predictions import FAST_BS_COLUMNS, PREDICTION_COLUMNS
 from sqlalchemy import text
 
-from common.config import get_config
-from common.schemas.forecast_release import (
-    FAST_BS_COLUMNS, FAST_BT_PRODUCT, FAST_L1_PRODUCT, FAST_L1_RELEASES, FAST_SPEED_PRODUCT, PREDICTION_COLUMNS,
-)
 from prophet.db.locks import GENERATION_LOCK, GenerationBusy, transaction, writer_lock
+from prophet.schemas.forecast_release import (
+    FAST_BT_PRODUCT,
+    FAST_L1_PRODUCT,
+    FAST_L1_RELEASES,
+    FAST_SPEED_PRODUCT,
+)
 from prophet.services.generation.fast_l1_bt import FastL1BtForecaster
-from prophet.services.generation.fast_l1_model import MAX_TRIGGER_AGE, MINUTE, FastL1GeomagneticForecaster, find_trigger
+from prophet.services.generation.fast_l1_model import (
+    MAX_TRIGGER_AGE,
+    MINUTE,
+    FastL1GeomagneticForecaster,
+    find_trigger,
+)
 from prophet.services.generation.fast_l1_speed import FastL1SpeedForecaster
 from prophet.services.generation.models import load_model
-from prophet.services.inputs.l1_geomagnetic import read_normalized_indices, read_operational_wind
+from prophet.services.inputs.l1_geomagnetic import (
+    read_normalized_indices,
+    read_operational_wind,
+)
 from prophet.services.releases.recording import RunRecorder
-
 
 logger = logging.getLogger(__name__)
 MODELS = {FAST_BT_PRODUCT: FastL1BtForecaster, FAST_L1_PRODUCT: FastL1GeomagneticForecaster,

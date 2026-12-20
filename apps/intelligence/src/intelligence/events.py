@@ -1,11 +1,11 @@
 """Persistence and delivery of private-core event evaluations."""
 from datetime import UTC, datetime
 
+from common.config import get_config
+from intelligence_core.api import DragEvent, DragEventPage, DragRun
 from sqlalchemy import bindparam, text
 from sqlalchemy.dialects.postgresql import JSONB
 
-from common.config import get_config
-from common.schemas.drag_monitor import DragRun, DragEvent, DragEventPage
 from intelligence.db import session as db
 from intelligence.monitor import ProfileNotFound, profile_from
 

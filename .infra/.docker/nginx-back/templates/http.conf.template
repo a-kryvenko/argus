@@ -1,0 +1,62 @@
+resolver 127.0.0.11 valid=5s ipv6=off;
+resolver_timeout 5s;
+
+upstream clio {
+    zone clio 64k;
+    include /etc/nginx/upstreams/clio-api/active.conf;
+    keepalive 32;
+}
+
+upstream prophet {
+    zone prophet 64k;
+    include /etc/nginx/upstreams/prophet-api/active.conf;
+    keepalive 32;
+}
+
+upstream intelligence {
+    zone intelligence 64k;
+    include /etc/nginx/upstreams/intelligence-api/active.conf;
+    keepalive 32;
+}
+
+proxy_http_version 1.1;
+proxy_set_header Connection "";
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name clio.${APP_NAME};
+    
+    location / {
+        proxy_pass http://clio;
+    }
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name prophet.${APP_NAME};
+
+    location / {
+        proxy_pass http://prophet;
+    }
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name intelligence.${APP_NAME};
+    
+    location / {
+        proxy_pass http://intelligence;
+    }
+}
+
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+
+    return 444;
+}
+

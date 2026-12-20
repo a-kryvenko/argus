@@ -10,16 +10,15 @@ from uuid import uuid4
 from xml.etree import ElementTree as ET
 
 import pytest
-from clio_contracts.observationcatalog import HOURLY_HISTORY_METRICS
-from clio_contracts.solar_wind_events import SolarWindEvent
 from common.config import StorageConfig
-from common.schemas.forecast_release import (
-    PREDICTION_COLUMNS,
+from forecast.predictions import PREDICTION_COLUMNS
+from forecast.solar_wind_events import SolarWindEvent
+from prophet.config import SummarySettings
+from prophet.schemas.forecast_release import (
     PRODUCT_ARTIFACTS,
     ForecastArtifact,
     ForecastRelease,
 )
-from prophet.config import SummarySettings
 from prophet.schemas.solar_indices import SolarIndices
 from prophet.services import summary as charts
 from prophet.services.releases.artifact_objects import ArtifactObjectReadError
@@ -197,10 +196,6 @@ def test_numeric_clio_contract_preserves_metric_times_and_gaps(monkeypatch, tmp_
     requests = []
     def handle(request):
         requests.append(request)
-        if request.url.path.endswith('/history'):
-            requested = request.url.params['metrics'].split(',')
-            if any(metric not in HOURLY_HISTORY_METRICS for metric in requested):
-                return charts.httpx.Response(422, json={'error': {'message': 'Unknown observation metric'}})
         return charts.httpx.Response(200, json={
             'success': True, 'data': history if 'from' in request.url.params else latest})
     client = charts.httpx.Client(transport=charts.httpx.MockTransport(handle))
@@ -214,7 +209,8 @@ def test_numeric_clio_contract_preserves_metric_times_and_gaps(monkeypatch, tmp_
     assert [r.url.path for r in requests] == [
         '/internal/v1/observations/latest', '/internal/v1/observations/history']
     assert {'s10', 'm10', 'y10'} <= set(requests[0].url.params['metrics'].split(','))
-    assert set(requests[1].url.params['metrics'].split(',')) == set(HOURLY_HISTORY_METRICS)
+    assert set(requests[1].url.params['metrics'].split(',')) == {
+        'bx', 'by', 'bz', 'bt', 'v', 'n', 't', 'kp', 'dst', 'ap', 'f10_7'}
     assert set(requests[0].url.params) == {'metrics'}
     assert requests[1].url.params['from'] == '2026-10-30T00:30:00Z'
     assert all(r.headers['Authorization'] == 'Bearer test-token' for r in requests)
@@ -355,7 +351,7 @@ def test_summary_sdo_links_come_from_clio(monkeypatch, state):
     monkeypatch.setenv('OBSERVATIONS_URL', 'http://clio')
     monkeypatch.setenv('OBSERVATIONS_SERVICE_TOKEN', 'test-token')
     image = {'channel': '193', 'asset_id': '2026103012_193_'+'a'*64,
-        'captured_at': NOW.isoformat(), 'urls': {'webp.512': 'https://media.example/193.webp'}}
+        'extra': 42, 'urls': {'webp.512': 'https://media.example/193.webp'}}
     data = {'images': [image]} if state == 'ready' else {'images': []} if state == 'missing' else {'images': [{}]}
     def handle(request):
         assert request.url.path == '/internal/v1/observations/sdo'

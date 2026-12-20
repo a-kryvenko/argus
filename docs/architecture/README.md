@@ -14,14 +14,13 @@ one PostgreSQL instance; the diagrams omit auxiliary deployment containers.
 ## Build and check
 
 ```bash
-pnpm docs:architecture
-pnpm docs:architecture:check
+./dev docs
+./dev docs --check
 ```
 
-Requires Python 3.10+, Java 21+ and curl. Without Node, use
-`python3 scripts/build-architecture [--check]`.
+Requires Bash 4+, Java 21+, curl, jq, sha256sum and rsync.
 Structurizr is cached in `vendor/architecture-tools/`; version and SHA256 are
-pinned in [architecture-tools.json](../../scripts/architecture-tools.json).
+pinned in [architecture-tools.json](../../tools/architecture/architecture-tools.json).
 
 Edit DSL/flow sources, then regenerate C4 pages. Keep view keys stable; never
 edit `generated/` by hand. Commit sources and generated pages together.

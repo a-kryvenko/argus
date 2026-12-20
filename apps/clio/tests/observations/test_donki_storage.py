@@ -3,12 +3,12 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+from clio import solar_wind_events as schemas
 from clio.db.models.file import File
 from clio.db.models.file_observation import FileObservation
 from clio.db.models.solar_wind_events import DonkiPoll, EnlilArrival, SolarWindEvent
 from clio.ingestion.extras import donki
 from clio.ingestion.utils.file_observations import save
-from clio_contracts import solar_wind_events as schemas
 from sqlalchemy import func, select
 
 NOW = datetime(2026, 11, 3, 12, tzinfo=UTC)

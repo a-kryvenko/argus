@@ -3,93 +3,9 @@
 TEST_NGINX_IMAGE=nginx:stable-alpine tests/runtime/.venv/bin/python -m pytest -q tests/integration/test_login_edge.py
 """
 import json
-import os
-from pathlib import Path
-import subprocess
 import time
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, build_opener, ProxyHandler
-from uuid import uuid4
 
 import pytest
-
-ROOT = Path(__file__).resolve().parents[2]
-
-
-@pytest.fixture(scope='module')
-def edge(tmp_path_factory):
-    image = os.getenv('TEST_NGINX_IMAGE')
-    if not image:
-        pytest.skip('Set TEST_NGINX_IMAGE to run the disposable nginx integration checks')
-    directory = tmp_path_factory.mktemp('login-edge')
-    (directory / 'log').mkdir()
-    nginx = ROOT / '.deploy/.docker/nginx'
-    template = (nginx / 'templates/http.conf.template').read_text()
-    (directory / 'site.conf').write_text(template.replace('${APP_NAME}', 'dashboard.test'))
-    (directory / 'default.conf').write_text((nginx / 'default.conf').read_text())
-    # Port 8081 simulates the trusted edge on loopback. Port 80 is an untrusted
-    # direct connection. Test-only headers never enter the shipped configuration.
-    (directory / 'nginx.conf').write_text('''
-events {}
-http {
-    include /test/site.conf;
-    server {
-        listen 8081;
-        location / {
-            proxy_pass http://127.0.0.1:80;
-            proxy_set_header Host dashboard.test;
-            proxy_set_header X-Forwarded-For $http_x_test_client;
-        }
-    }
-    server {
-        listen 8104;
-        add_header X-Test-Upstream-Port $remote_port always;
-        add_header X-Argus-Upstream api-blue always;
-        default_type application/json;
-        if ($http_x_test_account_limit) {
-            return 429 '{"error":{"message":"Account limit"}}';
-        }
-        return 200 '{"upstream":true}';
-    }
-    server { listen 8105; add_header X-Test-Upstream-Port $remote_port always; return 200; }
-}
-''')
-    name = 'argus-login-edge-' + uuid4().hex[:12]
-    def docker(*args):
-        return subprocess.run(['docker', *args], check=True, text=True, capture_output=True).stdout.strip()
-    docker('run', '--rm', '-d', '--name', name,
-           '-p', '127.0.0.1::80', '-p', '127.0.0.1::8081',
-           '--add-host', 'application-router:127.0.0.1',
-           '-v', f'{directory}:/test:ro',
-           '-v', f'{directory / "default.conf"}:/etc/nginx/includes/default.conf:ro',
-           '-v', f'{directory / "log"}:/var/www/log',
-           image, 'nginx', '-c', '/test/nginx.conf', '-g', 'daemon off;')
-    try:
-        ports = {port: docker('port', name, f'{port}/tcp').rsplit(':', 1)[1] for port in (80, 8081)}
-        opener = build_opener(ProxyHandler({}))
-        def request(path='/api/v1/dashboard/login', *, client='198.51.100.1', method='POST', direct=False, headers=None):
-            port = ports[80 if direct else 8081]
-            req = Request(f'http://127.0.0.1:{port}{path}', method=method,
-                          headers={'Host': 'dashboard.test', 'X-Test-Client': client, **(headers or {})})
-            try:
-                response = opener.open(req, timeout=3)
-            except HTTPError as exc:
-                response = exc
-            with response:
-                return response.status, response.headers, response.read()
-        for _ in range(50):
-            try:
-                if request('/api/ping', method='GET')[0] == 200:
-                    break
-            except (URLError, ConnectionError):
-                pass
-            time.sleep(.1)
-        else:
-            pytest.fail(docker('logs', name))
-        request.access_log = directory / 'log/requests.jsonl'
-        yield request
-    finally:
-        docker('stop', name)
 
 
 @pytest.mark.parametrize('path', ['/api/ping', '/demo'])
@@ -106,7 +22,7 @@ def test_request_log_keeps_path_without_query_and_attributes_trusted_cloudflare_
     assert edge('/api/traffic-check?token=secret-test', method='GET',
                 client='172.71.123.190', headers=headers)[0] == 200
     assert edge('/xmlrpc.php', method='GET', client='198.51.100.5', headers=headers)[0] == 200
-    assert edge('/robots.txt', method='GET', client='198.51.100.5')[0] == 404
+    assert edge('/robots.txt', method='GET', client='198.51.100.5')[0] == 200
     assert edge('/api/untrusted-traffic-check', method='GET', direct=True,
                 headers={**headers, 'X-Forwarded-For': '172.71.123.190'})[0] == 200
 

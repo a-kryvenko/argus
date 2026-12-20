@@ -13,7 +13,7 @@ from clio.ingestion.normalize import (
     normalize_measurements,
     upsert_normalized_observations,
 )
-from clio_contracts.observationcatalog import MODEL_INPUT_METRICS
+from clio.observationcatalog import NORMALIZED_METRICS
 
 RETIRED_INDICES = {'s10', 'm10', 'y10'}
 
@@ -35,7 +35,7 @@ def _measurement_rows(timestamp: datetime, offset: float = 0) -> list[dict]:
             "value": index + offset,
             "source_product": "swpc.rtsw_plasma" if metric in ('v', 'n', 't') else "swpc.rtsw_mag",
         }
-        for index, metric in enumerate(MODEL_INPUT_METRICS)
+        for index, metric in enumerate(NORMALIZED_METRICS)
     ]
 
 
@@ -48,7 +48,7 @@ def test_normalize_measurements_builds_hourly_wide_rows() -> None:
 
     result = normalize_measurements(measurements)
 
-    assert list(result.columns) == ["observed_at", *MODEL_INPUT_METRICS, "wind_time_basis"]
+    assert list(result.columns) == ["observed_at", *NORMALIZED_METRICS, "wind_time_basis"]
     assert list(result["observed_at"]) == [start, start + timedelta(hours=2)]
     assert result.bx.tolist() == [0, 2]
 
@@ -110,7 +110,7 @@ def test_database_models_match_narrow_and_wide_storage_contracts() -> None:
     }
     assert set(NormalizedObservation.__table__.columns.keys()) == {
         "observed_at",
-        *MODEL_INPUT_METRICS,
+        *NORMALIZED_METRICS,
         "wind_time_basis",
     }
 
@@ -123,7 +123,7 @@ def test_legacy_calibrated_indices_are_not_published_as_observations():
     result = normalize_measurements(pd.DataFrame(rows))
     assert len(result) == 2
     assert RETIRED_INDICES.isdisjoint(result.columns)
-    assert result.loc[:, list(MODEL_INPUT_METRICS)].notna().all().all()
+    assert result.loc[:, list(NORMALIZED_METRICS)].notna().all().all()
 
 
 def test_solar_only_measurements_do_not_create_core_observations():
@@ -148,7 +148,7 @@ def test_refresh_writes_hours_and_returns_count_without_rereading_history(monkey
     load.assert_awaited_once_with(session, now - timedelta(days=62), until=now + timedelta(microseconds=1),
         source_products=['omni.hourly', 'soho.plasma_hourly', 'ace.plasma_hourly', 'swpc.rtsw_plasma',
                          'swpc.rtsw_mag', 'swpc.kp_1m', 'usgs.dst3_1m', 'swpc.kp', 'swpc.dst', 'swpc.f107', 'gfz.f107',
-                         'celestrak.f107', 'celestrak.f107_archive'], metrics=MODEL_INPUT_METRICS)
+                         'celestrak.f107', 'celestrak.f107_archive'], metrics=NORMALIZED_METRICS)
     assert result.status == 'complete'
     assert result.details['processed_hours'] == 2
     repair, write = session.execute.await_args_list
@@ -181,7 +181,7 @@ def test_normalized_upsert_writes_only_current_model_inputs():
     asyncio.run(upsert_normalized_observations(session, normalized))
     statement = session.execute.call_args.args[0]
     parameters = statement.compile().params
-    assert all(f"{name}_m0" in parameters for name in MODEL_INPUT_METRICS)
+    assert all(f"{name}_m0" in parameters for name in NORMALIZED_METRICS)
     assert all(f"{name}_m0" not in parameters for name in RETIRED_INDICES)
 
 

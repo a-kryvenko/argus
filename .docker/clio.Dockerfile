@@ -9,7 +9,6 @@ COPY apps/clio/pyproject.toml apps/clio/uv.lock ./
 RUN uv sync --frozen --no-cache --no-install-local
 
 COPY packages/common /var/www/packages/common
-COPY packages/clio-contracts /var/www/packages/clio-contracts
 
 COPY apps/clio/src ./src
 COPY apps/clio/alembic.ini ./alembic.ini

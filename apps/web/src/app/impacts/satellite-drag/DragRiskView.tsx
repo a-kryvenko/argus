@@ -36,7 +36,7 @@ type DragPoint = {
   estimated_altitude_loss_m: number;
 };
 
-type DragAssessment = {
+export type DragAssessment = {
   start_time: string;
   end_time: string;
   source: { geomagnetic_observed_at?: string | null; dtc_observed_at?: string | null };
@@ -164,7 +164,17 @@ function ReferenceSatellite({ assessment }: { assessment?: DragAssessment }) {
 }
 
 export default function DragRiskView() {
-  const { assessment, receivedAt, loading, error, refresh } = useAssessment();
+  const resource = useAssessment();
+  return <DragAssessmentView {...resource} />;
+}
+
+export function DragAssessmentView({ assessment, receivedAt, loading, error, refresh }: {
+  assessment?: DragAssessment;
+  receivedAt?: number;
+  loading?: boolean;
+  error?: string;
+  refresh?: () => void;
+}) {
   const { mass_kg: mass, altitude_km: altitude, horizon_hours: horizon } = referenceSatellite;
   return <>
     <PageHeader title="Satellite drag"
@@ -172,7 +182,7 @@ export default function DragRiskView() {
       description={assessment
         ? `Reference example: a ${mass} kg satellite at ${altitude} km would lose about ${number.format(assessment.estimated_altitude_loss_m)} m of altitude over the next ${horizon} hours.`
         : `Reference example: ${horizon}-hour atmospheric drag for a ${mass} kg satellite at ${altitude} km.`}
-      actions={<>
+      actions={refresh && <>
         <PageAction disabled={loading} onClick={refresh}>{loading ? 'Calculating…' : 'Refresh'}</PageAction>
         <PageAction href="/access">Assess your spacecraft</PageAction>
       </>} />
@@ -200,9 +210,9 @@ export default function DragRiskView() {
       </div>}
       <ReferenceSatellite assessment={assessment} />
     </div>
-    <PageFooter>
+    {refresh && <PageFooter>
       <Link href="/access">Get this assessment for your spacecraft</Link>
       <a href="/api/v1/docs">API documentation</a>
-    </PageFooter>
+    </PageFooter>}
   </>;
 }

@@ -2,7 +2,7 @@
 import math
 from datetime import UTC, datetime
 
-from clio_contracts.solar_wind_events import (
+from clio.solar_wind_events import (
     ArrivalSourceReceipt,
     EnlilArrivalInput,
     SolarWindEvent,

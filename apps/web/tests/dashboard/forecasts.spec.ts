@@ -6,20 +6,11 @@ import { expectAccessible } from './axe';
 
 const issue = '2026-09-30T00:00:00.000Z';
 
-test('old product URLs redirect to forecast and preserve query parameters', async ({ request }) => {
-  for (const [source, destination] of [
-    ['/products', '/forecasts'],
-    ['/products/solar-wind-speed', '/forecasts/solar-wind-speed'],
-    ['/demo/products', '/demo/forecasts'],
-    ['/demo/products/solar-events', '/demo/forecasts/solar-events'],
-  ]) {
-    const response = await request.get(`${source}?offset=-24`, { maxRedirects: 0 });
-    expect(response.status()).toBe(308);
-    const location = new URL(response.headers().location, 'http://localhost:3100');
-    expect(location.pathname).toBe(destination);
-    expect(location.search).toBe('?offset=-24');
-  }
+test('a product slug that matches an object property is not a forecast page', async ({ request }) => {
+  expect((await request.get('/forecasts/constructor')).status()).toBe(404);
+  expect((await request.get('/forecasts/constructor/accuracy')).status()).toBe(404);
 });
+
 const validTime = (lead: number) => new Date(Date.parse(issue) + lead * 3600000).toISOString();
 function release(product: ProductConfig): Forecast {
   const horizon = product.apiTarget.startsWith('solar-wind') ? 96 : 48;

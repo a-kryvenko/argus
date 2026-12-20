@@ -1,28 +1,25 @@
 """Real PostgreSQL ownership, revision races, immutable snapshots and event storage."""
-from sqlalchemy import text
-
-from datetime import UTC,datetime,timedelta
-import hashlib
-from unittest.mock import AsyncMock
 import asyncio
+import hashlib
+from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
-from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
-from common.db.session import dispose_engine, get_database_url
-from intelligence.db import session as db
 import pytest
-from tests.support.database import database,migrate
-from common.schemas.density_advisory import AdvisoryProfileInput,DensityAdvisory
-from common.schemas.forecast_release import ForecastRelease
+from common.db.session import dispose_engine, get_database_url
 from intelligence import density_monitor as monitor
-from intelligence.monitor import ProfileConflict,ProfileNotFound
+from intelligence.db import session as db
+from intelligence.monitor import ProfileConflict, ProfileNotFound
+from intelligence_core.api import AdvisoryProfileInput, DensityAdvisory, ForecastInput
+from sqlalchemy import text
+
+from tests.support.database import migrate
 
 
 @pytest.fixture
 def storage(database,monkeypatch):
     _,_,environment=database
-    migrate(environment)
+    migrate(environment, domains=('intelligence',))
     for key,value in environment.items():
         if key.startswith('INTELLIGENCE_DB_'): monkeypatch.setenv(key,value)
     monkeypatch.setattr(monitor,'max_age',lambda:6)
@@ -31,15 +28,15 @@ def storage(database,monkeypatch):
 
 def body():
     now=datetime.now(UTC)
-    return AdvisoryProfileInput(name='Supplied satellite',trajectory=dict(source='Test ephemeris',generated_at=now,
-        valid_until=now+timedelta(hours=1),coordinates='geocentric_spherical',points=[
-            dict(time=now+timedelta(minutes=i),altitude_km=400,latitude_deg=0,longitude_deg=0) for i in (5,10)]))
+    return AdvisoryProfileInput(name='Supplied satellite',trajectory={'source': 'Test ephemeris','generated_at': now,
+        'valid_until': now+timedelta(hours=1),'coordinates': 'geocentric_spherical','points': [
+            {'time': now+timedelta(minutes=i),'altitude_km': 400,'latitude_deg': 0,'longitude_deg': 0} for i in (5,10)]})
 
 
 def canned(profile,inputs,now):
-    source=dict(trajectory_source=profile.trajectory.source,trajectory_generated_at=profile.trajectory.generated_at,
-        cme_status='unavailable',density_release_id=getattr(inputs.get('atmospheric-density'),'release_id',None),
-        density_issue_time=now,density_model='JB2008',reference=None)
+    source={'trajectory_source': profile.trajectory.source,'trajectory_generated_at': profile.trajectory.generated_at,
+        'cme_status': 'unavailable','density_release_id': getattr(inputs.get('atmospheric-density'),'release_id',None),
+        'density_issue_time': now,'density_model': 'JB2008','reference': None}
     return DensityAdvisory(computed_at=now,attention='review',data_status='current',source=source,
         samples=[dict(**point.model_dump(),density_kg_m3=1e-12,ratio=3,attention='review',reasons=[]) for point in profile.trajectory.points],
         intervals=[],limitations=['Canned transport/storage evidence'])
@@ -50,10 +47,10 @@ def release():
     columns = ['issue_time', 'valid_time', 'lead_hours', 'altitude_km', 'latitude_deg',
                'rho_kg_m3', 'rho_lon_p10_kg_m3', 'rho_lon_p90_kg_m3']
     csv = ','.join(columns) + '\n' + f'{now.isoformat()},{now.isoformat()},0,400,0,1e-12,1e-12,1e-12\n'
-    return ForecastRelease(release_id=uuid4(), run_id=uuid4(), product='atmospheric-density',
-        published_at=now, issue_time=now, artifacts=[dict(name='atmospheric_density',
-        sha256=hashlib.sha256(csv.encode()).hexdigest(), row_count=1, columns=columns,
-        csv_text=csv, model_info={'name': 'Canned storage fixture'})])
+    return ForecastInput(release_id=uuid4(), run_id=uuid4(), product='atmospheric-density',
+        published_at=now, issue_time=now, artifacts=[{'name': 'atmospheric_density',
+        'sha256': hashlib.sha256(csv.encode()).hexdigest(), 'row_count': 1, 'columns': columns,
+        'csv_text': csv, 'model_info': {'name': 'Canned storage fixture'}}])
 
 
 async def test_all_spacecraft_are_always_monitored_and_migration_resumes_paused_profiles(storage, monkeypatch):
@@ -62,6 +59,7 @@ async def test_all_spacecraft_are_always_monitored_and_migration_resumes_paused_
     from alembic.operations import Operations
     from alembic.script import ScriptDirectory
     from sqlalchemy import create_engine
+
     from tests.support.database import ROOT
 
     paused = await monitor.save_profile(1, body().model_copy(update={'enabled': False}))
@@ -89,7 +87,7 @@ async def test_all_spacecraft_are_always_monitored_and_migration_resumes_paused_
         row = (await session.execute(text('SELECT payload FROM intelligence.density_profile WHERE id=:p0'), {'p0': paused.id})).mappings().first()
         assert row['payload']['enabled'] is True
     assert (await monitor.refresh_profiles()) == {'profiles': 2, 'failed': 0}
-    assert len((await monitor.history(1, paused.id))) == 2
+    assert len(await monitor.history(1, paused.id)) == 2
     assert all(item.data_status != 'paused' for item in (await monitor.list_profiles(1)))
 
 
@@ -130,7 +128,7 @@ async def test_ownership_revision_deduplication_and_immutable_event_source(stora
     inputs={'atmospheric-density':release()}
     run=await monitor.assess_profile(1,p.id,inputs=inputs)
     assert (await monitor.assess_profile(1,p.id,inputs=inputs)).id==run.id
-    assert len((await monitor.history(1,p.id)))==1
+    assert len(await monitor.history(1,p.id))==1
     assert (await monitor.list_events(2)).total==0
     events=await monitor.list_events(1)
     assert events.total==1 and events.items[0].run_id==run.id

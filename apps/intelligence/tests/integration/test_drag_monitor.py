@@ -1,29 +1,25 @@
 """Ownership, version races, deduplication and durable failure history on PostgreSQL."""
-from sqlalchemy import text
-
+import asyncio
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-import asyncio
 from uuid import uuid4
 
+import pytest
+from common.db.session import dispose_engine
+from intelligence import events, monitor
+from intelligence.db import session as db
+from intelligence.drag import DragDomainError
+from intelligence_core.api import DragProfileInput, LeoDragAssessment
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
-from common.db.session import dispose_engine
-from intelligence.db import session as db
-import pytest
-import psycopg
-from tests.support.database import database, migrate
-from common.schemas.drag_monitor import DragProfileInput
-from common.schemas.leo_drag import LeoDragAssessment
-from intelligence import monitor
-from intelligence import events
-from intelligence.drag import DragDomainError
+
+from tests.support.database import migrate
 
 
 @pytest.fixture
 def storage(database, monkeypatch):
     _, _, environment = database
-    migrate(environment)
+    migrate(environment, domains=('intelligence',))
     for key, value in environment.items():
         if key.startswith('INTELLIGENCE_DB_'):
             monkeypatch.setenv(key, value)
@@ -40,13 +36,13 @@ def body():
 
 def assessment(request, *, release):
     now = datetime.now(UTC)
-    points = [dict(valid_time=now+timedelta(hours=i), lead_hours=i, mean_density_kg_m3=1e-12,
-        mean_drag_accel_m_s2=1e-6, mean_along_track_deceleration_m_s2=1e-6,
-        delta_v_loss_m_s=i / 240, estimated_altitude_loss_m=100*i / 24) for i in range(25)]
+    points = [{'valid_time': now+timedelta(hours=i), 'lead_hours': i, 'mean_density_kg_m3': 1e-12,
+        'mean_drag_accel_m_s2': 1e-6, 'mean_along_track_deceleration_m_s2': 1e-6,
+        'delta_v_loss_m_s': i / 240, 'estimated_altitude_loss_m': 100*i / 24} for i in range(25)]
     return LeoDragAssessment(computed_at=now, start_time=now, end_time=now+timedelta(hours=24),
-        inputs=request, source=dict(release_id=release.release_id, issue_time=now, observed_at=now,
-            dtc_observed_at=now, history_start=now-timedelta(days=81),
-            background_method='trailing_81_daily_values', background_interpolated_days={}, dtc_method='causal_dst_ap_v1'),
+        inputs=request, source={'release_id': release.release_id, 'issue_time': now, 'observed_at': now,
+            'dtc_observed_at': now, 'history_start': now-timedelta(days=81),
+            'background_method': 'trailing_81_daily_values', 'background_interpolated_days': {}, 'dtc_method': 'causal_dst_ap_v1'},
         mean_density_kg_m3=1e-12, mean_drag_accel_m_s2=1e-6, delta_v_loss_m_s=0.1,
         estimated_altitude_loss_m=100, drag_risk='high', risk_reason='User threshold reached',
         assumptions=['Circular orbit'], predictions=points)
@@ -67,7 +63,7 @@ async def test_owner_isolation_versions_and_durable_history(storage, monkeypatch
     assert run.modes[0].high_at == run.modes[0].assessment.end_time
     monkeypatch.setattr(monitor, 'assess_drag', lambda *a, **kw: pytest.fail('Duplicate computation'))
     assert (await monitor.assess_profile(1, profile.id, release=release)).id == run.id
-    assert len((await monitor.history(1, profile.id))) == 1
+    assert len(await monitor.history(1, profile.id)) == 1
     changed = body().model_copy(update={'mass_kg': 200})
     new = await monitor.save_profile(1, changed, profile_id=profile.id, revision=1)
     assert new.revision == 2
@@ -84,7 +80,7 @@ async def test_failure_supersedes_success_and_does_not_block_other_modes(storage
     failed = await monitor.assess_profile(1, profile.id, release=None)
     assert all(mode.error == 'unavailable' for mode in failed.modes)
     assert (await monitor.list_profiles(1))[0].attention == 'not_assessed'
-    assert len((await monitor.history(1, profile.id))) == 2
+    assert len(await monitor.history(1, profile.id)) == 2
     def partial(request, *, release):
         if request.effective_area_m2 == 2:
             raise DragDomainError('private backend information')
@@ -124,10 +120,10 @@ async def test_worker_new_release_retry_pause_and_shared_fetch(storage, monkeypa
     monkeypatch.setattr(monitor, 'assess_drag', assessment)
     assert (await monitor.refresh_profiles()) == {'profiles': 1, 'failed': 0}
     assert (await monitor.refresh_profiles()) == {'profiles': 1, 'failed': 0}
-    assert len((await monitor.history(1, profile.id))) == 1
+    assert len(await monitor.history(1, profile.id)) == 1
     release = SimpleNamespace(release_id=uuid4())
     await monitor.refresh_profiles()
-    assert len((await monitor.history(1, profile.id))) == 2
+    assert len(await monitor.history(1, profile.id)) == 2
     paused = body().model_copy(update={'enabled': False})
     await monitor.save_profile(1, paused, profile_id=profile.id, revision=1)
     assert (await monitor.refresh_profiles())['profiles'] == 0

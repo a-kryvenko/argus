@@ -35,7 +35,7 @@ dependencies = [
     # optional but used in Surya
     "huggingface_hub",
     "peft",
-    "common", "clio-contracts",
+    "common",
     "forecast",
     "python-dotenv>=1.2.2",
     "h5netcdf>=1.8.1",
@@ -60,7 +60,6 @@ dev = [
 ]
 
 [tool.uv.sources]
-clio-contracts = { path = "packages/clio-contracts", editable = true }
 common = { path = "packages/common", editable = true }
 forecast = { path = "packages/forecast", editable = true }
 

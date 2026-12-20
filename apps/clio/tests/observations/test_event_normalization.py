@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 from clio.ingestion.extras.solar_wind_events import normalize_event_inputs
-from clio_contracts.solar_wind_events import EventInputs, SourcePoll
+from clio.solar_wind_events import EventInputs, SourcePoll
 
 NOW = datetime(2026, 10, 13, 12, 5, tzinfo=UTC)
 

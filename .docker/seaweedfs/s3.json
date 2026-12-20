@@ -8,7 +8,7 @@
     {
       "name": "models-dev",
       "credentials": [{"accessKey": "argus-dev-reader", "secretKey": "argus-dev-reader-secret"}],
-      "actions": ["Read:argus-private"]
+      "actions": ["Read:argus-private", "Read:argus-public"]
     },
     {"name": "anonymous", "actions": ["Read:argus-public"]}
   ]

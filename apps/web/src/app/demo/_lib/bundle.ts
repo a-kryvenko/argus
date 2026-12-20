@@ -1,155 +1,88 @@
-import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { productsBySlug } from '@/forecast/products';
-import { LEGACY_REPLAY_OFFSETS, parseOffset, type DemoIssue, type DemoManifest, type DemoPageBundle } from './replay';
-
-type DemoSection = { key?: string; product?: string; includeObservations?: boolean; includeDensity?: boolean };
-
-// The Now page combines three hourly releases; the other sections each read one directory.
-const NOW_KEY = 'now';
-const emptyIssue = JSON.stringify({ forecast: null, solarEvents: null, densityReleases: {} } satisfies DemoIssue);
+import { parseOffset, type DemoEvent, type DemoIssue, type DemoPageBundle } from './replay';
 
 function demoDirectory() {
-  if (process.env.DEMO_HOURLY_PATH) return process.env.DEMO_HOURLY_PATH;
-  let root = process.cwd();
-  while (!existsSync(path.join(root, 'configs/project.yaml')) && path.dirname(root) !== root) root = path.dirname(root);
-  return path.join(root, 'data/demo/hourly');
+  return process.env.DEMO_PATH || path.resolve(process.cwd(), '../../data/demo');
 }
 
-export function isDemoSectionPath(sectionPath: string): boolean {
-  return ['/', '/forecasts', '/impacts/satellite-drag', '/impacts/power-grid', '/forecasts/solar-events'].includes(sectionPath) ||
-    (sectionPath.startsWith('/forecasts/') && Object.hasOwn(productsBySlug, sectionPath.slice('/forecasts/'.length)));
+export function isDemoSectionPath(section: string) {
+  return ['/', '/forecasts', '/impacts/satellite-drag', '/impacts/power-grid', '/forecasts/solar-events'].includes(section) ||
+    (section.startsWith('/forecasts/') && Object.hasOwn(productsBySlug, section.slice('/forecasts/'.length)));
 }
 
-export function isDemoVersion(version: unknown): version is string {
-  return typeof version === 'string' && version !== 'current.json' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(version);
+export function isDemoEventId(id: unknown): id is string {
+  return typeof id === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id);
 }
 
-function demoSection(manifest: DemoManifest, sectionPath: string): DemoSection {
-  if (sectionPath === '/impacts/satellite-drag') return { key: 'leo', includeDensity: manifest.density_scenario_available };
-  if (sectionPath === '/forecasts/solar-events') return { key: 'solar-events' };
-  const available = manifest.available_variables_by_product;
-  if (sectionPath === '/impacts/power-grid') {
-    return { key: Object.hasOwn(available, 'geomagnetic-activity') ? 'geomagnetic-activity' : undefined };
-  }
-  if (sectionPath === '/') return { key: NOW_KEY, includeObservations: true };
-  const product = sectionPath.startsWith('/forecasts/') ? sectionPath.slice('/forecasts/'.length) : undefined;
-  return { product, key: product && Object.hasOwn(available, product) ? product : undefined, includeObservations: !!product };
-}
-
-function isMissing(error: unknown) {
-  return (error as NodeJS.ErrnoException).code === 'ENOENT';
-}
-
-async function readJson<T>(filename: string): Promise<T> {
-  return JSON.parse(await readFile(filename, 'utf8')) as T;
-}
-
-async function currentVersion(root: string) {
-  const pointer = await readJson<{ version?: unknown } | null>(path.join(root, 'current.json'));
-  if (!isDemoVersion(pointer?.version)) throw new Error('Invalid demo version pointer');
-  return pointer.version;
-}
-
-async function readManifest(directory: string, version: string) {
+async function metadata(id: string): Promise<DemoEvent | null> {
+  if (!isDemoEventId(id)) return null;
   try {
-    const manifest = await readJson<DemoManifest>(path.join(directory, 'manifest.json'));
-    if (manifest?.schema_version !== 1 || manifest.version !== version || !Number.isFinite(Date.parse(manifest.event?.starts_at)) ||
-      !manifest.available_variables_by_product || !manifest.models || typeof manifest.density_scenario_available !== 'boolean') {
-      throw new Error('Invalid demo manifest');
-    }
-    const offsets = manifest.replay_offsets === undefined ? LEGACY_REPLAY_OFFSETS : manifest.replay_offsets;
-    if (!Array.isArray(offsets) || offsets.length !== 2 ||
-      !Number.isSafeInteger(offsets[0]) || !Number.isSafeInteger(offsets[1]) || offsets[0] > 0 || offsets[1] < 0) {
-      throw new Error('Invalid demo replay offsets');
-    }
-    return { ...manifest, replay_offsets: offsets };
+    const data = JSON.parse(await readFile(path.join(demoDirectory(), id, 'event_metadata.json'), 'utf8'));
+    const { name, description, starts_at, generated_at, pages, replay_offsets } = data;
+    if (data.schema_version !== 1 || data.id !== id || typeof name !== 'string' || typeof description !== 'string' ||
+      !Number.isFinite(Date.parse(starts_at)) || !Number.isFinite(Date.parse(generated_at)) ||
+      !Array.isArray(pages) || !Array.isArray(replay_offsets) || replay_offsets.length !== 2 ||
+      !replay_offsets.every(Number.isSafeInteger) || replay_offsets[0] > 0 || replay_offsets[1] < 0) return null;
+    return { id, name, description, starts_at, generated_at, pages, replay_offsets: data.replay_offsets };
   } catch (error) {
-    if (isMissing(error)) return null;
-    throw error;
-  }
-}
-
-function readIssue(directory: string, key: string, offset: number) {
-  return readFile(path.join(directory, key, `${offset}.json`), 'utf8');
-}
-
-async function readNowIssue(directory: string, manifest: DemoManifest, offset: number) {
-  // A published hour exists for every product directory (gaps are null releases), so a
-  // missing file means the archive was pruned and is reported like any other missing hour.
-  const read = async (key: string) => Object.hasOwn(manifest.available_variables_by_product, key) || key === 'solar-events'
-    ? JSON.parse(await readIssue(directory, key, offset)) as DemoIssue : null;
-  const [geomagnetic, speed, events] = await Promise.all([read('geomagnetic-activity'), read('solar-wind-speed'), read('solar-events')]);
-  return JSON.stringify({
-    forecast: null, solarEvents: events?.solarEvents ?? null, densityReleases: {},
-    outlook: { geomagnetic: geomagnetic?.forecast ?? null, speed: speed?.forecast ?? null },
-  } satisfies DemoIssue);
-}
-
-function readSectionIssue(directory: string, manifest: DemoManifest, key: string, offset: number) {
-  return key === NOW_KEY ? readNowIssue(directory, manifest, offset) : readIssue(directory, key, offset);
-}
-
-export async function readDemoBundle(sectionPath: string, offsetText: string | null): Promise<DemoPageBundle | null> {
-  try {
-    const root = demoDirectory();
-    const version = await currentVersion(root);
-    const directory = path.join(root, version);
-    const manifest = await readManifest(directory, version);
-    if (!manifest) return null;
-
-    const offset = parseOffset(offsetText, manifest.replay_offsets);
-    const { product, key, includeObservations, includeDensity } = demoSection(manifest, sectionPath);
-    const [observations, density_scenario, issue] = await Promise.all([
-      includeObservations ? readJson<DemoPageBundle['observations']>(path.join(directory, 'observations.json')) : [],
-      includeDensity ? readJson<DemoPageBundle['density_scenario']>(path.join(directory, 'density.json')) : undefined,
-      key ? readSectionIssue(directory, manifest, key, offset) : null,
-    ]);
-    return {
-      version: manifest.version,
-      generated_at: manifest.generated_at,
-      event: manifest.event,
-      observation_source: manifest.observation_source,
-      input_source: manifest.input_source,
-      models: manifest.models,
-      replay_offsets: manifest.replay_offsets,
-      available_variables_by_product: manifest.available_variables_by_product,
-      product,
-      observations,
-      density_scenario,
-      initialIssue: issue === null ? null : { offset, data: JSON.parse(issue) as DemoIssue },
-    };
-  } catch (error) {
-    if (!isMissing(error)) console.error('Demo archive unavailable:', error);
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error('Invalid demo metadata', id, error);
     return null;
   }
 }
 
-export async function readDemoIssue(sectionPath: string, offset: number, version: string): Promise<{ body: string } | 'invalid_offset' | 'version_mismatch' | null> {
+async function snapshot(event: DemoEvent, section: string, offset: number) {
+  if (!isDemoSectionPath(section) || section === '/forecasts') return null;
+  const page = section === '/' ? 'now' : path.basename(section);
+  if (!event.pages.includes(page)) return null;
+  const filename = offset > 0 ? `t+${offset}.json` : `t-${Math.abs(offset)}.json`;
+  // An admin may replace the whole event directory between these two reads.
+  const body = await readFile(path.join(demoDirectory(), event.id, 'snapshots', page, filename), 'utf8');
+  if ((await metadata(event.id))?.generated_at !== event.generated_at) return 'version_mismatch';
+  const data = JSON.parse(body) as DemoIssue;
+  if (Date.parse(data.as_of) !== Date.parse(event.starts_at) + offset * 3600000) return null;
+  return { body, data };
+}
+
+export async function demoEvents(): Promise<DemoEvent[]> {
   try {
-    const root = demoDirectory();
-    await currentVersion(root);
-    const directory = path.join(root, version);
-    const manifest = await readManifest(directory, version);
-    if (manifest) {
-      const [start, end] = manifest.replay_offsets;
-      if (offset < start || offset > end) return 'invalid_offset';
-
-      const { key } = demoSection(manifest, sectionPath);
-      if (!key) return { body: emptyIssue };
-      try {
-        return { body: await readSectionIssue(directory, manifest, key, offset) };
-      } catch (error) {
-        if (!isMissing(error)) throw error;
-      }
-    }
-
-    // Pruning can remove an expired archive between reading its manifest and its hour.
-    const published = await currentVersion(root);
-    return version !== published && await readManifest(path.join(root, published), published) ? 'version_mismatch' : null;
+    const entries = await readdir(demoDirectory(), { withFileTypes: true });
+    const results = await Promise.all(entries.filter(entry => entry.isDirectory()).map(entry => metadata(entry.name)));
+    return results.filter((item): item is DemoEvent => !!item)
+      .sort((a, b) => Date.parse(b.starts_at) - Date.parse(a.starts_at) || a.id.localeCompare(b.id));
   } catch (error) {
-    if (!isMissing(error)) console.error('Demo issue unavailable:', error);
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error('Demo directory unavailable', error);
+    return [];
+  }
+}
+
+export async function readDemoBundle(events: DemoEvent[], event: DemoEvent, section: string, offsetText: string | null): Promise<DemoPageBundle | null> {
+  try {
+    const offset = parseOffset(offsetText, event.replay_offsets);
+    const issue = await snapshot(event, section, offset);
+    if (issue === 'version_mismatch') return null;
+    const product = section.startsWith('/forecasts/') && section !== '/forecasts/solar-events' ? path.basename(section) : undefined;
+    return {
+      event, events: events.map(({ id, name }) => ({ id, name })), product,
+      initialIssue: issue ? { offset, data: issue.data } : null,
+    };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error('Demo archive unavailable', error);
+    return null;
+  }
+}
+
+export async function readDemoIssue(id: string, section: string, offset: number, version: string) {
+  const event = await metadata(id);
+  if (!event) return null;
+  if (event.generated_at !== version) return 'version_mismatch';
+  const [start, end] = event.replay_offsets;
+  if (offset < start || offset > end) return 'invalid_offset';
+  try {
+    return await snapshot(event, section, offset);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error('Demo snapshot unavailable', error);
     return null;
   }
 }

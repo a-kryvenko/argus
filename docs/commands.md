@@ -2,7 +2,7 @@
 
 `./argus help` and `./argus <service> --help` list options.
 The wrapper selects dev/prod Compose and loads env files.
-Shared services: `docker-compose.yml`; overrides: `docker-compose.dev.yml` (dev), `.deploy/docker-compose.yml` (prod).
+Compose files live in `.infra/`. The wrapper merges `docker-compose.yml` with `docker-compose.dev.yml` or `docker-compose.prod.yml`.
 Production uses the installed Compose files; `.active-color` selects blue/green services.
 [First startup](../README_DEPLOY.md#local-development).
 
@@ -11,12 +11,13 @@ Production uses the installed Compose files; `.active-color` selects blue/green 
 ```bash
 ./argus compose up -d --wait
 pnpm dev                         # Local frontend
-./argus compose up -d --build clio # Go API source changes
-./argus compose up -d --build public-api
-./argus compose restart clio-worker # Scheduler source changes
-./argus compose restart prophet-worker intelligence # Forecast and impact scheduler changes
+./argus compose restart clio-worker        # Python source changes
+./argus compose up -d --build clio-worker # Dependency changes
+./argus compose up -d --build public-api-blue # Go source changes
 ./argus compose down
 ```
+
+Restart all affected Python services after editing shared packages.
 
 Public API docs are at `http://localhost:8003/api/v1/docs`. The dashboard API listens on port 8000.
 Edit the Go routes and types to update the generated `/api/v1/openapi.json`.
@@ -65,9 +66,8 @@ Artifact cleanup preserves all published releases and runs daily.
 
 | Command | Purpose |
 | --- | --- |
-| `./argus intelligence worker` | Poll enabled density profiles and forecast integration |
-| `./argus intelligence process [product]` | One-shot forecast integration check; stub results |
-| `./argus intelligence status [product]` | Integration status |
+| `./argus intelligence worker` | Refresh spacecraft assessments |
+| `./argus intelligence check [atmospheric-density\|solar-wind-events]` | Check forecast input integrity |
 
 Risk assessment uses [density-advisory HTTP routes](density-advisory.md#service-contract).
 

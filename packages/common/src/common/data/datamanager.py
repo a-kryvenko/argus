@@ -9,7 +9,7 @@ from botocore.client import BaseClient
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 from common.config import get_config
-from common.schemas.files import FileReference
+from common.data.files import FileReference
 
 IMMUTABLE_CACHE = "public, max-age=31536000, immutable"
 s3_client = None

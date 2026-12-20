@@ -1,7 +1,7 @@
+import hashlib
 from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from functools import partial
-import hashlib
 from threading import Event
 from types import ModuleType, SimpleNamespace
 from uuid import uuid4
@@ -10,32 +10,31 @@ import httpx
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
-from common.schemas.forecast_release import ForecastRelease
-from common.schemas.leo_drag import LeoDragAssessment, LeoDragRequest
-from intelligence import cli, drag, main
+from intelligence import drag, forecast_inputs, main
+from intelligence_core.api import ForecastInput, LeoDragAssessment, LeoDragRequest
 
-REQUEST = dict(altitude_km=400, inclination_deg=51.6, mass_kg=100,
-               effective_area_m2=1, drag_coefficient=2.2, horizon_hours=24)
+REQUEST = {'altitude_km': 400, 'inclination_deg': 51.6, 'mass_kg': 100,
+           'effective_area_m2': 1, 'drag_coefficient': 2.2, 'horizon_hours': 24}
 
 
 @pytest.fixture
 def release(monkeypatch):
     now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
     frame = pd.DataFrame([
-        dict(issue_time=now, observed_at=now-timedelta(days=1), valid_time=now+timedelta(hours=i),
-             lead_hours=i, driver_mode='observed_persistence', background_method='trailing_81_daily_values',
-             dtc_method='causal_dst_ap_v1', history_start=now-timedelta(days=85), dtc_observed_at=now,
-             altitude_km=h, latitude_deg=lat, rho_kg_m3=1e-12,
-             rho_lon_p10_kg_m3=0.8e-12, rho_lon_p90_kg_m3=1.2e-12)
+        {'issue_time': now, 'observed_at': now-timedelta(days=1), 'valid_time': now+timedelta(hours=i),
+         'lead_hours': i, 'driver_mode': 'observed_persistence', 'background_method': 'trailing_81_daily_values',
+         'dtc_method': 'causal_dst_ap_v1', 'history_start': now-timedelta(days=85), 'dtc_observed_at': now,
+         'altitude_km': h, 'latitude_deg': lat, 'rho_kg_m3': 1e-12,
+         'rho_lon_p10_kg_m3': 0.8e-12, 'rho_lon_p90_kg_m3': 1.2e-12}
         for i in range(49) for h in (200, 400, 800) for lat in (-90, 0, 90)])
 
     def build(frame):
         csv = frame.to_csv(index=False)
-        return ForecastRelease(release_id=uuid4(), run_id=uuid4(), product='atmospheric-density',
+        return ForecastInput(release_id=uuid4(), run_id=uuid4(), product='atmospheric-density',
                                issue_time=frame.issue_time.iloc[0], published_at=frame.issue_time.iloc[0],
-                               artifacts=[dict(name='atmospheric_density', csv_text=csv,
-                                               sha256=hashlib.sha256(csv.encode()).hexdigest(),
-                                               row_count=len(frame), columns=list(frame.columns), model_info={})])
+                               artifacts=[{'name': 'atmospheric_density', 'csv_text': csv,
+                                           'sha256': hashlib.sha256(csv.encode()).hexdigest(),
+                                           'row_count': len(frame), 'columns': list(frame.columns), 'model_info': {}}])
     monkeypatch.setattr(drag, '_latest_density', drag._DensityCache())
     monkeypatch.setattr(drag, 'fetch_release', lambda _, **kwargs: build(frame))
     monkeypatch.setattr(drag, 'get_config', lambda: SimpleNamespace(models_registry={'models': {'atmospheric_density': {'max_age_hours': 6}}}))
@@ -86,7 +85,7 @@ def test_latest_drag_reuses_conditional_grid_and_loads_a_new_release(release, ba
 
     monkeypatch.setenv('FORECASTS_URL', 'https://prophet.test')
     monkeypatch.setenv('FORECASTS_SERVICE_TOKEN', 'test-token')
-    monkeypatch.setattr(drag, 'fetch_release', partial(cli.fetch_release, transport=httpx.MockTransport(respond)))
+    monkeypatch.setattr(drag, 'fetch_release', partial(forecast_inputs.fetch_release, transport=httpx.MockTransport(respond)))
     request = LeoDragRequest(**REQUEST)
     for _ in range(3):
         assert drag.assess_drag(request) is backend.result
@@ -215,7 +214,7 @@ def test_real_backend_end_to_end(release, monkeypatch):
 def test_dtm_provenance_reaches_drag_assessment(release, backend):
     release['model'] = 'DTM2020'
     release['geomagnetic_method'] = 'ap_to_kp_lag3h_mean24h_v1'
-    release['geomagnetic_observed_at'] = release.issue_time-pd.Timedelta(hours=3)
+    release['geomagnetic_observed_at'] = release.issue_time - timedelta(hours=3)
     release['dtc_method'] = None
     release['dtc_observed_at'] = None
     drag.assess_drag(LeoDragRequest(**REQUEST))

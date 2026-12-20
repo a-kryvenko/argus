@@ -11,11 +11,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from common.schemas.forecast_release import ForecastArtifact
 from sqlalchemy import bindparam, text
 from sqlalchemy.dialects.postgresql import JSONB
 
 from prophet.db.locks import Writer, transaction
+from prophet.schemas.forecast_release import ForecastArtifact
 from prophet.services.releases.artifact_objects import create_artifact_object
 
 logger = logging.getLogger(__name__)
@@ -58,7 +58,7 @@ class RunRecorder:
 
     @classmethod
     async def begin(cls, product, trigger, config, *, writer, details=None) -> 'RunRecorder':
-        from common.schemas.forecast_release import RELEASE_ARTIFACTS
+        from prophet.schemas.forecast_release import RELEASE_ARTIFACTS
         if product not in RELEASE_ARTIFACTS:
             raise ValueError('Expected one supported forecast product')
         run_id = uuid4()

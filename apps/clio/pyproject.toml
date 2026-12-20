@@ -3,10 +3,10 @@ name = "clio"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
+  "pydantic>=2.12",
   "common[storage,scheduler,sentry]",
   "apscheduler>=3.11.3",
   "sentry-sdk>=2.61.1",
-  "clio-contracts",
   "numpy>=1.26",
   "scipy>=1.14",
   "pandas>=2.2",
@@ -30,10 +30,9 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-clio = ["db/migrations/script.py.mako"]
+clio = ["db/migrations/script.py.mako", "observationcatalog/catalog.json"]
 
 [tool.uv.sources]
-clio-contracts = { path = "../../packages/clio-contracts", editable = true }
 common = { path = "../../packages/common", editable = true }
 
 [tool.uv.workspace]

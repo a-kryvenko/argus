@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+    echo 'Usage: ./dev docs [--check]'
+    echo 'Build C4 diagrams or compare them with generated files without writing.'
+}
+
+if (( $# > 1 )); then
+    usage >&2
+    exit 2
+fi
+case ${1-} in
+    ""|--check) ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+esac
+
+cd "$(dirname "$0")/../.."
+export LC_ALL=C.UTF-8 TZ=UTC
+spec=tools/architecture/architecture-tools.json
+cache=vendor/architecture-tools
+generated=docs/architecture/generated
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+
+url=$(jq -er '.structurizr.url' "$spec")
+checksum=$(jq -er '.structurizr.sha256' "$spec")
+archive="$cache/${url##*/}"
+mkdir -p "$cache"
+file=$archive
+if [[ ! -f "$archive" ]]; then
+    file="$stage/archive"
+    curl --fail --location --retry 2 --connect-timeout 20 --max-time 300 \
+        "$url" --output "$file"
+fi
+printf '%s  %s\n' "$checksum" "$file" | sha256sum --check --quiet
+if [[ "$file" != "$archive" ]]; then
+    mv "$file" "$archive"
+fi
+
+java -jar "$archive" export -workspace docs/architecture/workspace.dsl \
+    -format mermaid -output "$stage/exported"
+
+shopt -s nullglob
+sources=("$stage"/exported/*.mmd)
+if (( ${#sources[@]} == 0 )); then
+    echo 'Structurizr did not export any Mermaid views.' >&2
+    exit 1
+fi
+
+mkdir -p "$stage/generated/c4"
+for source in "${sources[@]}"; do
+    name=$(basename "$source" .mmd)
+    name=${name#structurizr-}
+    title=${name//-/ }
+    title=${title,,}
+    # Plain labels work in Markdown viewers that restrict Mermaid HTML.
+    mermaid=$(sed -E 's|</div><div[^>]*>|<br/>|g; s|</?div[^>]*>||g' "$source")
+    {
+        printf '# %s\n\n' "${title^}"
+        echo 'Generated from [workspace.dsl](../../workspace.dsl). Do not edit by hand.'
+        echo
+        echo 'Arrows show requests or storage access, not response data.'
+        echo
+        echo '```mermaid'
+        printf '%s\n' "$mermaid"
+        echo '```'
+        echo
+        echo '[Architecture overview](../../README.md)'
+    } > "$stage/generated/c4/$name.md"
+done
+
+if [[ ${1:-} == --check ]]; then
+    if ! diff -qr "$generated" "$stage/generated"; then
+        echo 'Run ./dev docs and commit generated/.' >&2
+        exit 1
+    fi
+    echo "Architecture diagrams are up to date (${#sources[@]} files)."
+    exit 0
+fi
+
+rsync -r --delete "$stage/generated/" "$generated/"
+echo "Built ${#sources[@]} C4 diagrams in $generated."

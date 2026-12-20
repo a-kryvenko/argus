@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+
+maintenance="false"
+
+release_id=$("$root/tools/release/release-plan")
+
+local_bundle="$root/tmp/releases/$release_id"
+remote_bundle="argus:/var/www/releases/$release_id"
+
+if [[ " $* " == *" --maintenance "* ]]; then
+    maintenance="true"
+fi
+
+mkdir -p "$local_bundle/data"
+
+for name in demo metrics models; do
+    rsync -a --delete \
+        "$root/data/$name/" \
+        "$local_bundle/data/$name/"
+done
+
+cat > "$local_bundle/.release" <<EOF
+MAINTENANCE=$maintenance
+EOF
+
+rsync -avzh --mkpath "$local_bundle/" "$remote_bundle/"
+
+echo "Release uploaded to $remote_bundle"

@@ -1,5 +1,6 @@
 'use client';
-import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Fragment } from 'react';
+import { Area, CartesianGrid, ComposedChart, Line, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { axisTimeParts, formatForecastTime, formatMeasurement, quantileData } from '../forecast/format';
 import { axisTick, chartColor, CHART_FONT_SIZE } from './chartTheme';
 import styles from './forecast.module.css';
@@ -18,6 +19,9 @@ export default function WindChart({ data, title = 'Solar wind speed', unit = 'km
     band: row.low != null && row.high != null ? [row.low, row.high] : null }));
   const hasMedian = rows.some(row => row.median != null);
   const hasQuantiles = !scenarios && (!comparison || hasMedian);
+  // A daily forecast on an hourly axis has no adjacent points to draw a line or band.
+  const isolated = comparison && hasQuantiles ? rows.filter((row, i) =>
+    row.median != null && rows[i - 1]?.median == null && rows[i + 1]?.median == null) : [];
   const hasL1 = rows.some(row => row.l1Point != null);
   const hasCME = rows.some(row => row.cmeNominal != null);
   const hasActual = comparison && rows.some(row => row.actual != null);
@@ -65,13 +69,18 @@ export default function WindChart({ data, title = 'Solar wind speed', unit = 'km
           </>}
           {hasL1 && <Line dataKey="l1Point" stroke={l1Color} dot={{ r: 3 }} connectNulls={false} isAnimationActive={false} name="L1 speed update" />}
           {hasActual && <Line dataKey="actual" type="linear" stroke={impactColor} strokeDasharray="5 3" strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} name="Actual outcome" />}
+          {isolated.map(({ time, timestamp, median, band }) => <Fragment key={time}>
+            {band && <ReferenceLine segment={[{ x: timestamp, y: band[0] }, { x: timestamp, y: band[1] }]}
+              stroke={forecastColor} strokeWidth={4} strokeOpacity={.45} />}
+            <ReferenceDot x={timestamp} y={median!} r={4} fill={forecastColor} stroke="none" />
+          </Fragment>)}
           {now != null && <ReferenceLine x={now} stroke={chartColor.now} label={{ value: 'Now', fill: chartColor.now, fontSize: CHART_FONT_SIZE }} />}
           {eventTime != null && <ReferenceLine x={eventTime} stroke={impactColor} strokeDasharray="4 4" label={{ value: 'T0', fill: impactColor, fontSize: CHART_FONT_SIZE }} />}
           {selectedTime && <ReferenceLine x={Date.parse(selectedTime)} stroke={chartColor.guide} strokeDasharray="3 3" />}
         </ComposedChart>
       </ResponsiveContainer>
     </div> : <p className={styles.emptyChart} role="status">{emptyMessage}</p>}
-    {hasQuantiles && <p className={styles.chartNote}>Shaded: the likely range, where the model expects 8 in 10 outcomes (10th–90th percentile). It is not a guaranteed range. Click a time to inspect; missing values remain gaps.</p>}
+    {hasQuantiles && <p className={styles.chartNote}>{isolated.length ? 'Vertical bars show' : 'Shaded:'} the likely range, where the model expects 8 in 10 outcomes (10th–90th percentile). It is not a guaranteed range. Click a time to inspect; missing values remain gaps.</p>}
     {hasCME && <p className={styles.chartNote}>CME curves assume the ENLIL-predicted impact reaches Earth. Their envelope shows possible scenarios, not quantiles or impact probabilities.{!scenarios && (integrated ? ' The main forecast includes the arrival-window correction; its uncertainty is conditional on the predicted impact.' : ' The most likely line and the chances of reaching each level describe the background forecast.')}</p>}
   </section>;
 }

@@ -5,9 +5,9 @@ import os
 from datetime import UTC, datetime, timedelta
 
 import httpx
-from clio_contracts.observation import Observation
-from clio_contracts.solar_wind_events import EventInputs
+from forecast.event_inputs import EventInputs
 from forecast.inputs import ForecastInputs
+from forecast.observation import Observation
 
 from prophet.services.generation.products import PRODUCTS
 from prophet.services.inputs.observations import (
@@ -51,7 +51,7 @@ def read_source(source, as_of, *, inputs=None):
             response = client.get(url.rstrip('/') + '/internal/v1/observations/solar-wind-events/inputs',
                                   headers={'Authorization': f'Bearer {token}'})
             response.raise_for_status()
-            return EventInputs.model_validate(response.json())
+            return EventInputs.model_validate(response.json(), extra='ignore')
         if source == 'goes':
             from prophet.services.inputs.solar_indices import enrich_inputs
             files = read_resource(client.get, url, token, '/internal/v1/files', observation='goes',

@@ -1,10 +1,20 @@
 """Authenticated infrastructure for account-owned density advisories."""
-from uuid import UUID
 from typing import Literal
-from sqlalchemy.exc import SQLAlchemyError
+from uuid import UUID
+
 from fastapi import APIRouter, HTTPException, Query
-from common.schemas.density_advisory import AdvisorySpacecraftInput, AdvisoryProfile, AdvisoryItem, AdvisoryRun, AdvisoryRunSummary, AdvisoryEvent, AdvisoryEventPage
-from common.schemas.forecast_release import ForecastRelease
+from intelligence_core.api import (
+    AdvisoryEvent,
+    AdvisoryEventPage,
+    AdvisoryItem,
+    AdvisoryProfile,
+    AdvisoryRun,
+    AdvisoryRunSummary,
+    AdvisorySpacecraftInput,
+    ForecastInput,
+)
+from sqlalchemy.exc import SQLAlchemyError
+
 from intelligence import density_monitor as monitor
 from intelligence.monitor import ProfileConflict, ProfileNotFound
 
@@ -78,6 +88,6 @@ async def run(owner_id:int,profile_id:UUID,run_id:UUID):
     return await call(monitor.read_run,owner_id,profile_id,run_id)
 
 
-@router.get('/{profile_id}/runs/{run_id}/inputs/{product}', response_model=ForecastRelease)
+@router.get('/{profile_id}/runs/{run_id}/inputs/{product}', response_model=ForecastInput)
 async def retained_input(owner_id:int, profile_id:UUID, run_id:UUID, product:Literal['atmospheric-density', 'solar-wind-events']):
     return await call(monitor.read_input, owner_id, profile_id, run_id, product)

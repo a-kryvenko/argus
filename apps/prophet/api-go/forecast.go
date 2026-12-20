@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/a-kryvenko/argus/publicforecast"
+	"github.com/a-kryvenko/argus/apps/prophet/api-go/internal/publicforecast"
 )
 
 type forecastRow map[string]string
@@ -122,7 +122,7 @@ func addPrediction(value *publicforecast.VariableForecast, variable publicforeca
 	return nil
 }
 
-func cmeOutlook(rows []forecastRow, times map[time.Time]bool) (*publicforecast.Published[publicforecast.CMESpeedOutlook], error) {
+func cmeOutlook(rows []forecastRow, times map[time.Time]bool) (json.RawMessage, error) {
 	var encoded string
 	for _, row := range rows {
 		value := row["cme_speed_json"]
@@ -153,9 +153,5 @@ func cmeOutlook(rows []forecastRow, times map[time.Time]bool) (*publicforecast.P
 		}
 	}
 	outlook["points"], _ = json.Marshal(selected)
-	raw, err := json.Marshal(outlook)
-	if err != nil {
-		return nil, err
-	}
-	return publicforecast.NewPublished[publicforecast.CMESpeedOutlook](raw), nil
+	return json.Marshal(outlook)
 }

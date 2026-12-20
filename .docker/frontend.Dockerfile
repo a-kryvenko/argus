@@ -1,44 +1,35 @@
-ARG NODE_VERSION=22-slim
+FROM node:22-slim AS base
 
-FROM node:${NODE_VERSION} AS base
-
-WORKDIR /var/www
+WORKDIR /var/www/apps/web
 
 RUN corepack enable
 
-FROM base AS deps
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY apps/web/package.json ./apps/web/
+COPY apps/web/package.json apps/web/pnpm-lock.yaml ./
 
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
-    pnpm install --frozen-lockfile --filter web...
+    pnpm install --frozen-lockfile
 
-FROM base AS builder
+COPY apps/web ./
+COPY configs/models/gic-reference-line-v1.json /var/www/configs/models/gic-reference-line-v1.json
 
 ARG DEPLOYMENT_VERSION
 ENV NEXT_DEPLOYMENT_ID=${DEPLOYMENT_VERSION}
 
-COPY --from=deps /var/www/package.json /var/www/pnpm-lock.yaml /var/www/pnpm-workspace.yaml ./
-COPY --from=deps /var/www/node_modules ./node_modules
-COPY --from=deps /var/www/apps ./apps
-COPY apps/web ./apps/web
-COPY configs/models/gic-reference-line-v1.json ./configs/models/gic-reference-line-v1.json
-COPY packages/clio-contracts/src/clio_contracts/observationcatalog/catalog.json ./packages/clio-contracts/src/clio_contracts/observationcatalog/catalog.json
+RUN pnpm build
 
-RUN pnpm --filter web build
 
-FROM node:${NODE_VERSION} AS runner
+FROM node:22-slim AS runner
 
-WORKDIR /var/www
+WORKDIR /var/www/apps/web
 
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 
-COPY --from=builder /var/www/apps/web/.next/standalone ./
-COPY --from=builder /var/www/apps/web/.next/static ./apps/web/.next/static
-COPY --from=builder /var/www/apps/web/public ./apps/web/public
+COPY --from=base /var/www/apps/web/.next/standalone ./
+COPY --from=base /var/www/apps/web/.next/static ./.next/static
+COPY --from=base /var/www/apps/web/public ./public
 
 EXPOSE 3000
 
-CMD ["node", "/var/www/apps/web/server.js"]
+CMD ["node", "server.js"]

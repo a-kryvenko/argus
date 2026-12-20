@@ -11,22 +11,18 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 import httpx
-from clio_contracts.observationcatalog import HOURLY_HISTORY_METRICS
-from clio_contracts.sdo_browse import SDOBrowseCatalog
 from common.config import get_config
 from common.data import datamanager
-from common.schemas.forecast_release import (
-    PREDICTION_COLUMNS,
-    ForecastRelease,
-    forecast_csv_reader,
-)
-from common.schemas.solar_wind_events import SolarWindEventForecast
+from forecast.predictions import PREDICTION_COLUMNS
+from forecast.solar_wind_events import SolarWindEventForecast
 
 from prophet.config import load_config
+from prophet.schemas.forecast_release import ForecastRelease, forecast_csv_reader
 from prophet.services.inputs.observations import (
     WIND,
     read_hourly_history,
     read_latest_samples,
+    read_resource,
 )
 from prophet.services.releases.artifact_objects import ArtifactObjectReadError
 from prophet.services.releases.publication import ReleaseNotFound, read_release
@@ -207,12 +203,12 @@ def read_observations(now):
     if not url or not token:
         raise RuntimeError('Observation service is not configured')
     metrics = tuple(metric for _, variables in GROUPS.values() for metric, _, _ in variables)
-    history_metrics = tuple(metric for metric in metrics if metric in HOURLY_HISTORY_METRICS)
+    history_metrics = tuple(metric for metric in metrics if metric not in ('s10', 'm10', 'y10'))
     with httpx.Client(timeout=httpx.Timeout(30, connect=5), follow_redirects=False, trust_env=False) as client:
         latest = read_latest_samples(client.get, url, token, metrics)
         try:
             history = read_hourly_history(client.get, url, token, now-timedelta(hours=12), now, history_metrics)
-        except (httpx.HTTPError, ValueError):
+        except (httpx.HTTPError, ValueError, TypeError):
             logger.warning('Summary observation history is unavailable')
             history = []
     current, histories = {}, {}
@@ -257,15 +253,18 @@ def read_sdo_images():
         if not url or not token:
             raise ValueError('Observation service is not configured')
         with httpx.Client(timeout=httpx.Timeout(30, connect=5), follow_redirects=False, trust_env=False) as client:
-            response = client.get(url.rstrip('/')+'/internal/v1/observations/sdo',
-                                  headers={'Authorization': f'Bearer {token}'})
-            response.raise_for_status()
-        payload = response.json()
-        if payload.get('success') is not True:
-            raise ValueError('Invalid SDO response')
-        return {image.channel: {'asset_id': image.asset_id, 'urls': image.urls}
-                for image in SDOBrowseCatalog.model_validate(payload['data']).images}
-    except (httpx.HTTPError, ValueError, KeyError):
+            data = read_resource(client.get, url, token, '/internal/v1/observations/sdo')
+        images = {}
+        for image in data['images']:
+            channel, asset_id = image['channel'], image['asset_id']
+            urls = image.get('urls', {})
+            if not isinstance(channel, str) or not isinstance(asset_id, str) or not isinstance(urls, dict):
+                raise TypeError('Invalid SDO image reference')
+            if not all(isinstance(url, str) for url in urls.values()):
+                raise TypeError('Invalid SDO image URL')
+            images[channel] = {'asset_id': asset_id, 'urls': urls}
+        return images
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
         logger.warning('Summary SDO images are unavailable')
         return {}
 

@@ -1,6 +1,6 @@
 import pandas as pd
-from clio_contracts.observation import Observation
 
+from forecast.observation import Observation
 from forecast.schemas import Forecast
 
 

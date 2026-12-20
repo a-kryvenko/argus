@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/a-kryvenko/argus/observationcatalog"
+	"github.com/a-kryvenko/argus/apps/clio/src/clio/observationcatalog"
 )
 
 const latestPath = "/internal/v1/observations/latest"

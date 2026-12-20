@@ -11,12 +11,12 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from clio_contracts.observation import Observation
 from common import config as common_config
-from common.schemas.forecast_release import PRODUCT_ARTIFACTS, ForecastRelease
-from common.schemas.forecast_status import ForecastsStatus
 from forecast.inputs import ForecastInputs
+from forecast.observation import Observation
 from prophet.db.locks import transaction
+from prophet.schemas.forecast_release import PRODUCT_ARTIFACTS, ForecastRelease
+from prophet.schemas.forecast_status import ForecastsStatus
 from prophet.schemas.forecast_verification import ForecastVerification
 from prophet.services import verification
 from prophet.services.releases.artifact_objects import ArtifactObjectReadError
@@ -298,7 +298,7 @@ async def test_retained_ordinal_geomagnetic_release_is_readable(recorder_setup, 
     shutil.copyfile(ROOT / evaluation, config.workdir / evaluation)
 
     with go_server(config.workdir) as (_, prophet_url), go_http_server(
-            config.workdir, {**os.environ, 'FORECASTS_URL': prophet_url}, ROOT / 'apps/api/api-go', 'public-api',
+            config.workdir, {**os.environ, 'FORECASTS_URL': prophet_url}, ROOT / 'apps/api', 'public-api',
             'PUBLIC_API_HTTP_ADDR', 'Public API listening on ') as public_url:
         async with httpx.AsyncClient(base_url=public_url, trust_env=False) as client, \
                    httpx.AsyncClient(base_url=prophet_url, trust_env=False) as prophet:
@@ -336,12 +336,12 @@ async def test_retained_ordinal_geomagnetic_release_is_readable(recorder_setup, 
 async def test_fast_l1_updates_one_prepared_interval_and_preserves_archived_release(recorder_setup, monkeypatch):
     import asyncio
 
-    from common.schemas.forecast_release import (
+    from forecast.predictions import (
         FAST_L1_ARTIFACT,
         FAST_L1_COLUMNS,
-        FAST_L1_PRODUCT,
         PREDICTION_COLUMNS,
     )
+    from prophet.schemas.forecast_release import FAST_L1_PRODUCT
 
     _, _, config, writer = recorder_setup
     monkeypatch.setenv('FORECASTS_SERVICE_TOKEN', 'test-token')
@@ -416,13 +416,13 @@ async def test_fast_l1_updates_one_prepared_interval_and_preserves_archived_rele
 async def test_fast_hmf_updates_published_variables(recorder_setup, monkeypatch, joint):
     import asyncio
 
-    from common.schemas.forecast_release import (
+    from forecast.predictions import (
         FAST_BS_COLUMNS,
         FAST_BT_ARTIFACT,
         FAST_BT_COLUMNS,
-        FAST_BT_PRODUCT,
         PREDICTION_COLUMNS,
     )
+    from prophet.schemas.forecast_release import FAST_BT_PRODUCT
 
     _, _, config, writer = recorder_setup
     monkeypatch.setenv('FORECASTS_SERVICE_TOKEN', 'test-token')
@@ -536,12 +536,9 @@ async def test_public_forecasts_match_existing_contract_and_refresh(recorder_set
             ],
         }}},
     }))
-    targets = ('dst', 'atmospheric-density')
-    releases = [(await read_release(target)).model_dump(mode='json') for target in targets]
-    reference = await asyncio.to_thread(reference_projections, releases, config.workdir)
     with go_server(config.workdir) as (_, prophet_url):
         environment = {**os.environ, 'FORECASTS_URL': prophet_url}
-        with go_http_server(config.workdir, environment, ROOT / 'apps/api/api-go', 'public-api',
+        with go_http_server(config.workdir, environment, ROOT / 'apps/api', 'public-api',
                             'PUBLIC_API_HTTP_ADDR', 'Public API listening on ') as public_url:
             async with httpx.AsyncClient(base_url=public_url, trust_env=False) as public, \
                        httpx.AsyncClient(base_url=prophet_url, trust_env=False) as prophet:
@@ -559,12 +556,18 @@ async def test_public_forecasts_match_existing_contract_and_refresh(recorder_set
                         assert monotonic() < deadline, response.text
                         await asyncio.sleep(0.05)
 
-                for target in targets:
-                    assert await read_forecast(target) == reference[target]
+                assert await read_forecast('dst') == expected_dst(issue)
+                assert await read_forecast('atmospheric-density') == expected_density(issue)
                 assert await read_forecast('solar-wind-events') == event_report
                 metrics = await public.get('/api/v1/forecasts/dst/metrics')
                 assert metrics.status_code == 200
-                assert metrics.json()['data'] == reference['dst-metrics']
+                assert metrics.json()['data'] == {
+                    'target': 'dst', 'evaluation': None, 'meta': {'variables': {'dst': {'unit': 'nT'}}},
+                    'variables': {'dst': {'binary': [], 'continuous': {
+                        'quantiles': [0.1, 0.5, 0.9],
+                        'by_lead_hour': [{'lead_hours': 48, 'values': {'mae': 2.0}}],
+                    }}},
+                }
                 assert (await public.get('/api/v1/forecasts/hmf/metrics')).status_code == 503
 
                 updated_issue = issue + timedelta(hours=1)
@@ -575,42 +578,44 @@ async def test_public_forecasts_match_existing_contract_and_refresh(recorder_set
                 assert received['predictions'][0]['valid_time'] == (updated_issue + timedelta(hours=1)).isoformat().replace('+00:00', 'Z')
 
 
-def reference_projections(releases, workdir):
-    code = """
-import io
-import json
-import sys
-from pathlib import Path
-from types import SimpleNamespace
+def utc_stamp(value: datetime) -> str:
+    return value.isoformat().replace('+00:00', 'Z')
 
-import pandas as pd
-from apps.api.tests.reference_public.services.forecasts import products
-from apps.api.tests.reference_public.schemas.atmospheric_density import DensityForecast
 
-releases = {item['product']: item for item in json.load(sys.stdin)}
-workdir = Path(sys.argv[1])
-registry = json.loads((workdir / 'configs/models_registry.yaml').read_text())
-registry['models']['atmospheric_density'] = {'max_age_hours': 6}
-products.get_config = lambda: SimpleNamespace(workdir=workdir, models_registry=registry)
-products.read_frames = lambda target: {
-    artifact['name']: pd.read_csv(io.StringIO(artifact['csv_text']), parse_dates=['issue_time', 'valid_time'])
-    for artifact in releases[target]['artifacts']
-}
-print(json.dumps({
-    'dst': products.load_forecast(products.PRODUCTS['dst']).model_dump(mode='json'),
-    'atmospheric-density': DensityForecast.from_internal(products.load_density_forecast()).model_dump(mode='json'),
-    'dst-metrics': products.load_metrics(products.PRODUCTS['dst']).model_dump(mode='json'),
-}))
-"""
-    result = subprocess.run([ROOT / 'apps/api/.venv/bin/python', '-c', code, str(workdir)], cwd=ROOT,
-                            input=json.dumps(releases), capture_output=True, text=True, timeout=20, check=False)
-    assert result.returncode == 0, result.stderr
-    return json.loads(result.stdout)
+def expected_dst(issue: datetime) -> dict:
+    return {
+        'target': 'dst', 'issue_time': utc_stamp(issue), 'horizon_hours': 1,
+        'available_variables': ['dst'], 'meta': {'variables': {'dst': {'unit': 'nT'}}}, 'cme_speed': None,
+        'predictions': [{
+            'valid_time': utc_stamp(issue + timedelta(hours=1)), 'lead_hours': 1,
+            'variables': {'dst': {'continuous': {'q10': 0, 'q50': 0, 'q90': 0}, 'binary': []}},
+        }],
+    }
+
+
+def expected_density(issue: datetime) -> dict:
+    return {
+        'target': 'atmospheric-density', 'driver_mode': 'observed_persistence',
+        'issue_time': utc_stamp(issue), 'observed_at': utc_stamp(issue - timedelta(days=5)),
+        'dtc_observed_at': utc_stamp(issue), 'geomagnetic_observed_at': utc_stamp(issue),
+        'background_interpolated': False, 'horizon_hours': 48, 'reference': None,
+        'meta': {
+            'model': 'JB2008', 'history_start': utc_stamp(issue - timedelta(days=85)),
+            'background_method': 'trailing_81_daily_values', 'background_mean_observed_at': {},
+            'background_interpolated_days': {}, 'dtc_method': 'causal_dst_ap_v1',
+            'geomagnetic_method': 'causal_dst_ap_v1',
+        },
+        'predictions': [{
+            'valid_time': utc_stamp(issue + timedelta(hours=lead)), 'lead_hours': lead,
+            'cells': [{'altitude_km': 400, 'latitude_deg': 0, 'rho_kg_m3': 1e-12,
+                       'rho_lon_p10_kg_m3': 8e-13, 'rho_lon_p90_kg_m3': 2e-12, 'rho_reference_kg_m3': None}],
+        } for lead in range(49)],
+    }
 
 
 async def test_fast_speed_revision_survives_worker_restart(recorder_database):
     import pandas as pd
-    from common.schemas.forecast_release import FAST_SPEED_PRODUCT
+    from prophet.schemas.forecast_release import FAST_SPEED_PRODUCT
     from prophet.services.generation.fast_l1 import FastL1Update, PendingUpdate
 
     _, _, config = recorder_database

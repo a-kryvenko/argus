@@ -5,17 +5,17 @@ import zlib
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from common.schemas.forecast_release import (
+from sqlalchemy import bindparam, text
+from sqlalchemy.dialects.postgresql import JSONB
+
+from prophet.db.session import get_db_session
+from prophet.schemas.forecast_release import (
     FAST_L1_RELEASES,
     RELEASE_ARTIFACTS,
     ForecastArtifact,
     ForecastRelease,
 )
-from common.schemas.forecast_status import ForecastPublication
-from sqlalchemy import bindparam, text
-from sqlalchemy.dialects.postgresql import JSONB
-
-from prophet.db.session import get_db_session
+from prophet.schemas.forecast_status import ForecastPublication
 from prophet.services.releases.artifact_objects import (
     ArtifactObjectReadError,
     decompress_artifact,

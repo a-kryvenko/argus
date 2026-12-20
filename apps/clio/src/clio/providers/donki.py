@@ -3,7 +3,7 @@ import json
 from datetime import datetime
 
 import requests
-from clio_contracts.observationcatalog import DONKI_ENDPOINTS
+from clio.observationcatalog import DONKI_ENDPOINTS
 
 BASE_URL = 'https://ccmc.gsfc.nasa.gov/DONKI-API/get/'
 ENDPOINTS = DONKI_ENDPOINTS

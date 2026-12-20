@@ -34,7 +34,7 @@ test('nine AIA thumbnails stay in one row on desktop and mobile with JPEG fallba
   await mock(page);
   await page.goto('/');
   const strip = page.getByRole('group', { name: 'SDO AIA channels' });
-  await expect(strip.getByRole('button')).toHaveCount(9);
+  await expect(strip.getByRole('button')).toHaveText(sdoChannels.map(channel => `${channel} Å`));
   await expect(strip.getByRole('button').first()).toBeEnabled();
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 1000 });

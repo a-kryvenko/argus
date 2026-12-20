@@ -4,47 +4,24 @@ from datetime import UTC, datetime, timedelta
 from math import isfinite
 
 import httpx
-from clio_contracts.observation import Observation
-from clio_contracts.observationcatalog import METRICS, MODEL_INPUT_METRICS
-from clio_contracts.wire import History, Latest
 from forecast.inputs import GeomagneticHistory
+from forecast.observation import Observation
 from forecast.observation_inputs import ObservationInputs, SourceMeasurement
 
 HISTORY_DAYS = 60
 DRIVER_HISTORY_DAYS = 35
 MEANS = ('f10_7_81mean', 's10_81mean', 'm10_81mean', 'y10_81mean')
 WIND = ('bx', 'by', 'bz', 'v', 'n', 't')
+MODEL_INPUT_METRICS = (*WIND, 'kp', 'dst', 'ap', 'f10_7')
 GEOMAGNETIC_METRICS = ('by', 'bz', 'v', 'n', 'kp', 'dst', 'f10_7')
 RECURRENCE_START = timedelta(days=29)
-
-
-def native_hourly(aggregates, as_of, *, metrics=WIND):
-    """Adapt Clio's closed L1 windows to the forecast feature contract."""
-    series = {}
-    for metric in metrics:
-        record = aggregates.get(metric, {})
-        if (record.get('time_basis'), record.get('aggregation'), record.get('resolution_seconds')) != ('l1', 'mean', 3600):
-            raise ValueError(f'Expected hourly L1 aggregates for {metric}')
-        rows = []
-        for point in record['points']:
-            # Features are causal and cannot use a window with unknown receipt.
-            if (point.get('received_at') is None
-                    or datetime.fromisoformat(point['received_at']) > as_of):
-                continue
-            hour = datetime.fromisoformat(point['observed_at'])
-            rows.append({**point, 'interval_end': hour + timedelta(hours=1),
-                         'quality': point.get('quality') or 'unverified'})
-        series[metric] = {'points': rows, 'unit': METRICS[metric]['unit'],
-            'location': 'L1', 'time_basis': 'measurement', 'propagated': False, 'aggregation': 'mean_min_max',
-            'coordinate_system': METRICS[metric].get('frame')}
-    return {'resolution_seconds': 3600, 'gap_filling': 'none', 'series': series}
 
 
 def read_resource(request, url, token, path, **params):
     response = request(url.rstrip('/') + path, params=params, headers={'Authorization': f'Bearer {token}'})
     response.raise_for_status()
     payload = response.json()
-    if payload.get('success') is not True or payload.get('data') is None:
+    if not isinstance(payload, dict) or payload.get('success') is not True or payload.get('data') is None:
         raise ValueError('Observation service returned an unsuccessful response')
     return payload['data']
 
@@ -58,19 +35,27 @@ def clio_timestamp(value: datetime) -> str:
 def read_latest_samples(request: Callable[..., httpx.Response], url: str, token: str,
                         metrics: Iterable[str]) -> dict[str, dict]:
     data = read_resource(request, url, token, '/internal/v1/observations/latest', metrics=','.join(metrics))
-    Latest.model_validate(data)
+    if not isinstance(data, dict) or not isinstance(data.get('samples'), dict):
+        raise TypeError('Expected latest observation samples')
     return data['samples']
 
 
 def read_hourly_history(request: Callable[..., httpx.Response], url: str, token: str,
                         start: datetime, end: datetime, metrics: Iterable[str]) -> list[dict]:
+    metrics = tuple(metrics)
     data = read_resource(request, url, token, '/internal/v1/observations/history',
                          metrics=','.join(metrics), **{'from': clio_timestamp(start), 'to': clio_timestamp(end)})
-    try:
-        # Upgraded consumers may still read history from a legacy Clio deployment.
-        History.model_validate(data, extra='ignore')
-    except ValueError as exc:
-        raise ValueError('Expected Clio hourly observation history') from exc
+    if not isinstance(data, dict) or data.get('interval') != '1h' or not isinstance(data.get('points'), list):
+        raise ValueError('Expected Clio hourly observation history')
+    for point in data['points']:
+        if not isinstance(point, dict) or not isinstance(point.get('time'), str):
+            raise TypeError('Expected a timestamp for each hourly observation')
+        if datetime.fromisoformat(point['time']).utcoffset() is None:
+            raise ValueError('Hourly observations require a timezone')
+        for metric in metrics:
+            value = point.get(metric)
+            if value is not None and type(value) not in (int, float):
+                raise TypeError(f'Expected a numeric observation for {metric}')
     return data['points']
 
 

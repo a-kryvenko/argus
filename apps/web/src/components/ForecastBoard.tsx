@@ -1,6 +1,6 @@
 'use client';
 import { useDemo } from '../app/demo/_components/DemoContext';
-import { comparisonRows, observationKnownAt } from '../app/demo/_lib/replay';
+import { comparisonRows } from '../app/demo/_lib/replay';
 import { useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, ChevronDown, Clock3, Crosshair } from 'lucide-react';
@@ -50,11 +50,9 @@ export default function ForecastBoard({ product, resource }: {
   const primaryThreshold = variable.thresholds[0];
   const lastPoint = view?.predictions.at(-1);
   const speedScenario = variable.key === 'v' ? view?.cme_speed : null;
-  const observationsByTime = indexByTime(demo?.bundle.observations, item => item.time);
+  const observationsByTime = indexByTime(demo?.actuals, item => item.time);
   const speedPointsByTime = indexByTime(speedScenario?.points, item => item.valid_time);
-  // Outcomes published after the simulated now stay hidden unless the viewer asks to see them.
-  const outcomeVisible = (time: string) => !!demo && (demo.showFuture || observationKnownAt(time, variable.key) <= demo.now);
-  const actualValue = (time: string) => outcomeVisible(time) ? observationsByTime.get(Date.parse(time))?.values[variable.key] : null;
+  const actualValue = (time: string) => observationsByTime.get(Date.parse(time))?.values[variable.key];
   const cmePoint = point && speedScenario?.events.length && speedScenario.state !== 'unavailable'
     ? speedPointsByTime.get(Date.parse(point.valid_time)) : undefined;
   const actual = point ? actualValue(point.valid_time) : null;
@@ -80,7 +78,7 @@ export default function ForecastBoard({ product, resource }: {
         {!forecast && (demo ? <p className={styles.notice} role="status">{error ?? 'No demo release is available at this time.'}</p> : <ResourceState error={error} retry={retry} label={`${product.title.toLowerCase()} forecast`} />)}
         {forecast && !forecast.available_variables.includes(variable.key) && <p className={styles.notice} role="status">{variable.label} is not available in this release.</p>}
         {view && <>
-          {(variable.quantile || demo?.showFuture) && <WindChart title={variable.label} unit={variable.unit} data={demo ? comparisonRows(view, demo.bundle.observations, variable.key, demo.now, demo.showFuture) : variable.key === 'v' ? speedScenarioData(view) : quantileData(view, variable.key)} comparison={!!demo} integrated={variable.key === 'v' && !!view.cme_speed?.integrated_into_speed} now={demo?.now} eventTime={demo ? Date.parse(demo.bundle.event.starts_at) : undefined} selectedTime={point?.valid_time} onSelectTime={selectTime} />}
+          {(variable.quantile || demo) && <WindChart title={variable.label} unit={variable.unit} data={demo ? comparisonRows(view, demo.actuals, variable.key, demo.now) : variable.key === 'v' ? speedScenarioData(view) : quantileData(view, variable.key)} comparison={!!demo} integrated={variable.key === 'v' && !!view.cme_speed?.integrated_into_speed} now={demo?.now} eventTime={demo?.eventTime} selectedTime={point?.valid_time} onSelectTime={selectTime} />}
           {variable.key === 'v' && <p className={styles.notice}>{!view.cme_speed || view.cme_speed.state === 'unavailable' ? 'CME speed outlook unavailable for this release.' : view.cme_speed.state === 'partial' ? 'Some CME arrivals have no supported speed estimate.' : `${view.cme_speed.events.length} CME impact ${view.cme_speed.events.length === 1 ? 'scenario' : 'scenarios'} in this release.`} <Link href={hrefFor('/forecasts/solar-events')}>Solar events</Link></p>}
           {variable.thresholds.length > 0 && <HeatMap title={`${variable.label}${variable.key === 'v' && view.cme_speed && !view.cme_speed.integrated_into_speed ? ' background' : ''} · chance of reaching each level`} yLabels={variable.thresholds.map(item => item.label)}
             data={probabilityData(view, variable.key, variable.thresholds.map(item => item.value))} times={view.predictions.map(item => item.valid_time)} selectedTime={point?.valid_time} onSelectTime={selectTime} />}
@@ -112,10 +110,7 @@ export default function ForecastBoard({ product, resource }: {
             <span>{point ? `Lead +${point.lead_hours} hours` : 'Awaiting forecast'}</span>
           </div>
           {point && !values && <p className={styles.notice}>No values for {variable.label} at this forecast time.</p>}
-          {demo && point && (() => {
-            const visible = outcomeVisible(point.valid_time);
-            return <dl className={styles.facts}><div><dt>Actual outcome</dt><dd>{visible ? formatMeasurement(actual, variable.unit) : 'Hidden'} {variable.unit}</dd></div>{variable.quantile && <div><dt>Forecast error · most likely − actual</dt><dd>{visible ? formatMeasurement(actual != null && values?.continuous ? values.continuous.q50 - actual : null, variable.unit) : 'Hidden'} {variable.unit}</dd></div>}</dl>;
-          })()}
+          {demo && point && <dl className={styles.facts}><div><dt>Actual outcome</dt><dd>{formatMeasurement(actual, variable.unit)} {variable.unit}</dd></div>{variable.quantile && <div><dt>Forecast error · most likely − actual</dt><dd>{formatMeasurement(actual != null && values?.continuous ? values.continuous.q50 - actual : null, variable.unit)} {variable.unit}</dd></div>}</dl>}
           {variable.quantile && <div className={styles.quantileValues}><div><span>Likely low</span><strong>{formatMeasurement(values?.continuous?.q10, variable.unit)}</strong></div><div><span>Likely high</span><strong>{formatMeasurement(values?.continuous?.q90, variable.unit)}</strong></div></div>}
           {cmePoint && <dl className={styles.facts}><div><dt>Expected CME impact</dt><dd>{formatMeasurement(cmePoint.speed_nominal, variable.unit)} km/s</dd></div><div><dt>Early / late arrival</dt><dd>{formatMeasurement(cmePoint.speed_early, variable.unit)} / {formatMeasurement(cmePoint.speed_late, variable.unit)} km/s</dd></div><div><dt>Possible scenario range</dt><dd>{formatMeasurement(cmePoint.scenario_lower, variable.unit)}–{formatMeasurement(cmePoint.scenario_upper, variable.unit)} km/s</dd></div></dl>}
           {variable.thresholds.length > 0 && <div className={styles.thresholdValues}><h3>{variable.key === 'v' && view?.cme_speed && !view.cme_speed.integrated_into_speed ? 'Background chance of reaching' : 'Chance of reaching'}</h3>{variable.thresholds.map(threshold => {

@@ -1,10 +1,12 @@
 """Serialize CME arrival and speed results for publication."""
 from prophet.services.events.arrival import forecast_events
 
+
 def calculate(inputs, *, speed_calculator=None, registry=None):
     """Serialize the private forecast using the standard Prophet release ledger."""
     import pandas as pd
-    from common.schemas.solar_wind_events import CMESpeedOutlook
+    from forecast.solar_wind_events import CMESpeedOutlook
+
     from prophet.services.generation.calculation import Artifact
     report = forecast_events(inputs, registry=registry)
     report.model_version = 'solar-wind-events-v4'

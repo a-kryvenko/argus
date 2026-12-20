@@ -5,6 +5,12 @@ on:
     tags:
         - 'v*'
   workflow_dispatch:
+    inputs:
+      maintenance:
+        description: 'Maintenance Mode'
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: production-deployment
@@ -16,12 +22,16 @@ permissions:
 
 jobs:
   plan:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
 
     outputs:
-      test_matrix: ${{ steps.plan.outputs.test_matrix }}
+      backend_tests: ${{ steps.plan.outputs.backend_tests }}
+      frontend_tests: ${{ steps.plan.outputs.frontend_tests }}
+      api_tests: ${{ steps.plan.outputs.api_tests }}
       build_matrix: ${{ steps.plan.outputs.build_matrix }}
       has_builds: ${{ steps.plan.outputs.has_builds }}
+      services_images: ${{ steps.plan.outputs.services_images }}
+      release_id: ${{ steps.plan.outputs.release_id }}
 
     steps:
       - name: Download main repository
@@ -46,117 +56,85 @@ jobs:
       
       - name: Create build plan
         id: plan
-        run: python3 scripts/deployment/release-plan.py
+        run: tools/release/release-plan
 
-  test_python:
+  test_backend:
+    name: Test backend
     needs: plan
-    runs-on: ubuntu-24.04
-
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.test_matrix) }}
-    
-    env:
-      PROJECT_PATH: ${{ matrix.project }}
-      TESTS_PATH: ${{ matrix.tests }}
+    if: needs.plan.outputs.backend_tests != ''
+    runs-on: ubuntu-latest
     
     steps:
-      - name: No Python tests required
-        if: matrix.project == ''
-        run: echo "No Python tests required"
-    
-      - name: Download main repository
-        if: matrix.project != ''
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
 
-      - name: Download private dependencies
-        if: matrix.project != ''
-        uses: ./.github/actions/checkout-private
+      - uses: ./.github/actions/checkout-private
         with:
           forecast_core_key: ${{ secrets.FORECAST_CORE_DEPLOY_KEY }}
           intelligence_core_key: ${{ secrets.INTELLIGENCE_CORE_DEPLOY_KEY }}
 
-      - name: Prepare Python
-        if: matrix.project != ''
-        uses: ./.github/actions/setup-python
+      - uses: ./.github/actions/setup-python
 
-      - name: Install project dependencies
-        if: matrix.project != ''
-        shell: bash
+      - name: Declare mode
+        run: echo dev > .argus-mode
+
+      - name: Run backend tests
+        env:
+          SCOPES: ${{ needs.plan.outputs.backend_tests }}
         run: |
-          extras=()
-          if [[ "$PROJECT_PATH" == "packages/forecast-core" ]]; then
-            extras=(--extra models --extra datasets)
-          fi
-
-          uv sync --locked \
-            --project "$PROJECT_PATH" \
-            --group test \
-            "${extras[@]}"
-          if [[ "$PROJECT_PATH" == apps/api ]]; then
-            uv sync --locked --project apps/clio
-          fi
-      
-      - name: Run TESTS_PATH
-        if: matrix.project != ''
-        shell: bash
-        run: |
-          args=()
-          if [[ "$PROJECT_PATH" == apps/clio || "$PROJECT_PATH" == apps/api ]]; then
-            test_container="${PROJECT_PATH##*/}-test-postgres"
-            docker run --rm --detach --name "$test_container" --publish 127.0.0.1::5432 \
-              --env POSTGRES_PASSWORD=clio-test postgres:17-alpine > /dev/null
-            trap 'docker stop "$test_container" > /dev/null' EXIT
-            for attempt in {1..40}; do
-              if docker exec "$test_container" pg_isready -h 127.0.0.1 -U postgres -d postgres > /dev/null; then
-                break
-              fi
-              sleep 0.5
-            done
-            docker exec "$test_container" pg_isready -h 127.0.0.1 -U postgres -d postgres
-            test_address=$(docker port "$test_container" 5432/tcp)
-            export TEST_DATABASE_ADMIN_DSN="postgresql://postgres:clio-test@${test_address}/postgres"
-          elif [[ "$PROJECT_PATH" == apps/* ]]; then
-            args+=(--ignore="$TESTS_PATH/integration")
-          fi
-
-          "$PROJECT_PATH/.venv/bin/python" -m pytest \
-            --rootdir=. \
-            --confcutdir=. \
-            --import-mode=importlib \
-            -n 2 \
-            -rs \
-            "$TESTS_PATH" \
-            "${args[@]}"
-          if [[ "$PROJECT_PATH" == apps/api ]]; then
-            "$PROJECT_PATH/.venv/bin/python" "$TESTS_PATH/integration/verify_dashboard.py"
-          fi
-
-  validate_deployment:
+          read -ra scopes <<< "$SCOPES"
+          ./dev test "${scopes[@]}"
+  
+  test_api:
+    name: Test APIs
     needs: plan
-    runs-on: ubuntu-24.04
+    if: needs.plan.outputs.api_tests != ''
+    runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v6
-      - uses: ./.github/actions/setup-python
-      - name: Install deployment test dependencies
-        run: uv sync --locked --project tests/runtime
-      - name: Check release planning and entrypoints
-        run: tests/runtime/.venv/bin/python -m pytest -q tests/deployment tests/cli
-      - name: Prepare HTTP test images
-        run: |
-          docker pull nginx:stable-alpine
-          docker pull python:3.12-alpine
-      - name: Check routing, recovery and persistent nginx
+
+      - name: Declare mode
+        run: echo dev > .argus-mode
+
+      - name: Run API tests
         env:
-          TEST_ROLLING_DOCKER: '1'
-          TEST_MAINTENANCE_DOCKER: '1'
-          TEST_NGINX_IMAGE: nginx:stable-alpine
-        run: tests/runtime/.venv/bin/python -m pytest -q tests/integration/test_rolling_http.py tests/integration/test_maintenance_http.py tests/integration/test_login_edge.py
+          SCOPES: ${{ needs.plan.outputs.api_tests }}
+        run: |
+          read -ra scopes <<< "$SCOPES"
+          ./dev test "${scopes[@]}"
+  
+  test_frontend:
+    name: Test frontend
+    needs: plan
+    if: needs.plan.outputs.frontend_tests != ''
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      
+      - run: corepack enable
+
+      - name: Declare mode
+        run: echo dev > .argus-mode
+      
+      - name: Run frontend tests
+        env:
+          SCOPES: ${{ needs.plan.outputs.frontend_tests }}
+        run: |
+          read -ra scopes <<< "$SCOPES"
+          ./dev test "${scopes[@]}"
 
   build:
-    needs: [plan, test_python]
-    if: needs.plan.outputs.has_builds == 'true'
-    runs-on: ubuntu-24.04
+    needs: [plan, test_backend, test_api, test_frontend]
+    if: >-
+      !failure() &&
+      !cancelled() &&
+      needs.plan.outputs.has_builds == 'true'
+    runs-on: ubuntu-latest
 
     permissions:
       contents: read
@@ -189,8 +167,8 @@ jobs:
           context: .
           file: ${{ matrix.dockerfile }}
           tags: |
-            ${{ matrix.image }}
-            ${{ matrix.image_latest }}
+            ${{ matrix.image }}:${{ matrix.version }}
+            ${{ matrix.image }}:latest
           push: true
           build-args: |
             DEPLOYMENT_VERSION=${{ matrix.version }}
@@ -198,17 +176,50 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
 
   deploy:
-    needs: [plan, test_python, validate_deployment, build]
+    needs: [plan, build]
     if: ${{ !failure() && !cancelled() }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
 
     steps:
+      - name: Download main repository
+        uses: actions/checkout@v6
+      
+      - name: Create .env.release
+        env:
+          SERVICES_IMAGES: ${{ needs.plan.outputs.services_images }}
+        run: |
+          printf '%s\n' "$SERVICES_IMAGES" > .env.release
+      
+      - name: Upload new deployment hook
+        uses: appleboy/scp-action@v1
+        with:
+          host: ${{ secrets.PROD_HOST }}
+          username: ${{ secrets.PROD_USER }}
+          key: ${{ secrets.PROD_SSH_KEY }}
+          fingerprint: ${{ vars.PROD_FINGERPRINT }}
+          source: ".infra/deployment/hook"
+          target: "/var/www/"
+      
+      - name: Upload files to server
+        uses: appleboy/scp-action@v1
+        with:
+          host: ${{ secrets.PROD_HOST }}
+          username: ${{ secrets.PROD_USER }}
+          key: ${{ secrets.PROD_SSH_KEY }}
+          fingerprint: ${{ vars.PROD_FINGERPRINT }}
+          source: ".infra,configs,argus,.env,.env.release"
+          target: "/var/www/releases/${{ needs.plan.outputs.release_id }}"
+
       - name: Trigger server deploy hook
         uses: appleboy/ssh-action@v1
+        env:
+          MAINTENANCE: ${{ inputs.maintenance }}
+          RELEASE_ID: ${{ needs.plan.outputs.release_id }}
         with:
           host: ${{ secrets.PROD_HOST }}
           username: ${{ secrets.PROD_USER }}
           key: ${{ secrets.PROD_SSH_KEY }}
           fingerprint: ${{ vars.PROD_FINGERPRINT }}
           command_timeout: 40m
-          script: bash /var/www/deploy.sh
+          envs: MAINTENANCE,RELEASE_ID
+          script: /var/www/.infra/deployment/hook

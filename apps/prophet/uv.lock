@@ -204,21 +204,6 @@ wheels = [
 ]
 
 [[package]]
-name = "clio-contracts"
-version = "0.1.0"
-source = { editable = "../../packages/clio-contracts" }
-dependencies = [
-    { name = "common" },
-    { name = "pydantic" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "common", editable = "../../packages/common" },
-    { name = "pydantic", specifier = ">=2.12" },
-]
-
-[[package]]
 name = "colorama"
 version = "0.4.6"
 source = { registry = "https://pypi.org/simple" }
@@ -287,7 +272,6 @@ name = "forecast"
 version = "0.3.0"
 source = { editable = "../../packages/forecast" }
 dependencies = [
-    { name = "clio-contracts" },
     { name = "common" },
     { name = "numpy" },
     { name = "pandas" },
@@ -295,7 +279,6 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "clio-contracts", editable = "../../packages/clio-contracts" },
     { name = "common", editable = "../../packages/common" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "pandas", specifier = ">=2.2,<3" },
@@ -315,7 +298,6 @@ name = "forecast-core"
 version = "0.5.0"
 source = { editable = "../../packages/forecast-core" }
 dependencies = [
-    { name = "clio-contracts" },
     { name = "common" },
     { name = "forecast" },
     { name = "numpy" },
@@ -337,7 +319,6 @@ models = [
 [package.metadata]
 requires-dist = [
     { name = "astropy", marker = "extra == 'models'", specifier = ">=7.2.0" },
-    { name = "clio-contracts", editable = "../../packages/clio-contracts" },
     { name = "common", editable = "../../packages/common" },
     { name = "forecast", editable = "../../packages/forecast" },
     { name = "joblib", marker = "extra == 'models'", specifier = ">=1.5.3" },
@@ -791,13 +772,13 @@ source = { editable = "." }
 dependencies = [
     { name = "alembic" },
     { name = "apscheduler" },
-    { name = "clio-contracts" },
     { name = "common", extra = ["scheduler", "sentry", "storage"] },
     { name = "forecast" },
     { name = "forecast-core", extra = ["models"] },
     { name = "httpx" },
     { name = "joblib" },
     { name = "psycopg", extra = ["binary"] },
+    { name = "pydantic" },
     { name = "sqlalchemy" },
 ]
 
@@ -811,13 +792,13 @@ test = [
 requires-dist = [
     { name = "alembic", specifier = ">=1.16,<2" },
     { name = "apscheduler", specifier = ">=3.11.3,<4" },
-    { name = "clio-contracts", editable = "../../packages/clio-contracts" },
     { name = "common", extras = ["storage", "scheduler", "sentry"], editable = "../../packages/common" },
     { name = "forecast", editable = "../../packages/forecast" },
     { name = "forecast-core", extras = ["models"], editable = "../../packages/forecast-core" },
     { name = "httpx", specifier = ">=0.28,<1" },
     { name = "joblib", specifier = ">=1.5.3" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2,<4" },
+    { name = "pydantic", specifier = ">=2.12" },
     { name = "sqlalchemy", specifier = ">=2.0,<3" },
 ]
 

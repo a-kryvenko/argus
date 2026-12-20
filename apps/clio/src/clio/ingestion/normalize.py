@@ -3,7 +3,6 @@ from datetime import UTC, datetime, timedelta
 
 import numpy as np
 import pandas as pd
-from clio_contracts.observationcatalog import MODEL_INPUT_METRICS
 from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,9 +13,10 @@ from clio.db.session import get_db_session
 from clio.ingestion.report import Failure, JobReport, JobStatus
 from clio.ingestion.utils.measurements import load_measurements
 from clio.ingestion.utils.products import PRODUCTS, WIND_METRICS
+from clio.observationcatalog import NORMALIZED_METRICS
 
 DRIVER_TOLERANCE = {'kp': '2h', 'ap': '2h', 'dst': '0h', 'f10_7': '48h'}
-OUTPUT_COLUMNS = ['observed_at', *MODEL_INPUT_METRICS, 'wind_time_basis']
+OUTPUT_COLUMNS = ['observed_at', *NORMALIZED_METRICS, 'wind_time_basis']
 
 
 def _wind_hours(frame, basis):
@@ -57,7 +57,7 @@ def normalize_measurements(measurements: pd.DataFrame, *, now=None, priorities=N
     frame = measurements.copy()
     frame["observed_at"] = pd.to_datetime(frame["observed_at"], utc=True)
     frame["value"] = pd.to_numeric(frame["value"], errors="coerce")
-    frame = frame[frame["metric"].isin(MODEL_INPUT_METRICS)]
+    frame = frame[frame["metric"].isin(NORMALIZED_METRICS)]
     frame = frame.replace([np.inf, -np.inf], np.nan).dropna(
         subset=["observed_at", "value"]
     )
@@ -94,7 +94,7 @@ def normalize_measurements(measurements: pd.DataFrame, *, now=None, priorities=N
             samples = samples.assign(rank=samples.source_product.map(ranks)).sort_values('rank', kind='stable')
         series = samples.drop_duplicates('observed_at').set_index('observed_at').value.sort_index()
         wind[metric] = series.reindex(wind.index, method='ffill', tolerance=tolerance)
-    wind = wind.dropna(subset=MODEL_INPUT_METRICS)
+    wind = wind.dropna(subset=NORMALIZED_METRICS)
     return wind.rename_axis('observed_at').reset_index().reindex(columns=OUTPUT_COLUMNS)
 
 
@@ -110,15 +110,15 @@ async def refresh_normalized_observations(
     
     since = now - timedelta(days=config.retention.normalized_days)
     priorities = {metric: [*policy.sources.live, *policy.sources.historical]
-                  for metric, policy in config.observations.items() if metric in MODEL_INPUT_METRICS}
-    products = [name for name, product in PRODUCTS.items() if product.metrics.intersection(MODEL_INPUT_METRICS)]
+                  for metric, policy in config.observations.items() if metric in NORMALIZED_METRICS}
+    products = [name for name, product in PRODUCTS.items() if product.metrics.intersection(NORMALIZED_METRICS)]
     async with get_db_session() as session:
         measurements = await load_measurements(
             session,
             since - timedelta(days=2),
             until=now + timedelta(microseconds=1),
             source_products=products,
-            metrics=MODEL_INPUT_METRICS,
+            metrics=NORMALIZED_METRICS,
         )
         normalized = normalize_measurements(measurements, now=now, priorities=priorities)
         normalized = normalized.loc[normalized.observed_at >= since]
@@ -154,7 +154,7 @@ async def upsert_normalized_observations(
         record = {"observed_at": row.observed_at.to_pydatetime(), "wind_time_basis": row.wind_time_basis}
         record.update({
             metric: float(value) if pd.notna(value) else None
-            for metric in MODEL_INPUT_METRICS
+            for metric in NORMALIZED_METRICS
             for value in [getattr(row, metric)]
         })
         records.append(record)
@@ -162,7 +162,7 @@ async def upsert_normalized_observations(
     statement = insert(NormalizedObservation).values(records)
     statement = statement.on_conflict_do_update(
         index_elements=[NormalizedObservation.observed_at],
-        set_={name: getattr(statement.excluded, name) for name in (*MODEL_INPUT_METRICS, 'wind_time_basis')},
+        set_={name: getattr(statement.excluded, name) for name in (*NORMALIZED_METRICS, 'wind_time_basis')},
         where=(statement.excluded.wind_time_basis == 'l1')
               | NormalizedObservation.wind_time_basis.is_distinct_from('l1'),
     )

@@ -72,14 +72,16 @@ run_backend_tests() {
     run_services_tests
 }
 
-run_frontend_tests() {
-    pnpm --dir apps/web install --frozen-lockfile
-    pnpm --dir apps/web exec playwright install ${CI:+--with-deps} chromium
-    pnpm --dir apps/web lint
-    pnpm --dir apps/web check-types
-    pnpm --dir apps/web test
-    pnpm --dir apps/web test:dashboard
-}
+run_frontend_tests() (
+    # Corepack selects pnpm before pnpm processes --dir.
+    cd "$root/apps/web"
+    pnpm install --frozen-lockfile
+    pnpm exec playwright install ${CI:+--with-deps} chromium
+    pnpm lint
+    pnpm check-types
+    pnpm test
+    pnpm test:dashboard
+)
 
 run_general_tests() {
     uv sync --locked --project tests/runtime

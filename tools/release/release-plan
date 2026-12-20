@@ -5,6 +5,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 
@@ -283,6 +284,12 @@ if __name__ == "__main__":
             "dockerfile": SERVICES_META_INFO[service]["dockerfile"]
         })
 
+    release_hash = _get_release_hash(all_services)
+    
+    if not os.getenv("GITHUB_OUTPUT"):
+        print(release_hash)
+        sys.exit(0)
+
     services_to_rebuild = []
     tests_scopes = {
         "backend": [],
@@ -301,8 +308,6 @@ if __name__ == "__main__":
 
     for k, v in tests_scopes.items():
         tests_scopes[k] = sorted(set(v))
-
-    release_hash = _get_release_hash(all_services)
 
     # Outputs for Github CI outputs
     if output_file := os.getenv("GITHUB_OUTPUT"):

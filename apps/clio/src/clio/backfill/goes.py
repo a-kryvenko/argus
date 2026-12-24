@@ -14,10 +14,10 @@ from sqlalchemy.dialects.postgresql import insert
 from clio.backfill.providers import goes_history
 from clio.db.models.observation import Observation
 from clio.db.session import get_db_session
-from clio.ingestion.file_batch import SOURCE_ERRORS
-from clio.ingestion.report import Failure, JobReport, JobStatus
-from clio.ingestion.utils.slots import floor_slot, slots
+from clio.files.publish import SOURCE_ERRORS
 from clio.observationcatalog import HOURLY_MODEL_METRICS, RAW_METRICS
+from clio.report import Failure, JobReport, JobStatus
+from clio.slots import floor_slot, slots
 
 RAW_NAMES = {series["id"]: raw for raw, series in RAW_METRICS.items() if series["id"] in HOURLY_MODEL_METRICS}
 BACKGROUND = "goes_xray_background"

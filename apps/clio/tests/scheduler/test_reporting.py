@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 from apscheduler.events import EVENT_JOB_EXECUTED
-from clio.ingestion.report import Attempt, Failure, JobReport, JobStatus
+from clio.report import Attempt, Failure, JobReport, JobStatus
 from clio.scheduler import worker
 
 

@@ -6,9 +6,9 @@ import pandas as pd
 import pytest
 from clio.backfill import numeric as service
 from clio.backfill.providers import spdf
+from clio.backfill.samples import clean_records
 from clio.config import ClioObservations, load_observation_config
-from clio.ingestion.utils.products import PRODUCTS
-from clio.ingestion.utils.samples import clean_records
+from clio.products import PRODUCTS
 from pydantic import ValidationError
 
 START = datetime(2026, 8, 31, tzinfo=UTC)

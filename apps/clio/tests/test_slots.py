@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-from clio.ingestion.utils.slots import slots
+from clio.slots import slots
 
 
 def test_slots_align_and_include_only_instants_in_the_half_open_interval():

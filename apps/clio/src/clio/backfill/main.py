@@ -1,7 +1,7 @@
 """Backfill configured observations without replacing existing measurements."""
 from clio.db.session import get_db_session
-from clio.ingestion.report import JobReport
-from clio.ingestion.utils.products import OBSERVATIONS
+from clio.products import OBSERVATIONS
+from clio.report import JobReport
 
 
 async def backfill(config, *, now) -> JobReport:
@@ -14,7 +14,7 @@ async def backfill(config, *, now) -> JobReport:
         async with get_db_session() as session:
             result = await backfill_numeric(session, config, numeric, now=now)
     if files:
-        from clio.ingestion.collect_files import collect_files
+        from clio.backfill.files import collect_files
         report = await collect_files(config, files, now=now)
         result = result.merge(report)
     if config.goes_backfill_days:

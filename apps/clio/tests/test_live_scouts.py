@@ -305,7 +305,7 @@ async def test_correction_before_latest_observation(file_database):
 async def test_legacy_restore_failure_does_not_stop_scouts(project_config, monkeypatch):
     restore = AsyncMock(side_effect=ValueError("Invalid legacy checksum"))
     poll = AsyncMock()
-    monkeypatch.setattr("clio.ingestion.extras.donki.restore_legacy_polls", restore)
+    monkeypatch.setattr(main, "_restore_legacy_polls", restore)
     monkeypatch.setattr(main, "main", poll)
     await main.serve(asyncio.Event())
     restore.assert_awaited_once()

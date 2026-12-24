@@ -3,9 +3,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 import requests
+from clio.backfill import sdo as collector
 from clio.db.locks import ingestion_lock
-from clio.ingestion.extras import sdo as collector
-from clio.ingestion.file_batch import FileContent
+from clio.files.publish import FileContent
 
 
 @pytest.fixture
@@ -28,7 +28,7 @@ async def test_backfill_uses_policy_window_and_channel(storage, policy, scientif
         return FileContent(candidate.slot)
 
     download = AsyncMock(side_effect=pretend_download)
-    monkeypatch.setattr(collector, 'download', download)
+    monkeypatch.setattr(collector, 'download_sdo', download)
     report = (await collector.collect(policy, channel='1600', source='aia.nrt_1600', now=scientific_source.now))
     assert report.received == 24
     assert {call.args[0].payload[0] for call in download.call_args_list} == {'1600'}

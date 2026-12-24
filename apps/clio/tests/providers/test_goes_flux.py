@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import pytest
 from clio.backfill.providers import goes_flux
 from clio.backfill.providers._contract import archive_downloads
-from clio.ingestion.utils.products import PRODUCTS
+from clio.products import PRODUCTS
 
 NOW = datetime(2026, 10, 27, 8, 30, tzinfo=UTC)
 

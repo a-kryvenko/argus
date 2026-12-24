@@ -3,11 +3,7 @@ from datetime import UTC, datetime, timedelta
 import numpy as np
 import pytest
 from astropy.io import fits
-from clio.backfill.providers.sdo import (
-    fits_observed_at,
-    observation_url,
-    read_native_fits,
-)
+from clio.files.sdo import fits_observed_at, observation_url, read_native_fits
 
 SLOT = datetime(2026, 9, 30, 6, tzinfo=UTC)
 

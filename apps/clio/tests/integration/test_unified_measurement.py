@@ -168,13 +168,13 @@ def test_backfill_and_cleanup_lifecycle(database_url, project_config, monkeypatc
     from unittest.mock import AsyncMock, Mock
 
     import pandas as pd
+    from clio import cleanup as cleanup_operation
     from clio.backfill import numeric as backfill
     from clio.backfill.storage import RAW_NAMES
     from clio.config import load_observation_config
     from clio.db.models.file import File
     from clio.db.models.file_observation import FileObservation
     from clio.db.models.observation import Observation
-    from clio.ingestion import cleanup as cleanup_operation
     from clio.observationcatalog import NORMALIZED_METRICS
 
     config = load_observation_config().model_copy(deep=True)

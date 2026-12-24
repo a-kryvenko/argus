@@ -2,11 +2,11 @@ from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
 import pytest
+from clio.backfill import sdo
+from clio.backfill.file_batch import FileReport
+from clio.backfill.files import collect_observation
 from clio.config import ClioObservations, load_observation_config
-from clio.ingestion.collect_files import collect_observation
-from clio.ingestion.extras import sdo
-from clio.ingestion.file_batch import FileReport
-from clio.ingestion.utils.file_observations import save
+from clio.files.storage import save
 
 NOW = datetime(2026, 11, 2, 10, 30, tzinfo=UTC)
 

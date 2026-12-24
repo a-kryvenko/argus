@@ -3,6 +3,7 @@ import logging
 import time
 
 from clio.config import load_observation_config
+from clio.ouroboros._legacy_donki import restore_legacy_polls as _restore_legacy_polls
 from clio.ouroboros._storage import save_observations as _save_observations
 from clio.ouroboros._storage import save_snapshot as _save_snapshot
 from clio.ouroboros._utils import get_scouts as _get_scouts
@@ -59,10 +60,8 @@ async def main(stop: asyncio.Event, *, donki_enabled: bool = True) -> None:
 
 
 async def _restore_donki() -> None:
-    from clio.ingestion.extras.donki import restore_legacy_polls
-
     try:
-        await restore_legacy_polls()
+        await _restore_legacy_polls()
     except Exception:
         logger.exception("Could not restore legacy DONKI snapshots")
 

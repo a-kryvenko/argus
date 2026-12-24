@@ -4,6 +4,9 @@ import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from clio.observationcatalog import DONKI_SOURCES
+from clio.ouroboros._storage import save_snapshot
+from clio.ouroboros.scouts import Snapshot
 
 
 def read_event_inputs(client):
@@ -19,10 +22,9 @@ def assert_utc_timestamp(value, expected):
 
 @pytest.mark.anyio
 async def test_latest_donki_response_replaces_old_snapshot_even_when_empty(file_api):
-    from clio.ingestion.extras.donki import record_poll
     now = datetime.now(UTC)
     for minute, content in ((0, b'[{"activityID":"cme1","startTime":"2026-01-01T00:00Z"}]'), (1, b'[]')):
-        await record_poll('CME', raw=content, observed_at=now+timedelta(minutes=minute))
+        await save_snapshot(Snapshot('nasa.donki.cme', now+timedelta(minutes=minute), content, 'application/json'))
 
     result = read_event_inputs(file_api)
     assert result['polls'][0]['sha256'] == hashlib.sha256(b'[]').hexdigest()
@@ -34,8 +36,8 @@ async def test_legacy_metadata_is_pruned_after_snapshots_are_registered(file_dat
     from clio.db.models.file import File
     from clio.db.models.file_observation import FileObservation
     from clio.db.models.raw_snapshot import RawSnapshot
-    from clio.ingestion.extras.donki import record_poll, restore_legacy_polls
-    from clio.ingestion.utils.file_observations import save
+    from clio.files.storage import save
+    from clio.ouroboros._legacy_donki import restore_legacy_polls
     from sqlalchemy import func, select
 
     now = datetime.now(UTC)
@@ -47,10 +49,10 @@ async def test_legacy_metadata_is_pruned_after_snapshots_are_registered(file_dat
     (await save(path, observation='donki.CME', observed_at=now, source_product='CME',
         details=dict(metadata, records=[cme])))
     assert (await restore_legacy_polls()).status == 'complete'
-    (await record_poll('WSAEnlilSimulations', observed_at=now,
-        raw=json.dumps([{'link': 'run1', 'cmeInputs': [{'CMEID': 'cme1'}],
-            'modelCompletionTime': (now-timedelta(hours=1)).isoformat(),
-            'estimatedShockArrivalTime': (now+timedelta(days=1)).isoformat()}]).encode()))
+    raw = json.dumps([{'link': 'run1', 'cmeInputs': [{'CMEID': 'cme1'}],
+        'modelCompletionTime': (now-timedelta(hours=1)).isoformat(),
+        'estimatedShockArrivalTime': (now+timedelta(days=1)).isoformat()}]).encode()
+    await save_snapshot(Snapshot('nasa.donki.wsa.enlil', now, raw, 'application/json'))
     with file_database.connect() as connection:
         assert connection.scalar(select(func.count()).select_from(RawSnapshot)) == 2
         assert connection.scalar(select(func.count()).select_from(File)) == 2
@@ -66,14 +68,13 @@ async def test_legacy_metadata_is_pruned_after_snapshots_are_registered(file_dat
 async def test_repeated_polls_upsert_unique_ids_and_failed_writes_roll_back(file_database, clio_database):
     from clio.db.models.file import File
     from clio.db.models.raw_snapshot import RawSnapshot
-    from clio.ingestion.extras import donki as collector
     from sqlalchemy import event, func, select
 
     now = datetime.now(UTC)
 
     async def record(endpoint, rows, minute):
-        return await collector.record_poll(endpoint, raw=json.dumps(rows).encode(),
-            observed_at=now+timedelta(minutes=minute))
+        await save_snapshot(Snapshot(DONKI_SOURCES[endpoint], now+timedelta(minutes=minute),
+            json.dumps(rows).encode(), 'application/json'))
 
     def successful_poll():
         return select(RawSnapshot.received_at).where(RawSnapshot.source == 'nasa.donki.cme')

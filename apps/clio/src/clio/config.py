@@ -2,8 +2,8 @@
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from clio.ingestion.utils.products import OBSERVATIONS, PRODUCTS
 from clio.observationcatalog import RAW_METRICS
+from clio.products import OBSERVATIONS, PRODUCTS
 
 
 class StrictModel(BaseModel):

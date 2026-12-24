@@ -16,7 +16,7 @@ from clio.db.models.file import File
 from clio.db.models.raw_observation import RawObservation
 from clio.db.models.raw_snapshot import RawSnapshot
 from clio.db.session import get_db_session
-from clio.ingestion.utils.file_observations import file_is_referenced
+from clio.files.storage import file_is_referenced
 from clio.ouroboros.scouts import Snapshot
 
 logger = logging.getLogger(__name__)

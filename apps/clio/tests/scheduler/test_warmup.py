@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.date import DateTrigger
-from clio.ingestion.report import JobReport
+from clio.report import JobReport
 from clio.scheduler import warmup, worker
 from common import scheduler as shared_scheduler
 

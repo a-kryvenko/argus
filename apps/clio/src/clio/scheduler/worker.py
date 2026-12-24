@@ -12,8 +12,8 @@ from apscheduler.triggers.date import DateTrigger
 from common.runtime import setup_sentry
 from common.scheduler import WorkerScheduler, write_heartbeat
 
-from clio.ingestion.report import JobReport, JobStatus
 from clio.ouroboros.main import serve as run_ouroboros
+from clio.report import JobReport, JobStatus
 from clio.scheduler import warmup
 from clio.scheduler.jobs import run_cleanup, run_normalize
 

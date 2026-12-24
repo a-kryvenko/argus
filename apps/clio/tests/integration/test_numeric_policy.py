@@ -3,12 +3,12 @@ from datetime import UTC, datetime, timedelta
 
 import pandas as pd
 import pytest
+from clio import cleanup
 from clio.backfill.providers._contract import sample, samples_frame
 from clio.config import ClioObservations, load_observation_config
 from clio.db.models.measurement import Measurement
 from clio.db.session import get_db_session
-from clio.ingestion import cleanup
-from clio.ingestion.utils.products import OBSERVATIONS
+from clio.products import OBSERVATIONS
 from sqlalchemy import func, insert, select
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)

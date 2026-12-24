@@ -10,6 +10,7 @@ from pathlib import Path
 from time import monotonic
 
 import requests
+
 from clio.observationcatalog import SDO_CHANNELS
 
 SDO_AIA_NRT_URL = 'https://jsoc1.stanford.edu/data/aia/synoptic/nrt'

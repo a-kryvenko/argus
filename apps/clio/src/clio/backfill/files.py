@@ -1,7 +1,8 @@
 """Backfill file observations and summarize their outcomes."""
-from clio.ingestion.file_batch import FileReport
-from clio.ingestion.report import Attempt, Failure, JobReport, JobStatus
-from clio.ingestion.utils.products import OBSERVATIONS
+from clio.backfill import gong, sdo
+from clio.backfill.file_batch import FileReport
+from clio.products import OBSERVATIONS
+from clio.report import Attempt, Failure, JobReport, JobStatus
 
 
 async def collect_files(config, observations, *, now) -> JobReport:
@@ -24,8 +25,6 @@ async def collect_files(config, observations, *, now) -> JobReport:
 
 
 async def collect_observation(config, observation, *, now) -> FileReport:
-    from clio.ingestion.extras import gong, sdo
-
     channel = OBSERVATIONS[observation].channel
     policy = config.observations[observation]
     report = FileReport(JobStatus.SKIPPED)

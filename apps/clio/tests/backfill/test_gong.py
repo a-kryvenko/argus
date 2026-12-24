@@ -6,8 +6,8 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from clio.backfill.providers import gong as provider
-from clio.ingestion.extras import gong
+from clio.backfill import gong
+from clio.files import gong as provider
 
 NOW = datetime(2026, 9, 29, 12, tzinfo=UTC)
 
@@ -59,9 +59,9 @@ def test_compressed_original_has_bounded_expansion(monkeypatch):
 def test_http_read_module_does_not_import_private_code_or_downloader():
     result = subprocess.run([sys.executable, '-c', '''
 import sys
-import clio.ingestion.extras.gong
+import clio.backfill.gong
 assert not any(name.startswith('forecast_core') for name in sys.modules)
-assert 'clio.backfill.providers.gong' not in sys.modules
+assert 'clio.files.gong' not in sys.modules
 assert 'astropy' not in sys.modules
 '''], capture_output=True, text=True, timeout=30, check=False)
     assert result.returncode == 0, result.stderr
@@ -93,7 +93,7 @@ async def test_hourly_gong_uses_first_valid_file_inside_hour(storage, monkeypatc
     from clio.config import ClioObservations
     from clio.db.models.observation import Observation
     from clio.db.models.raw_observation import RawObservation
-    from clio.ingestion.normalize import refresh_normalized_observations
+    from clio.normalization.normalize import refresh_normalized_observations
     from clio.ouroboros._storage import save_observations
     from sqlalchemy import select
 

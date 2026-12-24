@@ -1,39 +1,25 @@
-"""Discover, validate and publish original files by observation slot."""
+"""Discover and publish original files by observation slot."""
 
 import asyncio
-import zlib
 from collections import defaultdict
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
-from botocore.exceptions import BotoCoreError, ClientError
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.exc import SQLAlchemyError
 
 from clio.db.locks import ingestion_lock
 from clio.db.models.observation import Observation
 from clio.db.session import get_db_session
-from clio.ingestion.report import JobStatus
-from clio.ingestion.utils.file_observations import save
-from clio.ingestion.utils.products import file_lock
-
-# Truncated and corrupt gzip originals raise EOFError and zlib.error, not OSError.
-SOURCE_ERRORS = (OSError, EOFError, zlib.error, RuntimeError, ValueError, BotoCoreError, ClientError, SQLAlchemyError)
-
-
-@dataclass(frozen=True)
-class Candidate:
-    slot: datetime
-    payload: object
-
-
-@dataclass(frozen=True)
-class FileContent:
-    observed_at: datetime
-    details: dict = field(default_factory=dict)
+from clio.files.publish import (
+    SOURCE_ERRORS,
+    Candidate,
+    FileContent,
+    publish_candidate,
+)
+from clio.products import file_lock
+from clio.report import JobStatus
 
 
 @dataclass
@@ -78,18 +64,6 @@ class FileBatch:
             latest_observed_at=self.latest.isoformat() if self.latest else None,
             source_errors=[(source, error) for error in self.errors[:20]],
         )
-
-
-async def publish_candidate(candidate: Candidate, *, observation: str, source: str, extension: str,
-                      download: Callable[[Candidate, Path], Awaitable[FileContent | None]]) -> dict | None:
-    """Only download handlers know the format of a source file."""
-    with TemporaryDirectory(prefix='clio-original-') as temporary:
-        path = Path(temporary) / ('original' + extension)
-        details = await download(candidate, path)
-        if details is None:
-            return None
-        return await save(path, observation=observation, source_product=source,
-                    observed_at=details.observed_at, details=details.details)
 
 
 async def _publish_hours(metric: str, slot_for: Callable[[datetime], datetime], receipts: list[dict]) -> None:

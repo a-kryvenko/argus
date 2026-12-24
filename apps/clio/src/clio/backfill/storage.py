@@ -8,10 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from clio.db.models.observation import Observation
 from clio.db.models.raw_observation import RawObservation
-from clio.ingestion.normalize import WIND_BASIS, WIND_METRICS
-from clio.ingestion.utils.products import PRODUCTS
-from clio.ingestion.utils.slots import floor_slot
+from clio.normalization.normalize import WIND_BASIS, WIND_METRICS
 from clio.observationcatalog import RAW_METRICS, RAW_SOURCES
+from clio.products import PRODUCTS
+from clio.slots import floor_slot
 
 RAW_NAMES = {series['id']: raw for raw, series in RAW_METRICS.items()}
 SCOUTS = {product: scout for scout, product in RAW_SOURCES.items()}

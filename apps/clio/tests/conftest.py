@@ -115,7 +115,7 @@ def scientific_source(monkeypatch):
 
     import numpy as np
     from astropy.io import fits
-    from clio.backfill.providers import sdo as provider
+    from clio.files import sdo as provider
     slot = datetime(2026, 11, 2, 10, tzinfo=UTC)
     now = datetime(2026, 11, 2, 10, 30, tzinfo=UTC)
     image = np.full((1024, 1024), 4., np.float32)

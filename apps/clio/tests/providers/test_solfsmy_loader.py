@@ -51,7 +51,7 @@ def test_archive_is_downloaded_once_and_keeps_window_dates(monkeypatch):
 
 
 def test_cleanup_retains_published_means_for_their_collection_horizon(monkeypatch):
-    from clio.ingestion import cleanup
+    from clio import cleanup
     session = AsyncMock()
     session.execute.return_value = Mock(rowcount=0)
     @asynccontextmanager

@@ -9,8 +9,6 @@ from clio.db.base import Base
 from clio.db.models import (  # noqa: F401
     file,
     file_observation,
-    measurement,
-    normalized_observation,
     observation,
     raw_observation,
     raw_snapshot,

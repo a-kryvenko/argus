@@ -111,7 +111,7 @@ async def test_snapshot_bytes_publication_and_role_boundary(recorder_setup):
         assert digest == hashlib.sha256(content).hexdigest()
         assert conn.execute("SELECT to_regclass('prophet.forecast_export')").fetchone()[0] is None
         assert not conn.execute("SELECT 1 FROM information_schema.columns WHERE table_schema='prophet' AND table_name='forecast_artifact' AND column_name='csv_written_at'").fetchone()
-        for table in ('clio.measurement', 'api.dashboard_user'):
+        for table in ('clio.observations', 'api.dashboard_user'):
             with pytest.raises(psycopg.errors.UndefinedTable):
                 conn.execute(f'SELECT * FROM {table}')
     for domain in ('api', 'clio'):

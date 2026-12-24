@@ -74,7 +74,6 @@ class FileLane:
 
 GONG_LANE = FileLane("gong", 730230)
 SDO_LANE = FileLane("sdo", 730201)
-DONKI_LOCK = 730220
 
 
 @dataclass(frozen=True)

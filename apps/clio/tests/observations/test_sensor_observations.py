@@ -4,7 +4,6 @@ from uuid import UUID
 import pytest
 from clio.cleanup import cleanup
 from clio.config import ClioObservations, load_observation_config
-from clio.db.models.measurement import Measurement
 from clio.db.models.observation import Observation
 from clio.db.models.raw_observation import RawObservation
 from clio.files import sdo
@@ -54,8 +53,6 @@ async def test_hourly_means_are_independent_and_replayable(file_database):
     await save_observations([sample(0, 160)])
     await refresh_normalized_observations(CONFIG, NOW)
     assert observations(file_database)[-1] == (HOUR, "wind.v", "230.0")
-    with file_database.connect() as conn:
-        assert conn.scalar(select(Measurement.id)) is None
 
 
 @pytest.mark.anyio

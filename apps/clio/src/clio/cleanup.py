@@ -1,6 +1,5 @@
 import asyncio
 import logging
-from collections import defaultdict
 from datetime import datetime, timedelta
 
 from common.data import datamanager
@@ -9,14 +8,13 @@ from sqlalchemy import String, and_, case, cast, delete, or_, select, update
 from clio.db.locks import ingestion_lock
 from clio.db.models.file import File
 from clio.db.models.file_observation import FileObservation, FileState
-from clio.db.models.measurement import Measurement
 from clio.db.models.observation import Observation
 from clio.db.models.raw_observation import RawObservation
 from clio.db.session import get_db_session
 from clio.files.storage import file_is_referenced
 from clio.normalization.hourly_files import HOURLY_LOCK
 from clio.observationcatalog import FILE_METRICS, RAW_METRICS
-from clio.products import GONG_LANE, OBSERVATIONS, PRODUCTS, SDO_LANE
+from clio.products import GONG_LANE, SDO_LANE
 from clio.report import Failure, JobReport, JobStatus
 from clio.slots import floor_slot
 
@@ -25,28 +23,13 @@ MAX_FILE_DELETIONS = 1000
 
 
 async def cleanup(config, now: datetime) -> JobReport:
-    products = [name for name, product in PRODUCTS.items() if product.kind == 'numeric']
-    longer_windows = defaultdict(list)
-    for metric in config.observations:
-        if OBSERVATIONS[metric].kind == 'numeric':
-            days = config.numeric_retention_days(metric)
-            if days > config.retention.live_days:
-                longer_windows[days].append(metric)
-    longer_metrics = [metric for metrics in longer_windows.values() for metric in metrics]
-    expired = or_(and_(Measurement.metric.not_in(longer_metrics),
-                       Measurement.observed_at < now - timedelta(days=config.retention.live_days)),
-                  *(and_(Measurement.metric.in_(metrics), Measurement.observed_at < now - timedelta(days=days))
-                    for days, metrics in longer_windows.items()))
     async with get_db_session() as session:
-        live = await session.execute(delete(Measurement).where(
-            Measurement.source_product.in_(products),
-            expired))
         cutoff = floor_slot(now, 60) - timedelta(days=config.retention.live_days)
         longer = {metric: floor_slot(now, 60) - timedelta(days=days) for metric in RAW_METRICS
                   if (days := config.raw_retention_days(metric)) > config.retention.live_days}
         if longer:
             cutoff = case(longer, value=RawObservation.metric, else_=cutoff)
-        await session.execute(delete(RawObservation).where(RawObservation.observed_at < cutoff))
+        live = await session.execute(delete(RawObservation).where(RawObservation.observed_at < cutoff))
         normalized = await session.execute(delete(Observation).where(
             Observation.observed_at < floor_slot(now, 60) - timedelta(days=config.retention.normalized_days)))
         await session.commit()

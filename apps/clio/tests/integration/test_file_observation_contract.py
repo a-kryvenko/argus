@@ -14,7 +14,7 @@ from sqlalchemy.engine import make_url
 
 
 def assert_retired_donki_rows(connection):
-    """Unused DONKI tables keep their rows until a later release removes them."""
+    """DONKI tables keep their rows until 20261225_drop_retired_tables."""
     assert connection.scalars(sa.text('SELECT event_id FROM clio.solar_wind_event')).all() == ['cme1']
     assert connection.scalars(sa.text('SELECT simulation_id FROM clio.enlil_arrival')).all() == ['run1']
     assert connection.execute(sa.text('SELECT endpoint, error FROM clio.donki_poll_status')).all() == [('CME', 'Timeout')]
@@ -135,7 +135,7 @@ async def test_deployed_schema_preserves_receipts_and_accepts_current_collection
                 ORDER BY observation""")).all() == [
                     ('goes', None), ('pending-delete', 'deleting'), ('pending-upload', 'uploading'),
                 ]
-        result = await asyncio.to_thread(subprocess.run, [*command, 'upgrade', 'head'], env=environment,
+        result = await asyncio.to_thread(subprocess.run, [*command, 'upgrade', '20261224_hourly_files'], env=environment,
                                 capture_output=True, text=True, check=False)
         assert result.returncode == 0, result.stdout + result.stderr
 
@@ -148,7 +148,6 @@ async def test_deployed_schema_preserves_receipts_and_accepts_current_collection
         from clio.ouroboros.scouts import Snapshot
         raw = json.dumps([{'activityID': 'cme1', 'startTime': now.isoformat()}]).encode()
         with engine.connect() as connection:
-            assert connection.scalar(sa.text('SELECT version_num FROM clio.alembic_version')) == scripts.get_current_head()
             columns = sa.inspect(connection).get_columns('raw_snapshots', schema='clio')
             assert {column['name'] for column in columns} == {
                 'source', 'changed_at', 'received_at', 'checksum', 'file_id',
@@ -162,7 +161,7 @@ async def test_deployed_schema_preserves_receipts_and_accepts_current_collection
                     "SELECT received_at FROM clio.raw_snapshots WHERE source='nasa.donki.cme'"
                 )) == now + timedelta(minutes=minute)
         for action, target in [('downgrade', '20261223_donki_originals'), ('downgrade', '20261222_raw_snapshots'),
-                               ('upgrade', 'head')]:
+                               ('upgrade', '20261224_hourly_files')]:
             result = await asyncio.to_thread(subprocess.run, [*command, action, target], env=environment,
                                              capture_output=True, text=True, check=False)
             assert result.returncode == 0, result.stdout + result.stderr
@@ -171,5 +170,13 @@ async def test_deployed_schema_preserves_receipts_and_accepts_current_collection
                     "SELECT received_at FROM clio.raw_snapshots WHERE source='nasa.donki.cme'"
                 )) == now + timedelta(minutes=1)
                 assert_retired_donki_rows(connection)
+        result = await asyncio.to_thread(subprocess.run, [*command, 'upgrade', 'head'], env=environment,
+                                         capture_output=True, text=True, check=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        with engine.connect() as connection:
+            assert connection.scalar(sa.text('SELECT version_num FROM clio.alembic_version')) == scripts.get_current_head()
+            assert connection.scalar(sa.text(
+                "SELECT received_at FROM clio.raw_snapshots WHERE source='nasa.donki.cme'"
+            )) == now + timedelta(minutes=1)
     finally:
         engine.dispose()

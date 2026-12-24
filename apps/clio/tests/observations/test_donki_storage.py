@@ -6,16 +6,13 @@ import pytest
 from clio.db.models.file import File
 from clio.db.models.file_observation import FileObservation
 from clio.db.models.raw_snapshot import RawSnapshot
-from clio.files.storage import save
 from clio.observationcatalog import DONKI_SOURCES
-from clio.ouroboros._legacy_donki import restore_legacy_polls
 from clio.ouroboros._storage import save_snapshot
 from clio.ouroboros.scouts import Snapshot
 from common.data import datamanager
 from sqlalchemy import func, select
 
 NOW = datetime(2026, 11, 3, 12, tzinfo=UTC)
-METADATA = {'request_start': NOW-timedelta(days=30), 'request_end': NOW+timedelta(days=1)}
 
 
 async def record(endpoint, rows, *, minute=0):
@@ -107,45 +104,6 @@ async def test_out_of_order_poll_cannot_replace_newer_data(storage):
     assert inputs['nasa.donki.cme']['checksum'] == hashlib.sha256(json.dumps([cme(speed=1000)]).encode()).hexdigest()
     assert inputs['nasa.donki.cme']['received_at'] == NOW+timedelta(minutes=2)
     assert counts(storage) == (1, 0, 1) and len(storage.objects) == 1
-
-
-@pytest.mark.anyio
-async def test_legacy_snapshots_are_imported_once_and_removed_without_touching_other_files(storage, tmp_path):
-    original = tmp_path / 'original.json'
-    for minute, speed in ((0, 700), (1, 900)):
-        original.write_text(json.dumps([cme(speed=speed)]))
-        (await save(original, observation='donki.CME', observed_at=NOW+timedelta(minutes=minute),
-            source_product='CME', details=dict(METADATA, records=[cme(speed=speed)])))
-    profile = tmp_path / 'original.nc'
-    profile.write_bytes(b'legacy profile')
-    (await save(profile, observation='enlil', observed_at=NOW, source_product='noaa.enlil',
-        details={'payload': {'points': [{'speed_km_s': 900}]}}))
-    unrelated = (await save(profile, observation='gong', observed_at=NOW, source_product='gong.archive'))
-    assert (await restore_legacy_polls()).status == 'complete'
-    (await record('HSS', [], minute=2))
-    inputs = stored_inputs(storage)
-    assert inputs['nasa.donki.cme']['received_at'] == NOW+timedelta(minutes=1)
-    assert counts(storage) == (2, 1, 3)
-    with storage.engine.connect() as connection:
-        assert connection.execute(select(FileObservation.id)).scalar_one() == unrelated['id']
-    assert len(storage.objects) == 5  # originals are preserved; no DB snapshot history remains
-
-
-@pytest.mark.anyio
-async def test_corrupt_legacy_original_rolls_back_import_and_keeps_existing_receipts(storage, tmp_path):
-    original = tmp_path / 'original.json'
-    original.write_text(json.dumps([cme()]))
-    receipt = (await save(original, observation='donki.CME', observed_at=NOW, source_product='CME',
-        details=dict(METADATA, records=[cme()])))
-    location = 'argus-private', receipt['file']['key']
-    storage.objects[location] = (b'[]', *storage.objects[location][1:])
-    with pytest.raises(ValueError, match='checksum'):
-        (await restore_legacy_polls())
-    assert counts(storage) == (0, 1, 1) and len(storage.objects) == 1
-    # A fresh successful response for that endpoint can recover without its old original.
-    (await record('CME', [cme(speed=1000)], minute=1))
-    assert (await restore_legacy_polls()).status == 'complete'
-    assert counts(storage) == (1, 0, 1)
 
 
 @pytest.mark.anyio

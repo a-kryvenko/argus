@@ -66,4 +66,4 @@ def test_cleanup_retains_published_means_for_their_collection_horizon(monkeypatc
     statement = session.execute.call_args_list[0].args[0].compile(compile_kwargs={'render_postcompile': True})
     assert NOW-timedelta(days=14) in statement.params.values()
     assert NOW-timedelta(days=6) in statement.params.values()
-    assert all(metric in statement.params.values() for metric in ('s10_81mean', 'm10_81mean', 'y10_81mean'))
+    assert all(f'solar.{name}.81mean' in statement.params.values() for name in ('s10', 'm10', 'y10'))

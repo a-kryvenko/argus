@@ -6,7 +6,7 @@ import pytest
 from clio.backfill import sdo
 from clio.config import ClioObservations, load_observation_config
 from clio.files.publish import FileContent
-from clio.products import DONKI_LOCK, PRODUCTS, file_lock
+from clio.products import PRODUCTS, file_lock
 from pydantic import ValidationError
 
 
@@ -48,7 +48,7 @@ def test_numeric_retention_must_cover_the_live_window():
 
 def test_product_registry_covers_configured_sources_with_unique_locks():
     lanes = {product.lane for product in PRODUCTS.values() if product.lane is not None}
-    locks = [DONKI_LOCK, *(lane.lock for lane in lanes)]
+    locks = [lane.lock for lane in lanes]
     assert len(set(locks)) == len(locks)
     for metric, settings in load_observation_config().observations.items():
         for mode in ('live', 'historical'):

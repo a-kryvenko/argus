@@ -10,7 +10,6 @@ import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from alembic.script import ScriptDirectory
-from clio.db.models.measurement import Measurement
 from clio.db.models.raw_observation import RawObservation
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -201,7 +200,7 @@ def test_backfill_and_cleanup_lifecycle(database_url, project_config, monkeypatc
         monkeypatch.setattr(cleanup_operation, 'cleanup_files', AsyncMock(return_value={'failed': 0}))
         try:
             async with engine.begin() as conn:
-                for model in (Measurement, RawObservation, Observation, File, FileObservation):
+                for model in (RawObservation, Observation, File, FileObservation):
                     await conn.run_sync(model.__table__.create)
             existing = start + timedelta(hours=3)
             async with factory() as session:
@@ -218,21 +217,17 @@ def test_backfill_and_cleanup_lifecycle(database_url, project_config, monkeypatc
                 provider.assert_called_once()
                 boundary = now - timedelta(days=6)
                 old = now - timedelta(days=7)
-                ancient = now - timedelta(days=90)
                 session.add_all([
-                    Measurement(metric='bz', value=1., observed_at=old, source_product='swpc.rtsw_mag'),
-                    Measurement(metric='bz', value=1., observed_at=boundary, source_product='swpc.rtsw_mag'),
-                    Measurement(metric='bz', value=2., observed_at=ancient, source_product='omni.hourly'),
-                    Measurement(metric='v', value=3., observed_at=ancient, source_product=None),
+                    *(RawObservation(metric='wind.bz', value='1', quality='good', source='swpc.rtsw.mag',
+                                     observed_at=at, received_at=at) for at in (old, boundary)),
                     Observation(observed_at=now-timedelta(days=61), metric="wind.bz", value="2"),
                     Observation(observed_at=now-timedelta(days=60), metric="wind.bz", value="2"),
                 ])
                 await session.commit()
             report = (await cleanup_operation.cleanup(config, now)).details
-            assert report['live_removed'] == 2 and report['normalized_removed'] == 1
+            assert report['live_removed'] == 1 and report['normalized_removed'] == 1
             async with factory() as session:
-                rows = (await session.scalars(sa.select(Measurement).where(Measurement.observed_at <= boundary))).all()
-                assert {(r.metric, r.observed_at) for r in rows} == {('bz', boundary), ('v', ancient)}
+                assert (await session.scalars(sa.select(RawObservation.observed_at))).all() == [boundary]
                 assert await session.scalar(sa.select(Observation.observed_at).order_by(
                     Observation.observed_at).limit(1)) == now-timedelta(days=60)
         finally:
@@ -240,14 +235,20 @@ def test_backfill_and_cleanup_lifecycle(database_url, project_config, monkeypatc
     asyncio.run(verify())
 
 
-def test_hourly_migration_keeps_legacy_tables(database_url):
+@pytest.mark.parametrize("donki_tables", [True, False])
+def test_current_schema_has_only_used_tables(database_url, donki_tables):
     engine = sa.create_engine(database_url)
     with engine.begin() as conn:
         conn.exec_driver_sql("CREATE SCHEMA clio")
         conn.exec_driver_sql("SET search_path TO clio")
-        migrate(conn, "head")
+        migrate(conn, "20261224_hourly_files")
+        if not donki_tables:
+            conn.exec_driver_sql("DROP TABLE solar_wind_event, enlil_arrival, donki_poll_status")
+        migrate(conn, "head", "20261224_hourly_files")
         inspector = sa.inspect(conn)
-        assert {"normalized_observation", "measurement", "observations"} <= set(inspector.get_table_names(schema="clio"))
+        assert set(inspector.get_table_names(schema="clio")) == {
+            "files", "file_observation", "observations", "raw_observations", "raw_snapshots",
+        }
         assert [c["name"] for c in inspector.get_columns("observations", schema="clio")] == [
             "id", "observed_at", "metric", "value",
         ]

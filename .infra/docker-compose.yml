@@ -263,6 +263,15 @@ services:
       start_interval: 250ms
     command: [.venv/bin/python, -m, clio.scheduler.worker, --heartbeat-file, /tmp/clio/worker-state.json]
   
+  ouroboros:
+    <<: *clio-runtime
+    image: ghcr.io/a-kryvenko/argus-clio:${CLIO_WORKER_IMAGE_VERSION}
+    container_name: ouroboros
+    volumes:
+      - ./configs:/var/www/configs:ro
+    stop_grace_period: 10s
+    command: [.venv/bin/python, -m, clio.ouroboros]
+  
   prophet-api-blue:
     <<: *prophet-api
     image: ghcr.io/a-kryvenko/argus-prophet-api:${PROPHET_API_IMAGE_VERSION}

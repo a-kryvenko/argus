@@ -54,7 +54,7 @@ def _restart_services() -> None:
     _run("./.infra/blue-green-services.sh", "switch")
     _run(
         "./argus", "compose", "up", "-d", "--no-deps", "--wait", "--wait-timeout", "120",
-        "clio-worker", "prophet-worker", "intelligence-worker", "proswin",
+        "ouroboros", "clio-worker", "prophet-worker", "intelligence-worker", "proswin",
     )
 
 

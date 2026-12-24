@@ -98,7 +98,7 @@ case "${1:-help}" in
       "$root/argus" compose up -d --wait storage
     fi
 
-    "$root/argus" compose up -d --wait clio-worker prophet-worker intelligence-worker
+    "$root/argus" compose up -d --wait ouroboros clio-worker prophet-worker intelligence-worker
     "$root/.infra/blue-green-services.sh" up
     "$root/argus" compose up -d --wait redis nginx-back proswin 
 

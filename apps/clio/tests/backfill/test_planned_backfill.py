@@ -5,10 +5,9 @@ from unittest.mock import AsyncMock, Mock
 import pandas as pd
 import pytest
 from clio.backfill import numeric as service
-from clio.backfill.providers import spdf
 from clio.backfill.samples import clean_records
 from clio.config import ClioObservations, load_observation_config
-from clio.products import PRODUCTS
+from clio.products import PRODUCTS, Product
 from pydantic import ValidationError
 
 START = datetime(2026, 8, 31, tzinfo=UTC)
@@ -20,16 +19,24 @@ def no_live_wind(monkeypatch):
     monkeypatch.setattr(service, 'load_live_wind_hours', AsyncMock(return_value=set()))
 
 
+@pytest.fixture(autouse=True)
+def backup_product(monkeypatch):
+    monkeypatch.setitem(PRODUCTS, 'backup.hourly', Product(frozenset({'v', 'n', 't'}), slot_minutes=60))
+
+
 def config(metrics=('v', 'n', 't')):
-    def sources(metric):
-        live = [name for name, product in PRODUCTS.items() if metric in product.metrics and 'live' in product.modes]
-        historical = (['gfz.f107', 'omni.hourly'] if metric == 'f10_7' else
-                      ['omni.hourly', 'ace.plasma_hourly'] if metric in ('v', 'n', 't') else ['omni.hourly'])
-        return {'live': live, 'historical': historical}
+    def historical(metric):
+        return (['gfz.f107', 'omni.hourly'] if metric == 'f10_7' else
+                ['omni.hourly', 'backup.hourly'] if metric in ('v', 'n', 't') else ['omni.hourly'])
     return ClioObservations.model_validate({'observations': {
         metric: {**load_observation_config().observations[metric].model_dump(),
-                 'sources': sources(metric), 'backfill_days': 2}
+                 'sources': {'historical': historical(metric)}, 'backfill_days': 2}
         for metric in metrics}})
+
+
+def missing_slots(stored, metric, start, end):
+    resolution = load_observation_config().observations[metric].resolution_minutes
+    return service.missing_slots(stored, metric, start, end, resolution_minutes=resolution)
 
 
 def frame(*rows):
@@ -38,14 +45,10 @@ def frame(*rows):
 
 @pytest.mark.parametrize('change', [
     lambda p: p['sources'].update(historical=['typo']),
-    lambda p: p['sources'].update(historical=['swpc.rtsw_plasma']),
+    lambda p: p['sources'].update(historical=['gfz.f107']),
     lambda p: p['sources'].update(historical=['omni.hourly', 'omni.hourly']),
-    lambda p: p['sources'].update(live=[], historical=[]),
-    lambda p: p.pop('freshness_minutes'),
-    lambda p: p.update(freshness_minutes=0),
-    lambda p: p.update(freshness_minutes=-1),
-    lambda p: p.update(freshness_minutes=True),
-    lambda p: p.update(freshness_minutes='10'),
+    lambda p: p['sources'].update(historical=[]),
+    lambda p: p['sources'].update(live=['swpc.rtsw_plasma']),
     lambda p: p.update(backfill_days=0),
     lambda p: p.update(backfill_days=True),
     lambda p: p.update(backfill_days='60'),
@@ -68,10 +71,10 @@ def test_fallback_is_per_metric_and_hour_and_requests_are_batched():
                                        ('n', 5., START), ('t', -1e31, START))
     fallback = Mock()
     fallback.return_value = frame(*((metric, 999., hour) for metric, hours in pending.items() for hour in hours))
-    result, attempts = service.fetch_missing(pending, policies, {'omni.hourly': primary, 'ace.plasma_hourly': fallback})
+    result, attempts = service.fetch_missing(pending, policies, {'omni.hourly': primary, 'backup.hourly': fallback})
     assert len(result) == 9
     assert result[(result.metric == 'v') & (result.observed_at == START)].iloc[0].value == 400.
-    assert result[(result.metric == 't') & (result.observed_at == START)].iloc[0].source_product == 'ace.plasma_hourly'
+    assert result[(result.metric == 't') & (result.observed_at == START)].iloc[0].source_product == 'backup.hourly'
     primary.assert_called_once()
     fallback.assert_called_once()
     assert attempts[0].details['accepted_measurements'] == 2
@@ -83,7 +86,7 @@ def test_complete_primary_skips_fallback_and_clips_extra_values():
     primary, fallback = Mock(), Mock()
     primary.return_value = frame(('v', 1., START - timedelta(hours=1)), ('v', 2., START), ('n', 3., START))
     result, _ = service.fetch_missing({'v': {pd.Timestamp(START)}}, config(('v',)).observations,
-                                     {'omni.hourly': primary, 'ace.plasma_hourly': fallback})
+                                     {'omni.hourly': primary, 'backup.hourly': fallback})
     assert result.value.tolist() == [2.]
     fallback.assert_not_called()
 
@@ -93,7 +96,7 @@ def test_failure_uses_fallback_and_reports_failure():
     primary.side_effect = OSError('offline')
     fallback.return_value = frame(('v', 300., START))
     result, attempts = service.fetch_missing({'v': {pd.Timestamp(START)}}, config(('v',)).observations,
-                                            {'omni.hourly': primary, 'ace.plasma_hourly': fallback})
+                                            {'omni.hourly': primary, 'backup.hourly': fallback})
     assert result.value.tolist() == [300.]
     assert attempts[0].error == 'offline'
 
@@ -115,24 +118,11 @@ def test_adapter_clips_provider_days_and_rejects_invalid_plasma():
     assert result.value.tolist() == [400.]
 
 
-def test_ace_plasma_does_not_request_magnetic_and_skips_fill_values(monkeypatch):
-    load = Mock(return_value=object())
-    monkeypatch.setattr(spdf, '_load_cdf_from_url', load)
-    monkeypatch.setattr(spdf, '_swepam_dataframe', lambda _: pd.DataFrame({
-        'timestamp': [START, START + timedelta(minutes=5)],
-        'v': [-1e31, 410.], 'n': [5., 6.], 't': [100., 200.]}))
-    result = spdf.fetch_history(START, END)
-    assert result.loc[result.metric.eq('v'), 'value'].tolist() == [410.]
-    assert result.observed_at.drop_duplicates().tolist() == [START]
-    assert '/swepam/' in load.call_args.args[0]
-    load.assert_called_once()
-
-
 def test_complete_history_is_noop_without_provider_requests(monkeypatch):
     cfg = config(('v',))
     stored = frame(*(('v', 400., ts) for ts in pd.date_range(START, periods=48, freq='h')))
     monkeypatch.setattr(service, 'load_stored', AsyncMock(return_value=stored))
-    adapters = {'omni.hourly': Mock(), 'ace.plasma_hourly': Mock()}
+    adapters = {'omni.hourly': Mock(), 'backup.hourly': Mock()}
     monkeypatch.setattr(service, 'historical_loaders', lambda: adapters)
     session = AsyncMock()
     result = asyncio.run(service.backfill_numeric(session, cfg, ['v'], now=START + timedelta(days=2)))
@@ -163,14 +153,14 @@ def test_backfill_preserves_concurrent_values_and_uses_metric_depth(monkeypatch)
 
 def test_invalid_observation_does_not_close_hour_but_valid_off_grid_value_does():
     stored = frame(('v', float('nan'), START + timedelta(minutes=5)))
-    assert service.missing_slots(stored, 'v', START, START + timedelta(hours=1), freshness_minutes=load_observation_config().observations['v'].freshness_minutes, resolution_minutes=load_observation_config().observations['v'].resolution_minutes) == {pd.Timestamp(START)}
+    assert missing_slots(stored, 'v', START, START + timedelta(hours=1)) == {pd.Timestamp(START)}
     stored['value'] = 400.
-    assert service.missing_slots(stored, 'v', START, START + timedelta(hours=1), freshness_minutes=load_observation_config().observations['v'].freshness_minutes, resolution_minutes=load_observation_config().observations['v'].resolution_minutes) == set()
+    assert missing_slots(stored, 'v', START, START + timedelta(hours=1)) == set()
 
 
 def test_all_sources_failing_reports_missing_metrics_without_writes(monkeypatch):
     monkeypatch.setattr(service, 'load_stored', AsyncMock(return_value=frame()))
-    adapters = {'omni.hourly': Mock(), 'ace.plasma_hourly': Mock()}
+    adapters = {'omni.hourly': Mock(), 'backup.hourly': Mock()}
     for adapter in adapters.values():
         adapter.side_effect = OSError('offline')
     monkeypatch.setattr(service, 'historical_loaders', lambda: adapters)
@@ -186,10 +176,10 @@ def test_coverage_uses_three_hour_and_daily_slots_and_only_closed_intervals():
     end = START + timedelta(days=1, hours=2)
     stored = frame(('kp', 3., START), ('kp', 2., START + timedelta(hours=3)),
                    ('f10_7', 150., START + timedelta(hours=12)))
-    assert len(service.missing_slots(stored, 'kp', START, end, freshness_minutes=load_observation_config().observations['kp'].freshness_minutes, resolution_minutes=load_observation_config().observations['kp'].resolution_minutes)) == 6
-    assert not service.missing_slots(stored, 'f10_7', START, end, freshness_minutes=load_observation_config().observations['f10_7'].freshness_minutes, resolution_minutes=load_observation_config().observations['f10_7'].resolution_minutes)
-    assert len(service.missing_slots(stored, 'ap', START, end, freshness_minutes=load_observation_config().observations['ap'].freshness_minutes, resolution_minutes=load_observation_config().observations['ap'].resolution_minutes)) == 8
-    assert not service.missing_slots(stored, 'f10_7', START + timedelta(hours=1), end, freshness_minutes=load_observation_config().observations['f10_7'].freshness_minutes, resolution_minutes=load_observation_config().observations['f10_7'].resolution_minutes)
+    assert len(missing_slots(stored, 'kp', START, end)) == 6
+    assert not missing_slots(stored, 'f10_7', START, end)
+    assert len(missing_slots(stored, 'ap', START, end)) == 8
+    assert not missing_slots(stored, 'f10_7', START + timedelta(hours=1), end)
 
 
 def test_omni_adapter_retains_signed_fields_and_filters_invalid_indices():
@@ -264,14 +254,6 @@ def test_second_backfill_of_complete_history_makes_no_provider_requests(monkeypa
     factory.assert_called_once()
 
 
-def test_held_solfsmy_mean_does_not_create_daily_gaps_through_publication_delay():
-    end = START+timedelta(days=14)
-    stored = frame(('s10_81mean', 110., end-timedelta(days=6, hours=12)))
-    assert service.missing_slots(stored, 's10_81mean', START, end, freshness_minutes=load_observation_config().observations['s10_81mean'].freshness_minutes, resolution_minutes=load_observation_config().observations['s10_81mean'].resolution_minutes) == set()
-    stored['value'] = float('nan')
-    assert len(service.missing_slots(stored, 's10_81mean', START, end, freshness_minutes=load_observation_config().observations['s10_81mean'].freshness_minutes, resolution_minutes=load_observation_config().observations['s10_81mean'].resolution_minutes)) == 14
-
-
 def test_shared_historical_response_is_reused_when_fallback_needs_another_metric():
     from clio.config import load_observation_config
     policies = load_observation_config().observations
@@ -284,13 +266,6 @@ def test_shared_historical_response_is_reused_when_fallback_needs_another_metric
     omni.assert_called_once()
     assert [a.details['accepted_measurements'] for a in attempts if a.product == 'omni.hourly'] == [1, 1]
     assert [a.details.get('downloaded_measurements', 0) for a in attempts if a.product == 'omni.hourly'] == [2, 0]
-
-
-def test_magnetic_config_cannot_use_ace_gse_as_gsm_fallback():
-    policy = {**load_observation_config().observations['bz'].model_dump(),
-              'sources': {'live': ['swpc.rtsw_mag'], 'historical': ['ace.plasma_hourly']}}
-    with pytest.raises(ValidationError, match='incompatible'):
-        ClioObservations.model_validate({'observations': {'bz': policy}})
 
 
 @pytest.mark.parametrize('section, obsolete', [

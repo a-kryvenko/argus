@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 from clio import cleanup
 from clio.backfill.providers._contract import sample, samples_frame
-from clio.config import ClioObservations, load_observation_config
+from clio.config import ClioObservations
 from clio.db.models.raw_observation import RawObservation
 from clio.db.session import get_db_session
 from clio.products import OBSERVATIONS
@@ -33,10 +33,7 @@ def test_provider_samples_follow_the_catalog(monkeypatch, modified_maximum):
 @pytest.mark.anyio
 @pytest.mark.parametrize('anyio_backend', ['asyncio'])
 async def test_raw_cleanup_retains_published_means_longer_than_live_samples(file_database):
-    defaults = load_observation_config().observations
-    settings = ClioObservations(observations={
-        metric: {**defaults[metric].model_dump(), 'backfill_days': 10} for metric in ('bz', 's10_81mean')
-    })
+    settings = ClioObservations(observations={}, retention={'mean_days': 10})
     with file_database.begin() as connection:
         connection.execute(insert(RawObservation), [
             {'metric': metric, 'source': source, 'value': '1', 'quality': 'good',

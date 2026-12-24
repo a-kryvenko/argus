@@ -14,7 +14,6 @@ from clio.db.session import get_db_session
 from clio.files.storage import file_is_referenced
 from clio.normalization.hourly_files import HOURLY_LOCK
 from clio.observationcatalog import FILE_METRICS, RAW_METRICS
-from clio.products import GONG_LANE, SDO_LANE
 from clio.report import Failure, JobReport, JobStatus
 from clio.slots import floor_slot
 
@@ -90,7 +89,7 @@ async def expire_files(cutoff, *, max_files, upload_cutoff):
 
 
 async def cleanup_files(config, now, *, max_files=MAX_FILE_DELETIONS):
-    async with ingestion_lock(HOURLY_LOCK, GONG_LANE.lock, SDO_LANE.lock) as acquired:
+    async with ingestion_lock(HOURLY_LOCK) as acquired:
         if not acquired:
             return {'busy': True, 'expired': 0, 'files_deleted': 0, 'failed': 0}
         return await expire_files(

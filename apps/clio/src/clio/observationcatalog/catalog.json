@@ -1,27 +1,27 @@
 {
   "metrics": [
-    {"id":"bx","label":"Bx","unit":"nT","group":"wind","native_seconds":60,"signed":true,"frame":"GSM"},
-    {"id":"by","label":"By","unit":"nT","group":"wind","native_seconds":60,"signed":true,"frame":"GSM"},
-    {"id":"bz","label":"Bz","unit":"nT","group":"wind","native_seconds":60,"signed":true,"frame":"GSM"},
-    {"id":"bt","label":"Total magnetic field","unit":"nT","group":"wind","native_seconds":60},
-    {"id":"v","label":"Solar wind speed","unit":"km/s","group":"wind","native_seconds":60},
-    {"id":"n","label":"Proton density","unit":"cm⁻³","group":"wind","native_seconds":60},
-    {"id":"t","label":"Proton temperature","unit":"K","group":"wind","native_seconds":60},
-    {"id":"kp","label":"Estimated Kp","unit":"1","group":"index","native_seconds":10800,"max":9,"source_interval":true},
-    {"id":"dst","label":"Real-time Dst","unit":"nT","group":"index","native_seconds":3600,"signed":true,"source_interval":true},
-    {"id":"ap","label":"Estimated ap","unit":"nT","group":"background","native_seconds":10800,"source_interval":true},
-    {"id":"f10_7","label":"10.7 cm solar radio flux","unit":"sfu","group":"background","native_seconds":86400},
-    {"id":"s10","label":"S10","unit":"sfu","group":"background","native_seconds":86400,"collected":false},
-    {"id":"m10","label":"M10","unit":"sfu","group":"background","native_seconds":86400,"collected":false},
-    {"id":"y10","label":"Y10","unit":"sfu","group":"background","native_seconds":86400,"collected":false},
-    {"id":"xrs_a","label":"XRS-A solar X-ray flux (0.5–4 Å)","unit":"W/m²","group":"xrs","native_seconds":60},
-    {"id":"xrs_b","label":"XRS-B solar X-ray flux (1–8 Å)","unit":"W/m²","group":"xrs","native_seconds":60},
-    {"id":"proton_10mev","label":"Integral proton flux ≥10 MeV","unit":"pfu","group":"protons","native_seconds":300},
-    {"id":"proton_100mev","label":"Integral proton flux ≥100 MeV","unit":"pfu","group":"protons","native_seconds":300},
-    {"id":"f10_7_81mean","label":"F10.7 81-day mean","unit":"sfu","group":"model","native_seconds":86400},
-    {"id":"s10_81mean","label":"S10 81-day mean","unit":"sfu","group":"model","native_seconds":86400},
-    {"id":"m10_81mean","label":"M10 81-day mean","unit":"sfu","group":"model","native_seconds":86400},
-    {"id":"y10_81mean","label":"Y10 81-day mean","unit":"sfu","group":"model","native_seconds":86400}
+    {"id":"bx","group":"wind","native_seconds":60,"signed":true},
+    {"id":"by","group":"wind","native_seconds":60,"signed":true},
+    {"id":"bz","group":"wind","native_seconds":60,"signed":true},
+    {"id":"bt","group":"wind","native_seconds":60},
+    {"id":"v","group":"wind","native_seconds":60},
+    {"id":"n","group":"wind","native_seconds":60},
+    {"id":"t","group":"wind","native_seconds":60},
+    {"id":"kp","group":"index","native_seconds":10800,"max":9},
+    {"id":"dst","group":"index","native_seconds":3600,"signed":true},
+    {"id":"ap","group":"background","native_seconds":10800},
+    {"id":"f10_7","group":"background","native_seconds":86400},
+    {"id":"s10","group":"background","native_seconds":86400,"collected":false},
+    {"id":"m10","group":"background","native_seconds":86400,"collected":false},
+    {"id":"y10","group":"background","native_seconds":86400,"collected":false},
+    {"id":"xrs_a","group":"xrs","native_seconds":60},
+    {"id":"xrs_b","group":"xrs","native_seconds":60},
+    {"id":"proton_10mev","group":"protons","native_seconds":300},
+    {"id":"proton_100mev","group":"protons","native_seconds":300},
+    {"id":"f10_7_81mean","group":"model","native_seconds":86400},
+    {"id":"s10_81mean","group":"model","native_seconds":86400},
+    {"id":"m10_81mean","group":"model","native_seconds":86400},
+    {"id":"y10_81mean","group":"model","native_seconds":86400}
   ],
   "hourly_history_metrics": ["bx", "by", "bz", "bt", "v", "n", "t", "kp", "dst", "ap", "f10_7"],
   "raw_sources": {
@@ -92,16 +92,5 @@
     "WSAEnlilSimulations": "nasa.donki.wsa.enlil",
     "HSS": "nasa.donki.hss",
     "IPS": "nasa.donki.ips"
-  },
-  "sdo_channels": [
-    {"id":"094","instrument":"AIA","wavelength":94},
-    {"id":"131","instrument":"AIA","wavelength":131},
-    {"id":"171","instrument":"AIA","wavelength":171},
-    {"id":"193","instrument":"AIA","wavelength":193},
-    {"id":"211","instrument":"AIA","wavelength":211},
-    {"id":"304","instrument":"AIA","wavelength":304},
-    {"id":"335","instrument":"AIA","wavelength":335},
-    {"id":"1600","instrument":"AIA","wavelength":1600},
-    {"id":"hmi_m","instrument":"HMI","wavelength":null}
-  ]
+  }
 }

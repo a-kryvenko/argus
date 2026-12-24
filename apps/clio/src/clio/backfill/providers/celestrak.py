@@ -1,4 +1,4 @@
-"""Observed F10.7 and published trailing 81-day means from CelesTrak.
+"""Observed F10.7 from CelesTrak.
 
 Format: https://celestrak.org/SpaceData/SpaceWx-format.php
 """
@@ -15,12 +15,12 @@ from clio.backfill.providers._contract import (
 )
 
 CELESTRAK_HISTORY_URL = 'https://celestrak.org/SpaceData/SW-All.csv'
-METRICS = {'f10_7': 'F10.7_OBS', 'f10_7_81mean': 'F10.7_OBS_LAST81'}
+FLUX = 'F10.7_OBS'
 
 
 def parse_celestrak_f107(text: str) -> pd.DataFrame:
     raw = pd.read_csv(StringIO(text))
-    required = {'DATE', 'F10.7_DATA_TYPE', *METRICS.values()}
+    required = {'DATE', 'F10.7_DATA_TYPE', FLUX}
     if not required.issubset(raw.columns):
         raise ValueError('Unexpected CelesTrak CSV format; missing: ' + ', '.join(sorted(required - set(raw.columns))))
     # Forecasts and interpolated daily flux are not observed measurements.
@@ -32,10 +32,9 @@ def parse_celestrak_f107(text: str) -> pd.DataFrame:
     hours = np.where(dates < pd.Timestamp('1991-06-01', tz='UTC'), 17, 20)
     observed_at = dates + pd.to_timedelta(hours, unit='h')
     return samples_frame(
-        sample(metric, at, None if pd.isna(value) else value,
+        sample('f10_7', at, None if pd.isna(value) else value,
                flagged=pd.notna(numeric) and numeric <= 0)
-        for metric, column in METRICS.items()
-        for at, value, numeric in zip(observed_at, raw[column], pd.to_numeric(raw[column], errors='coerce'), strict=True)
+        for at, value, numeric in zip(observed_at, raw[FLUX], pd.to_numeric(raw[FLUX], errors='coerce'), strict=True)
     )
 
 

@@ -1,3 +1,4 @@
+"""Disabled: no service reads HMI. Remove the leading underscore from the file name to collect it again."""
 from datetime import UTC, datetime
 
 import requests

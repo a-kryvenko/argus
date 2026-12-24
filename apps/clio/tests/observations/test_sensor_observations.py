@@ -3,12 +3,11 @@ from uuid import UUID
 
 import pytest
 from clio.cleanup import cleanup
-from clio.config import ClioObservations, load_observation_config
+from clio.config import ClioObservations
 from clio.db.models.observation import Observation
 from clio.db.models.raw_observation import RawObservation
 from clio.files import sdo
 from clio.normalization.normalize import WIND_BASIS, refresh_normalized_observations
-from clio.observationcatalog import HOURLY_MODEL_METRICS, RAW_METRICS, RAW_SOURCES
 from clio.ouroboros._storage import save_observations
 from sqlalchemy import insert, select
 
@@ -71,16 +70,6 @@ async def test_an_hour_uses_only_its_highest_priority_usable_source(file_databas
     ])
     await refresh_normalized_observations(CONFIG, later)
     assert observations(file_database) == [(HOUR, "geo.dst", "-20.0")]
-
-
-def test_catalog_priorities_follow_the_collection_policy():
-    policies = load_observation_config().observations
-    for definition in RAW_METRICS.values():
-        if definition["id"] in HOURLY_MODEL_METRICS:
-            continue
-        products = [RAW_SOURCES[source] for source in definition["sources"]]
-        live = policies[definition["id"]].sources.live
-        assert products[:len(live)] == live
 
 
 @pytest.mark.anyio

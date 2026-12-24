@@ -13,7 +13,7 @@ SCOUTS = {scout.get_name(): scout for scout in get_scouts()}
 
 
 def test_discovery_and_names():
-    assert len(SCOUTS) == len(get_scouts()) == 21
+    assert len(SCOUTS) == len(get_scouts()) == 20
     for name, scout in SCOUTS.items():
         assert type(scout).__module__.split(".")[-1] == name.replace(".", "_")
         assert (

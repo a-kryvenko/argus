@@ -70,10 +70,11 @@ prophet:
       m10: [144, 167]
       y10: [148, 165]
 
-# Observation sources and historical horizons.
+# Retention and backfill. Scouts collect live feeds; catalog.json sets their priorities.
 clio:
   retention:
     live_days: 6
+    mean_days: 14
     normalized_days: 60
   solar_wind_events:
     enabled: true
@@ -82,155 +83,91 @@ clio:
   observations:
     aia_171_nrt:
       sources:
-        live: []
         historical: [aia.nrt_171]
       backfill_days: 4
       resolution_minutes: 60
-      freshness_minutes: 120
     aia_211_nrt:
       sources:
-        live: []
         historical: [aia.nrt_211]
       backfill_days: 4
       resolution_minutes: 60
-      freshness_minutes: 120
     gong:
       sources:
-        live: []
         historical: [gong.archive]
       backfill_days: 2
       resolution_minutes: 60
-      freshness_minutes: 180
     bx:
       sources:
-        live: [swpc.rtsw_mag]
         historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 60
-      freshness_minutes: 10
     by:
       sources:
-        live: [swpc.rtsw_mag]
         historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 60
-      freshness_minutes: 10
     bz:
       sources:
-        live: [swpc.rtsw_mag]
         historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 60
-      freshness_minutes: 10
     bt:
       sources:
-        live: [swpc.rtsw_mag]
         historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 60
-      freshness_minutes: 10
     v:
       sources:
-        live: [swpc.rtsw_plasma]
         historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 60
-      freshness_minutes: 10
     n:
       sources:
-        live: [swpc.rtsw_plasma]
         historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 60
-      freshness_minutes: 10
     t:
       sources:
-        live: [swpc.rtsw_plasma]
         historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 60
-      freshness_minutes: 10
     kp:
       sources:
-        live: [swpc.kp_1m, swpc.kp]
         historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 180
-      freshness_minutes: 240
     ap:
       sources:
-        live: [swpc.kp_1m, swpc.kp]
         historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 180
-      freshness_minutes: 240
     dst:
       sources:
-        live: [usgs.dst3_1m, swpc.dst]
         historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 60
-      freshness_minutes: 120
     f10_7:
       sources:
-        live: [celestrak.f107, swpc.f107]
         historical: [celestrak.f107_archive, gfz.f107, omni.hourly]
       backfill_days: 35
       resolution_minutes: 1440
-      freshness_minutes: 2880
-    f10_7_81mean:
-      sources:
-        live: [celestrak.f107]
-        historical: [celestrak.f107_archive]
-      backfill_days: 6
-      resolution_minutes: 1440
-      freshness_minutes: 2880
-    s10_81mean:
-      sources:
-        live: [solfsmy.means]
-        historical: [solfsmy.means_archive]
-      backfill_days: 14
-      resolution_minutes: 1440
-      freshness_minutes: 20160
-    m10_81mean:
-      sources:
-        live: [solfsmy.means]
-        historical: [solfsmy.means_archive]
-      backfill_days: 14
-      resolution_minutes: 1440
-      freshness_minutes: 20160
-    y10_81mean:
-      sources:
-        live: [solfsmy.means]
-        historical: [solfsmy.means_archive]
-      backfill_days: 14
-      resolution_minutes: 1440
-      freshness_minutes: 20160
     xrs_a:
       sources:
-        live: [goes.xrs]
         historical: [goes.xrs]
       backfill_days: 6
       resolution_minutes: 1
-      freshness_minutes: 10
     xrs_b:
       sources:
-        live: [goes.xrs]
         historical: [goes.xrs]
       backfill_days: 6
       resolution_minutes: 1
-      freshness_minutes: 10
     proton_10mev:
       sources:
-        live: [goes.protons, goes.protons_secondary]
         historical: [goes.protons]
       backfill_days: 6
       resolution_minutes: 5
-      freshness_minutes: 15
     proton_100mev:
       sources:
-        live: [goes.protons, goes.protons_secondary]
         historical: [goes.protons]
       backfill_days: 6
       resolution_minutes: 5
-      freshness_minutes: 15

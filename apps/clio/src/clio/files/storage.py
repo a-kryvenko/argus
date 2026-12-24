@@ -39,29 +39,19 @@ def _checksum(path: Path) -> str:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
-async def save(path: Path, *, observation, observed_at, source_product, details=None,
-         bucket=None, variants=()):
+async def save(path: Path, *, observation, observed_at, source_product, details=None):
     if not isinstance(observed_at, datetime) or observed_at.tzinfo is None:
         raise ValueError('Observation time must include a timezone')
     observed_at = observed_at.astimezone(UTC)
     checksum = await asyncio.to_thread(_checksum, path)
-    variants = tuple(variants)
-    bucket = bucket or datamanager.bucket_name('private')
-    filenames = ",".join(variant.name for variant in variants)
+    bucket = datamanager.bucket_name('private')
+    # The trailing slash keeps identities of already stored files.
     identity = uuid5(NAMESPACE_URL,
-                     f'{bucket}/{observation}/{source_product}/{observed_at.isoformat()}/{checksum}/{path.suffix}/{filenames}')
-    prefix = f'observations/{observation}/{identity.hex}'
-    key = f'{prefix}/original{path.suffix}'
-    objects = [(path, key), *((variant, f'{prefix}/{variant.name}') for variant in variants)]
-    if len({object_key for _, object_key in objects}) != len(objects):
-        raise ValueError('Observation files must have distinct object keys')
+                     f'{bucket}/{observation}/{source_product}/{observed_at.isoformat()}/{checksum}/{path.suffix}/')
+    key = f'observations/{observation}/{identity.hex}/original{path.suffix}'
     metadata = json.loads(json.dumps(details or {}, default=str))
-    if 'extra_files' in metadata:
-        raise ValueError('Reserved file manifest key')
-    if len(objects) > 1:
-        metadata['extra_files'] = [object_key for _, object_key in objects[1:]]
 
-    # Reserve the manifest before upload, so cleanup can recover after a crash.
+    # Reserve the record before upload, so cleanup can recover after a crash.
     lookup = file_rows().where(FileObservation.id == identity)
     async with get_db_session(keep_connection=False) as session, session.begin():
         await session.execute(insert(File).values(
@@ -76,15 +66,13 @@ async def save(path: Path, *, observation, observed_at, source_product, details=
     state = existing['state']
     if state == FileState.READY:
         return file_record(existing)
-    if state != FileState.UPLOADING or (existing['details'] or {}).get('extra_files') != metadata.get('extra_files'):
-        raise ValueError('Cannot publish an observation with a conflicting file manifest')
+    if state != FileState.UPLOADING:
+        raise ValueError('Cannot publish an observation that is being deleted')
 
-    for file_path, object_key in objects:
-        await asyncio.to_thread(
-            datamanager.put_immutable_file,
-            file_path, bucket, object_key,
-            content_type=guess_type(file_path.name)[0] or 'application/octet-stream',
-        )
+    await asyncio.to_thread(
+        datamanager.put_immutable_file, path, bucket, key,
+        content_type=guess_type(path.name)[0] or 'application/octet-stream',
+    )
 
     async with get_db_session(keep_connection=False) as session, session.begin():
         changed = await session.execute(update(FileObservation).where(
@@ -94,21 +82,3 @@ async def save(path: Path, *, observation, observed_at, source_product, details=
             await session.execute(update(File).where(File.id == file_id).values(timestamp=datetime.now(UTC)))
         published = (await session.execute(lookup.where(FileObservation.state == FileState.READY))).mappings().one()
     return file_record(published)
-
-
-async def find(observation, *, start=None, end=None, source_product=None, bucket: str | None = None, limit=None):
-    statement = file_rows().where(FileObservation.observation == observation, FileObservation.state == FileState.READY)
-    if start is not None:
-        statement = statement.where(FileObservation.observed_at >= start)
-    if end is not None:
-        statement = statement.where(FileObservation.observed_at < end)
-    if source_product is not None:
-        statement = statement.where(FileObservation.source_product == source_product)
-    if bucket is not None:
-        statement = statement.where(File.bucket == bucket)
-    statement = statement.order_by(FileObservation.observed_at.desc(), File.timestamp.desc())
-    if limit is not None:
-        statement = statement.limit(limit)
-    async with get_db_session(keep_connection=False) as session:
-        rows = (await session.execute(statement)).mappings().all()
-    return [file_record(row) for row in rows]

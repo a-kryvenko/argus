@@ -14,6 +14,19 @@ def migrate_clio(python, environment):
     )
 
 
+async def find_files(observation):
+    """Read published files of one observation, newest first."""
+    from clio.db.models.file_observation import FileObservation, FileState
+    from clio.db.session import get_db_session
+    from clio.files.storage import file_record, file_rows
+
+    async with get_db_session(keep_connection=False) as session:
+        rows = await session.execute(file_rows().where(
+            FileObservation.observation == observation, FileObservation.state == FileState.READY,
+        ).order_by(FileObservation.observed_at.desc()))
+        return [file_record(row) for row in rows.mappings()]
+
+
 @contextmanager
 def clio_server(directory, environment):
     with go_http_server(directory, environment, CLIO_ROOT / 'api-go', 'clio-api',

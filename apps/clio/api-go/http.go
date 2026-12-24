@@ -11,14 +11,12 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/a-kryvenko/argus/apps/clio/src/clio/observationcatalog"
 )
 
 type observationReader interface {
 	ready(ctx context.Context) error
-	latest(ctx context.Context, metrics []string) (map[string]observationcatalog.Point, error)
-	operational(ctx context.Context, metrics []string, start time.Time) (map[string][]observationcatalog.Point, error)
+	latest(ctx context.Context, metrics []string) (map[string]measurementPoint, error)
+	operational(ctx context.Context, metrics []string, start time.Time) (map[string][]measurementPoint, error)
 	history(ctx context.Context, metrics []string, start, end time.Time) ([]map[string]any, error)
 	files(ctx context.Context, observation string, start, end time.Time) ([]observationFile, error)
 	latestFiles(ctx context.Context, observations []string) ([]observationFile, error)

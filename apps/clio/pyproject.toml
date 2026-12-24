@@ -10,7 +10,6 @@ dependencies = [
   "numpy>=1.26",
   "scipy>=1.14",
   "pandas>=2.2",
-  "cdflib>=1.1.0",
   "requests>=2.32",
   "xarray>=2026.4.0",
   "h5netcdf>=1.8.1",

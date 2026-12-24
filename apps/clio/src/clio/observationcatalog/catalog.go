@@ -1,4 +1,4 @@
-// Package observationcatalog defines Clio numeric series and their wire format.
+// Package observationcatalog reads the observation definitions shared with the Clio worker.
 package observationcatalog
 
 import (
@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
-	"time"
 )
 
 //go:embed catalog.json
@@ -109,24 +108,4 @@ func DonkiSources() map[string]string {
 func Find(id string) (Metric, bool) {
 	metric, found := byID[id]
 	return metric, found
-}
-
-type Point struct {
-	ObservedAt    time.Time  `json:"observed_at"`
-	Value         *float64   `json:"value"`
-	SourceProduct string     `json:"source_product,omitempty"`
-	Spacecraft    string     `json:"spacecraft,omitempty"`
-	ReceivedAt    *time.Time `json:"received_at,omitempty"`
-	Quality       string     `json:"quality,omitempty"`
-	Count         *int       `json:"count,omitempty"`
-	ExpectedCount *int       `json:"expected_count,omitempty"`
-	Min           *float64   `json:"min,omitempty"`
-	Max           *float64   `json:"max,omitempty"`
-}
-
-type Series struct {
-	Points            []Point `json:"points"`
-	ResolutionSeconds int     `json:"resolution_seconds"`
-	TimeBasis         string  `json:"time_basis"`
-	Aggregation       string  `json:"aggregation"`
 }

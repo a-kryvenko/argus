@@ -12,6 +12,8 @@ import sqlalchemy as sa
 from alembic.script import ScriptDirectory
 from sqlalchemy.engine import make_url
 
+from tests.support.clio import find_files as find
+
 
 def assert_retired_donki_rows(connection):
     """DONKI tables keep their rows until 20261225_drop_retired_tables."""
@@ -23,7 +25,7 @@ def assert_retired_donki_rows(connection):
 @pytest.mark.anyio
 async def test_deployed_schema_preserves_receipts_and_accepts_current_collection(database, clio_database, object_store, tmp_path):
     _, urls, environment = database
-    from clio.files.storage import find, save
+    from clio.files.storage import save
 
     engine = sa.create_engine(make_url(urls['clio']).set(drivername='postgresql+psycopg'),
                               connect_args={'options': '-csearch_path=clio,public'})

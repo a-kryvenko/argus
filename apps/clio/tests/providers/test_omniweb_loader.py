@@ -31,15 +31,6 @@ def test_missing_records_report_provider_message():
         omniweb.parse_records('<html><b>Requested date outside available range</b></html>')
 
 
-def test_ace_http_error_is_not_reported_as_missing():
-    import requests
-    from clio.backfill.providers import spdf
-    response = Mock(status_code=503)
-    response.raise_for_status.side_effect = requests.HTTPError('503 unavailable')
-    with patch('clio.backfill.providers.spdf.requests.get', return_value=response), pytest.raises(requests.HTTPError):
-        spdf._load_cdf_from_url('https://example.org/test.cdf')
-
-
 def test_unpublished_range_is_empty_not_source_failure():
     response = Mock(text='Error INVALID START DATE, correct range: 19631128 - 20260916')
     with patch('clio.backfill.providers.omniweb.requests.post', return_value=response) as post:

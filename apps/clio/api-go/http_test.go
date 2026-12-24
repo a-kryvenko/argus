@@ -9,8 +9,6 @@ import (
 	"slices"
 	"testing"
 	"time"
-
-	"github.com/a-kryvenko/argus/apps/clio/src/clio/observationcatalog"
 )
 
 const latestPath = "/internal/v1/observations/latest"
@@ -18,8 +16,8 @@ const historyPath = "/internal/v1/observations/history"
 
 type stubReader struct {
 	observationReader
-	samples           map[string]observationcatalog.Point
-	operationalPoints map[string][]observationcatalog.Point
+	samples           map[string]measurementPoint
+	operationalPoints map[string][]measurementPoint
 	selected          []string
 	start, end        time.Time
 	historyPoints     []map[string]any
@@ -30,12 +28,12 @@ func (db *stubReader) ready(context.Context) error {
 	return db.err
 }
 
-func (db *stubReader) latest(_ context.Context, metrics []string) (map[string]observationcatalog.Point, error) {
+func (db *stubReader) latest(_ context.Context, metrics []string) (map[string]measurementPoint, error) {
 	db.selected = metrics
 	return db.samples, db.err
 }
 
-func (db *stubReader) operational(_ context.Context, metrics []string, start time.Time) (map[string][]observationcatalog.Point, error) {
+func (db *stubReader) operational(_ context.Context, metrics []string, start time.Time) (map[string][]measurementPoint, error) {
 	db.selected, db.start = metrics, start
 	return db.operationalPoints, db.err
 }
@@ -59,7 +57,7 @@ func request(handler http.Handler, path, authorization string) *httptest.Respons
 func TestLatest(t *testing.T) {
 	at := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 	bz, dst := -2.5, -10.75
-	db := &stubReader{samples: map[string]observationcatalog.Point{
+	db := &stubReader{samples: map[string]measurementPoint{
 		"n":   {ObservedAt: at.Add(time.Minute), Quality: "flagged", SourceProduct: "swpc.rtsw_plasma"},
 		"bz":  {ObservedAt: at, Value: &bz, SourceProduct: "swpc.rtsw_mag", Spacecraft: "DSCOVR", ReceivedAt: &at},
 		"dst": {ObservedAt: at, Value: &dst},
@@ -73,7 +71,7 @@ func TestLatest(t *testing.T) {
 	}
 	var body struct {
 		Data struct {
-			Samples map[string]observationcatalog.Point `json:"samples"`
+			Samples map[string]measurementPoint `json:"samples"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
@@ -137,7 +135,7 @@ func TestOperationalObservations(t *testing.T) {
 	before := time.Now().UTC()
 	at, received := before.Truncate(time.Minute).Add(-2*time.Minute), before.Truncate(time.Minute)
 	value := 480.5
-	db := &stubReader{operationalPoints: map[string][]observationcatalog.Point{
+	db := &stubReader{operationalPoints: map[string][]measurementPoint{
 		"v": {{ObservedAt: at, Value: &value, SourceProduct: "swpc.rtsw_plasma", Spacecraft: "DSCOVR", ReceivedAt: &received}},
 	}}
 	handler := newHandler(db, "secret")
@@ -150,7 +148,7 @@ func TestOperationalObservations(t *testing.T) {
 		t.Fatalf("unexpected measurement query: %v %v", db.selected, db.start)
 	}
 	var body struct {
-		Data map[string]observationcatalog.Series `json:"data"`
+		Data map[string]measurementSeries `json:"data"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)

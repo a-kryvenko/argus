@@ -5,7 +5,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urljoin, urlparse
 
-import pandas as pd
+import requests
 
 ARCHIVE_URL = 'https://gong.nso.edu/archive/oQR/zqs/'
 LIVE_URL = 'https://services.swpc.noaa.gov/products/gong/zqs/'
@@ -21,7 +21,7 @@ def observation_time(name):
 
 
 def candidates(start, end):
-    import requests
+    """Map archived observation times in [start, end) to their URLs."""
     urls = []
     day = start.replace(hour=0, minute=0, second=0, microsecond=0)
     while day < end:
@@ -41,13 +41,10 @@ def candidates(start, end):
             if observed is not None and start <= observed < end:
                 # Stable choice when several stations advertise one timestamp.
                 found[observed] = min(url, found.get(observed, url))
-    frame = pd.DataFrame(found.items(), columns=['timestamp', 'gong_url'])
-    frame['timestamp'] = pd.to_datetime(frame.timestamp, utc=True)
-    return frame.sort_values('timestamp', ascending=False, ignore_index=True)
+    return found
 
 
 def download(url):
-    import requests
     compressed = bytearray()
     with requests.get(url, stream=True, timeout=(10, 60)) as response:
         response.raise_for_status()

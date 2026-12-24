@@ -5,7 +5,6 @@ from enum import StrEnum
 
 
 class JobStatus(StrEnum):
-    SKIPPED = 'skipped'
     COMPLETE = 'complete'
     BUSY = 'busy'
     PARTIAL = 'partial'

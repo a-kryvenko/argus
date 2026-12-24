@@ -15,7 +15,7 @@ from common.scheduler import WorkerScheduler, write_heartbeat
 from clio.ouroboros.main import serve as run_ouroboros
 from clio.report import JobReport, JobStatus
 from clio.scheduler import warmup
-from clio.scheduler.jobs import run_cleanup, run_normalize
+from clio.scheduler.jobs import run_cleanup, run_file_backfill, run_normalize
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +23,8 @@ logger = logging.getLogger(__name__)
 def configure_jobs(scheduler, *, warmup_required: bool) -> None:
     if warmup_required:
         scheduler.add_job(warmup.run, DateTrigger(timezone=UTC), id="warmup")
+    # Late originals are linked before the normalization that downloads them.
+    scheduler.add_job(run_file_backfill, CronTrigger(minute=50, timezone=UTC), id="file-backfill")
     scheduler.add_job(run_normalize, CronTrigger(minute=0, timezone=UTC), id="normalize")
     scheduler.add_job(run_cleanup, CronTrigger(minute=15, timezone=UTC), id="cleanup")
 

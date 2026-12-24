@@ -17,6 +17,8 @@ from clio.ouroboros.scouts._numeric import Samples
 
 class CelestrakF107Scout(Scout):
     NAME = "celestrak.f107"
+    SERVICE = "CelesTrak"
+    DESCRIPTION = "Daily observed F10.7 radio flux and its trailing 81-day mean"
     URL = "https://celestrak.org/SpaceData/SW-Last5Years.csv"
     COLUMNS: ClassVar[dict[str, str]] = {
         "solar.f107": "F10.7_OBS",

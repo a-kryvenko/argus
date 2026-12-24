@@ -21,8 +21,8 @@ Usage: ./dev <command>
     images - Build docker images
     docs - Build architecture docs
 
-  report observations [--port PORT | --output HTML]
-    - Generate visual report for observations fetching configuration
+  report sources [--port PORT | --output HTML]
+    - Generate visual report for observations fetching configuration and update live sources in README.md
   
   test [PACKAGE|frontend|backend|general|notebooks]
     - Run tests for service or scope. Run all if nothing specified
@@ -71,11 +71,9 @@ case "${1:-help}" in
   report)
     shift
     case "${1:-}" in
-      observations)
+      sources)
         shift;
-        clio_python="$root/apps/clio/.venv/bin/python";
-        [[ -x "$clio_python" ]] || fail 'Set up Clio with uv sync --project apps/clio';
-        exec "$clio_python" "$root/tools/observations.py" --config "$root/configs/project.yaml" "$@" ;;
+        exec "$root/tools/reports/data-sources" --config "$root/configs/project.yaml" "$@" ;;
       *) fail 'Usage: ./argus report REPORT' ;;
     esac
     ;;

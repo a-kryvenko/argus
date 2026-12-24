@@ -6,6 +6,8 @@ from clio.ouroboros.scouts._swpc import active_wind
 
 class SwpcRtswPlasmaScout(Scout):
     NAME = "swpc.rtsw.plasma"
+    SERVICE = "NOAA SWPC"
+    DESCRIPTION = "One-minute solar wind proton speed, density and temperature"
     URL = "https://services.swpc.noaa.gov/json/rtsw/rtsw_wind_1m.json"
 
     @classmethod

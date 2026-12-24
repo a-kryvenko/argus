@@ -10,6 +10,8 @@ from clio.ouroboros.scouts import Scout
 
 class SwpcGongZqsScout(Scout):
     NAME = "swpc.gong.zqs"
+    SERVICE = "NOAA SWPC"
+    DESCRIPTION = "NSO GONG zero-point-corrected synoptic magnetograms"
     URL = "https://services.swpc.noaa.gov/products/gong/zqs/"
 
     @classmethod

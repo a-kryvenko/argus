@@ -8,6 +8,8 @@ from clio.ouroboros.scouts import Scout
 
 class SdoAiaNrtScout(Scout):
     NAME = "sdo.aia.nrt"
+    SERVICE = "Stanford JSOC"
+    DESCRIPTION = "Hourly near-real-time SDO/AIA images at 94, 131, 171, 193, 211, 304, 335 and 1600 Å"
     BASE_URL = "https://jsoc1.stanford.edu/data/aia/synoptic/nrt"
     WAVELENGTHS = (94, 131, 171, 193, 211, 304, 335, 1600)
 

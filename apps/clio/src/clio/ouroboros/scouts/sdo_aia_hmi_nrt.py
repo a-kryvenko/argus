@@ -8,6 +8,8 @@ from clio.ouroboros.scouts import Scout
 
 class SdoAiaHmiNrtScout(Scout):
     NAME = "sdo.aia.hmi.nrt"
+    SERVICE = "Stanford JSOC"
+    DESCRIPTION = "Hourly near-real-time SDO/HMI line-of-sight magnetograms"
     BASE_URL = "https://jsoc1.stanford.edu/data/hmi/fits"
 
     @classmethod

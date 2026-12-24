@@ -9,6 +9,8 @@ from clio.ouroboros.scouts._numeric import Samples, utc_time
 
 class UsgsDst1mScout(Scout):
     NAME = "usgs.dst.1m"
+    SERVICE = "USGS Geomagnetism Program"
+    DESCRIPTION = "One-minute Dst geomagnetic index (Dst3 channel)"
     URL = "https://geomag.usgs.gov/ws/data/"
 
     @classmethod

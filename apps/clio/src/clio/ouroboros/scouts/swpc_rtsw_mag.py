@@ -6,6 +6,8 @@ from clio.ouroboros.scouts._swpc import active_wind
 
 class SwpcRtswMagScout(Scout):
     NAME = "swpc.rtsw.mag"
+    SERVICE = "NOAA SWPC"
+    DESCRIPTION = "One-minute interplanetary magnetic field: Bx, By, Bz (GSM) and Bt"
     URL = "https://services.swpc.noaa.gov/json/rtsw/rtsw_mag_1m.json"
 
     @classmethod

@@ -244,7 +244,7 @@ async def test_main_skips_busy_scout_until_it_finishes(monkeypatch):
 
 @pytest.mark.anyio
 async def test_scout_only_saves_raw_observations_and_preserves_receipt(file_database, monkeypatch):
-    from clio.db.models.measurement import Measurement
+    from clio.db.models.observation import Observation
     from clio.db.models.raw_observation import RawObservation
     from clio.ouroboros._storage import save_observations
     from sqlalchemy import select
@@ -259,7 +259,7 @@ async def test_scout_only_saves_raw_observations_and_preserves_receipt(file_data
     with file_database.connect() as conn:
         assert conn.execute(select(RawObservation.value, RawObservation.spacecraft)).one() == ("4", "GOES-19")
         assert conn.scalar(select(RawObservation.received_at)) == receipt
-        assert conn.scalar(select(Measurement.id)) is None
+        assert conn.scalar(select(Observation.id)) is None
 
 
 @pytest.mark.anyio
@@ -299,14 +299,3 @@ async def test_correction_before_latest_observation(file_database):
         await save_observations(feed.observations())
     with file_database.connect() as conn:
         assert conn.scalars(select(RawObservation.value).order_by(RawObservation.observed_at)).all() == ["340", "350"]
-
-
-@pytest.mark.anyio
-async def test_legacy_restore_failure_does_not_stop_scouts(project_config, monkeypatch):
-    restore = AsyncMock(side_effect=ValueError("Invalid legacy checksum"))
-    poll = AsyncMock()
-    monkeypatch.setattr(main, "_restore_legacy_polls", restore)
-    monkeypatch.setattr(main, "main", poll)
-    await main.serve(asyncio.Event())
-    restore.assert_awaited_once()
-    poll.assert_awaited_once()

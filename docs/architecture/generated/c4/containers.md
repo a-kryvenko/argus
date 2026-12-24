@@ -29,13 +29,13 @@ graph TB
       style 12 fill:#eff6ff,stroke:#a7acb2,color:#172554
       13[("API database<br/>[Container: PostgreSQL / argus_api]<br/>Sessions and usage statistics")]
       style 13 fill:#dbeafe,stroke:#99a3b1,color:#172554
-      14[("Clio database<br/>[Container: PostgreSQL / clio]<br/>Measurements, aggregates,<br />normalized observations and<br />archive receipts")]
+      14[("Clio database<br/>[Container: PostgreSQL / clio]<br/>Raw and hourly observations,<br />raw snapshots and file<br />registry")]
       style 14 fill:#dbeafe,stroke:#99a3b1,color:#172554
       15[("Prophet database<br/>[Container: PostgreSQL / prophet]<br/>Snapshots, forecasts,<br />releases and verification<br />records")]
       style 15 fill:#dbeafe,stroke:#99a3b1,color:#172554
       16[("Intelligence database<br/>[Container: PostgreSQL / intelligence]<br/>Spacecraft, assessments,<br />retained forecast inputs and<br />events")]
       style 16 fill:#dbeafe,stroke:#99a3b1,color:#172554
-      17["Original file archive<br/>[Container: Clio-owned disk]<br/>AIA, HMI and new GONG<br />originals; owned by Clio"]
+      17["Original file archive<br/>[Container: S3]<br/>AIA, HMI, GONG and DONKI<br />originals; owned by Clio"]
       style 17 fill:#fef3c7,stroke:#b1aa8b,color:#172554
       18["Model artifacts<br/>[Container: Files]<br/>Configured inference bundles;<br />deployed explicitly"]
       style 18 fill:#fef3c7,stroke:#b1aa8b,color:#172554
@@ -47,7 +47,7 @@ graph TB
       style 6 fill:#eff6ff,stroke:#a7acb2,color:#172554
       7["Clio HTTP<br/>[Container: Python / HTTP]<br/>Stored observations and<br />checksum-verified original<br />files"]
       style 7 fill:#eff6ff,stroke:#a7acb2,color:#172554
-      8["Clio cron jobs<br/>[Container: Host cron / one-shot Python containers]<br/>Collection, backfill and<br />normalization"]
+      8["Clio worker<br/>[Container: Python]<br/>Live scouts, backfill,<br />normalization and cleanup"]
       style 8 fill:#eff6ff,stroke:#a7acb2,color:#172554
       9["Prophet HTTP<br/>[Container: Python / HTTP]<br/>Stored releases, status and<br />verification summaries"]
       style 9 fill:#eff6ff,stroke:#a7acb2,color:#172554

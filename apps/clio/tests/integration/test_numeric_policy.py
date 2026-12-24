@@ -6,10 +6,10 @@ import pytest
 from clio import cleanup
 from clio.backfill.providers._contract import sample, samples_frame
 from clio.config import ClioObservations, load_observation_config
-from clio.db.models.measurement import Measurement
+from clio.db.models.raw_observation import RawObservation
 from clio.db.session import get_db_session
 from clio.products import OBSERVATIONS
-from sqlalchemy import func, insert, select
+from sqlalchemy import insert, select
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
 NUMERIC_METRICS = [metric for metric, definition in OBSERVATIONS.items() if definition.kind == 'numeric']
@@ -32,27 +32,24 @@ def test_provider_samples_follow_the_catalog(monkeypatch, modified_maximum):
 
 @pytest.mark.anyio
 @pytest.mark.parametrize('anyio_backend', ['asyncio'])
-async def test_numeric_cleanup_retains_the_backfill_window(file_database):
+async def test_raw_cleanup_retains_published_means_longer_than_live_samples(file_database):
     defaults = load_observation_config().observations
     settings = ClioObservations(observations={
-        'xrs_a': {**defaults['xrs_a'].model_dump(), 'backfill_days': 10, 'resolution_minutes': 60},
-        'bz': {**defaults['bz'].model_dump(), 'backfill_days': 10},
+        metric: {**defaults[metric].model_dump(), 'backfill_days': 10} for metric in ('bz', 's10_81mean')
     })
     with file_database.begin() as connection:
-        rows = [
-            {'metric': 'xrs_a', 'value': 1e-6, 'observed_at': at, 'source_product': 'goes.xrs'}
-            for at in pd.date_range(NOW - timedelta(days=10), NOW, freq='h', inclusive='left')
-        ]
-        rows += [
-            {'metric': 'bz', 'value': -1, 'observed_at': NOW - timedelta(days=days), 'source_product': 'omni.hourly'}
-            for days in (10, 11)
-        ]
-        connection.execute(insert(Measurement), rows)
+        connection.execute(insert(RawObservation), [
+            {'metric': metric, 'source': source, 'value': '1', 'quality': 'good',
+             'observed_at': NOW - timedelta(days=days), 'received_at': NOW}
+            for metric, source in (('wind.bz', 'swpc.rtsw.mag'), ('solar.s10.81mean', 'set.solfsmy'))
+            for days in (6, 7, 10, 11)
+        ])
 
     report = await cleanup.cleanup(settings, NOW)
-    assert report.details['live_removed'] == 1
+    assert report.details['live_removed'] == 4
     async with get_db_session() as session:
-        retained = await session.scalars(select(Measurement.observed_at).where(Measurement.metric == 'bz'))
-        assert retained.all() == [NOW - timedelta(days=10)]
-        xrs = await session.scalar(select(func.count()).where(Measurement.metric == 'xrs_a'))
-        assert xrs == 10 * 24
+        retained = await session.execute(select(RawObservation.metric, RawObservation.observed_at))
+        assert set(retained.tuples()) == {
+            ('wind.bz', NOW - timedelta(days=6)),
+            *(('solar.s10.81mean', NOW - timedelta(days=days)) for days in (6, 7, 10)),
+        }

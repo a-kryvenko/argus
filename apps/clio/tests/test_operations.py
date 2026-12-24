@@ -87,12 +87,9 @@ def test_cleanup_expires_numeric_data_and_runs_file_retention(monkeypatch):
     assert result['live_removed'] == result['normalized_removed'] == 3
     assert result['files'] == files
     from datetime import timedelta
-    live_delete, raw_delete, hourly_delete = [call.args[0].compile() for call in session.execute.call_args_list]
-    assert live_delete.params['observed_at_1'] == now - timedelta(days=8)
+    raw_delete, hourly_delete = [call.args[0].compile() for call in session.execute.call_args_list]
     assert raw_delete.params['observed_at_1'] == now - timedelta(days=8)
     assert hourly_delete.params['observed_at_1'] == now - timedelta(days=90)
-    assert 'omni.hourly' in live_delete.params['source_product_1']
-    assert 'swpc.rtsw_mag' in live_delete.params['source_product_1']
     session.commit.assert_awaited_once()
 
 

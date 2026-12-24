@@ -58,7 +58,6 @@ def clio_database(database, project_config, monkeypatch):
 def file_database(clio_database, object_store):
     from clio.db.models.file import File
     from clio.db.models.file_observation import FileObservation
-    from clio.db.models.measurement import Measurement
     from clio.db.models.observation import Observation
     from clio.db.models.raw_observation import RawObservation
     from clio.db.models.raw_snapshot import RawSnapshot
@@ -66,7 +65,7 @@ def file_database(clio_database, object_store):
     engine, _ = clio_database
     with engine.begin() as connection:
         connection.exec_driver_sql('CREATE SCHEMA clio')
-        for model in (File, FileObservation, Measurement, Observation, RawSnapshot, RawObservation):
+        for model in (File, FileObservation, Observation, RawSnapshot, RawObservation):
             model.__table__.create(connection)
     return engine
 

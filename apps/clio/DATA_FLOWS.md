@@ -2,17 +2,21 @@
 
 ```mermaid
 flowchart TD
-    providers[Числовые источники] --> measurement[Измерения по продуктам]
-    measurement --> series["/observations/series"]
-    measurement --> normalize[Подготовка входов Prophet]
-    normalize --> model["/observations/model-inputs"]
-    files[Файловые продукты из observations] --> s3[Оригиналы и производные в S3]
-    files --> metadata[Метаданные и ссылки в PostgreSQL]
-    metadata --> files_api["/files"]
-    measurement --> status["/observations/status"]
-    metadata --> status
-    policies[Политики observations] --> files
-    policies --> cleanup[Очистка по retention_days]
-    cleanup --> metadata
+    live[Живые источники] --> scouts[Скауты Ouroboros]
+    scouts --> raw[raw_observations]
+    scouts --> snapshots[raw_snapshots]
+    snapshots --> s3[Оригиналы в S3]
+    raw --> normalize[Почасовая нормализация]
+    normalize --> hours[observations]
+    normalize --> s3
+    archives[Архивы] --> backfill[Backfill]
+    backfill --> raw
+    backfill --> hours
+    backfill --> s3
+    raw --> latest["/observations/latest, /observations/operational"]
+    hours --> history["/observations/history, /files"]
+    snapshots --> events["/observations/solar-wind-events/inputs"]
+    cleanup[Очистка по clio.retention] --> raw
+    cleanup --> hours
     cleanup --> s3
 ```

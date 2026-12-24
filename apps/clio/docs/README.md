@@ -20,7 +20,8 @@ Scouts poll every minute and skip busy slots. Warmup runs backfill once, then no
 Hourly normalization reads `raw_observations` and writes `observations` by raw metric and closed UTC hour.
 `value` holds the mean of valid samples or the `files.id` of the first valid FITS in that hour.
 The API reads `observations` for history and files, and `raw_observations` for the latest and minute values.
-Backfill fills missing hours, or missing raw samples for metrics finer than an hour. `measurement` and `normalized_observation` are no longer updated.
+Backfill fills missing hours, or missing raw samples for metrics finer than an hour.
+Migration `20261225_drop_retired_tables` cannot be downgraded; restore a backup instead.
 To recover gaps manually, run `./argus compose run --rm clio-worker python -m clio.backfill.main`.
 Health: `/health/ready`. Logs: `./argus logs clio`.
 

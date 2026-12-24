@@ -32,35 +32,13 @@ async def test_latest_donki_response_replaces_old_snapshot_even_when_empty(file_
 
 
 @pytest.mark.anyio
-async def test_legacy_metadata_is_pruned_after_snapshots_are_registered(file_database, file_api, tmp_path):
-    from clio.db.models.file import File
-    from clio.db.models.file_observation import FileObservation
-    from clio.db.models.raw_snapshot import RawSnapshot
-    from clio.files.storage import save
-    from clio.ouroboros._legacy_donki import restore_legacy_polls
-    from sqlalchemy import func, select
-
+async def test_event_inputs_reference_the_original_of_each_endpoint(file_api):
     now = datetime.now(UTC)
-    metadata = {'request_start': now-timedelta(days=30), 'request_end': now+timedelta(days=1)}
-    cme = {'activityID': 'cme1', 'startTime': (now-timedelta(days=1)).isoformat(),
-        'cmeAnalyses': [{'speed': 900}]}
-    path = tmp_path / 'original.json'
-    path.write_text(json.dumps([cme]))
-    (await save(path, observation='donki.CME', observed_at=now, source_product='CME',
-        details=dict(metadata, records=[cme])))
-    assert (await restore_legacy_polls()).status == 'complete'
-    raw = json.dumps([{'link': 'run1', 'cmeInputs': [{'CMEID': 'cme1'}],
-        'modelCompletionTime': (now-timedelta(hours=1)).isoformat(),
-        'estimatedShockArrivalTime': (now+timedelta(days=1)).isoformat()}]).encode()
-    await save_snapshot(Snapshot('nasa.donki.wsa.enlil', now, raw, 'application/json'))
-    with file_database.connect() as connection:
-        assert connection.scalar(select(func.count()).select_from(RawSnapshot)) == 2
-        assert connection.scalar(select(func.count()).select_from(File)) == 2
-        assert connection.scalar(select(func.count()).select_from(FileObservation)) == 0
+    for source in ('nasa.donki.cme', 'nasa.donki.wsa.enlil'):
+        await save_snapshot(Snapshot(source, now, b'[]', 'application/json'))
     result = read_event_inputs(file_api)
     assert [poll['endpoint'] for poll in result['polls']] == ['CME', 'WSAEnlilSimulations']
     assert all(poll['file']['key'].endswith('original.json') for poll in result['polls'])
-    assert len(result['polls']) == 2
     assert all(not {'record_count', 'request_start', 'request_end', 'records'}.intersection(poll) for poll in result['polls'])
 
 

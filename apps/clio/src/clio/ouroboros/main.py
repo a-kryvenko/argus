@@ -3,7 +3,6 @@ import logging
 import time
 
 from clio.config import load_observation_config
-from clio.ouroboros._legacy_donki import restore_legacy_polls as _restore_legacy_polls
 from clio.ouroboros._storage import save_observations as _save_observations
 from clio.ouroboros._storage import save_snapshot as _save_snapshot
 from clio.ouroboros._utils import get_scouts as _get_scouts
@@ -59,19 +58,8 @@ async def main(stop: asyncio.Event, *, donki_enabled: bool = True) -> None:
                 continue
 
 
-async def _restore_donki() -> None:
-    try:
-        await _restore_legacy_polls()
-    except Exception:
-        logger.exception("Could not restore legacy DONKI snapshots")
-
-
 async def serve(stop: asyncio.Event) -> None:
-    enabled = load_observation_config().solar_wind_events.enabled
-    async with asyncio.TaskGroup() as tasks:
-        if enabled:
-            tasks.create_task(_restore_donki())
-        await main(stop, donki_enabled=enabled)
+    await main(stop, donki_enabled=load_observation_config().solar_wind_events.enabled)
 
 
 if __name__ == "__main__":

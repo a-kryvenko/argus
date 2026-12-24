@@ -91,6 +91,16 @@ services:
       - ./apps/clio/src:/var/www/apps/clio/src:ro
       - ./packages/common/src:/var/www/packages/common/src:ro
   
+  ouroboros:
+    image: ouroboros-dev
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: .docker/clio.Dockerfile
+    volumes:
+      - ./apps/clio/src:/var/www/apps/clio/src:ro
+      - ./packages/common/src:/var/www/packages/common/src:ro
+  
   prophet-api-blue:
     image: argus-prophet-api-dev
     pull_policy: never

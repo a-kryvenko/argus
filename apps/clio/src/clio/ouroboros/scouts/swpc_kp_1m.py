@@ -9,6 +9,8 @@ AP_BY_THIRD = (0, 2, 3, 4, 5, 6, 7, 9, 12, 15, 18, 22, 27, 32, 39,
 
 class SwpcKp1mScout(Scout):
     NAME = "swpc.kp.1m"
+    SERVICE = "NOAA SWPC"
+    DESCRIPTION = "One-minute estimated planetary Kp index and derived ap"
     URL = "https://services.swpc.noaa.gov/json/planetary_k_index_1m.json"
 
     @classmethod

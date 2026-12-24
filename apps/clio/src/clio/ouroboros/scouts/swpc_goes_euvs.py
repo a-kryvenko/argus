@@ -7,6 +7,8 @@ from clio.ouroboros.scouts._numeric import Samples, json_records, utc_time
 
 class SwpcGoesEuvsScout(Scout):
     NAME = "swpc.goes.euvs"
+    SERVICE = "NOAA SWPC"
+    DESCRIPTION = "GOES solar EUV and Lyman-alpha line irradiance, Mg II index and distance correction factor"
     URL = "https://services.swpc.noaa.gov/json/goes/primary/euvs-1-day.json"
     LINES: ClassVar[dict[str, str]] = {
         "256": "goes.euv.256",

@@ -17,6 +17,10 @@ class Snapshot:
 
 class Scout(ABC):
     NAME: ClassVar[str]
+    # tools/reports/data-sources reads these without importing Clio:
+    # every scout class must assign both as string literals.
+    SERVICE: ClassVar[str]
+    DESCRIPTION: ClassVar[str]
 
     @classmethod
     def get_name(cls) -> str:

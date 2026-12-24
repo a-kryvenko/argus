@@ -10,6 +10,8 @@ from clio.ouroboros.scouts._numeric import Samples
 
 class SetSolfsmyScout(Scout):
     NAME = "set.solfsmy"
+    SERVICE = "Space Environment Technologies"
+    DESCRIPTION = "Centered 81-day means of the F10.7, S10, M10 and Y10 solar indices"
     URL = "https://sol.spacenvironment.net/JB2008/indices/SOLFSMY.TXT"
     COLUMNS: ClassVar[dict[str, int]] = {
         "solar.f107.81mean": 4,

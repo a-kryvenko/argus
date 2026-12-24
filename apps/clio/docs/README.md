@@ -1,7 +1,7 @@
 # Clio
 
 Sources and policies: [project.yaml](../../../configs/project.yaml).
-`./argus observations` serves the table at `http://127.0.0.1:8765`. Use `--output FILE` for an HTML snapshot.
+`./dev report sources` serves the report at `http://127.0.0.1:8765`. Use `--output FILE` for an HTML snapshot.
 
 - `sources.historical`: backfill products in priority order; an empty list disables backfill.
 - `sources.live`: scout products in priority order; must match `catalog.json`, which normalization uses.

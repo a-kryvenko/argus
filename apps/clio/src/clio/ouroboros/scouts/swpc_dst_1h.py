@@ -5,6 +5,8 @@ from clio.ouroboros.scouts._numeric import Samples, json_records, utc_time
 
 class SwpcDst1hScout(Scout):
     NAME = "swpc.dst.1h"
+    SERVICE = "NOAA SWPC"
+    DESCRIPTION = "Hourly Kyoto Dst geomagnetic index"
     URL = "https://services.swpc.noaa.gov/products/kyoto-dst.json"
 
     @classmethod

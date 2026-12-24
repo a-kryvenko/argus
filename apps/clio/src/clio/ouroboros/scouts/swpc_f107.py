@@ -5,6 +5,8 @@ from clio.ouroboros.scouts._numeric import Samples, json_records, utc_time
 
 class SwpcF107Scout(Scout):
     NAME = "swpc.f107"
+    SERVICE = "NOAA SWPC"
+    DESCRIPTION = "Observed F10.7 radio flux"
     URL = "https://services.swpc.noaa.gov/json/f107_cm_flux.json"
 
     @classmethod

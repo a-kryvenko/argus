@@ -5,6 +5,8 @@ from clio.ouroboros.scouts._numeric import Samples, json_records, utc_time
 
 class SwpcKp3hScout(Scout):
     NAME = "swpc.kp.3h"
+    SERVICE = "NOAA SWPC"
+    DESCRIPTION = "Three-hour planetary Kp index and running ap"
     URL = "https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json"
 
     @classmethod

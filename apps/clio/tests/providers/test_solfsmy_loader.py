@@ -1,16 +1,13 @@
 import asyncio
 from contextlib import asynccontextmanager
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, Mock
 
 import pandas as pd
 import pytest
+from clio.backfill.providers import solfsmy as loader
+from clio.backfill.providers._contract import archive_downloads
 from clio.config import load_observation_config
-from clio.ingestion import collect_numeric as live_numeric
-from clio.ingestion.utils.products import PRODUCTS
-from clio.providers import solfsmy as loader
-from clio.providers._contract import archive_downloads
 
 TEXT = '# YYYY DDD JD F10 F81c S10 S81c M10 M81c Y10 Y81c Ssrc\n' + (
     '2026 258 2461299.0 106.5 111.4 113.8 111.8 144.1 134.9 133.2 133.6 1E11\n'
@@ -41,35 +38,16 @@ def test_invalid_mean_is_not_filled_from_daily_value():
     assert last.quality['y10_81mean'] == 'missing'
 
 
-def test_archive_download_once_and_live_receipt_keeps_window_date(monkeypatch):
+def test_archive_is_downloaded_once_and_keeps_window_dates(monkeypatch):
     response = Mock(text=TEXT)
     download = Mock(return_value=response)
     monkeypatch.setattr(loader.requests, 'get', download)
     with archive_downloads():
         frame = loader.fetch_means(NOW-timedelta(days=14), NOW)
         assert len(frame) == 8
+        assert frame.observed_at.max() == pd.Timestamp('2026-10-26T12:00Z')
         assert loader.fetch_means(NOW-timedelta(days=5), NOW).empty
     download.assert_called_once_with(loader.SOLFSMY_URL, timeout=120)
-    live = loader.fetch_means(NOW-timedelta(days=14), NOW)
-    assert live.observed_at.max() == pd.Timestamp('2026-10-26T12:00Z')
-
-
-def test_collection_reads_delayed_mean_and_batches_solar_metrics(monkeypatch):
-    frame = loader.parse_solfsmy_means(TEXT).assign(received_at=NOW, source_product='solfsmy.means')
-    source = Mock(return_value=frame)
-    monkeypatch.setitem(PRODUCTS, 'solfsmy.means', replace(PRODUCTS['solfsmy.means'], live=source))
-    session = AsyncMock()
-    session.execute.return_value = Mock(rowcount=6, scalar_one=lambda: True)
-    context = AsyncMock()
-    context.__aenter__.return_value = session
-    monkeypatch.setattr(live_numeric, 'get_db_session', Mock(return_value=context))
-    metrics = ['s10_81mean', 'm10_81mean', 'y10_81mean']
-    report = asyncio.run(live_numeric.collect_numeric(load_observation_config(), metrics, now=NOW))
-    assert [failure.target for failure in report.failures] == []
-    assert report.details['downloaded_measurements'] == 8
-    assert report.details['selected_measurements'] == report.details['stored_measurements'] == 6
-    source.assert_called_once()
-    assert source.call_args.args[-2] == NOW-timedelta(days=14)
 
 
 def test_cleanup_retains_published_means_for_their_collection_horizon(monkeypatch):
@@ -80,6 +58,7 @@ def test_cleanup_retains_published_means_for_their_collection_horizon(monkeypatc
     async def connection():
         yield session
     monkeypatch.setattr(cleanup, 'get_db_session', connection)
+    monkeypatch.setattr(cleanup, 'cleanup_files', AsyncMock(return_value={'failed': 0}))
     config = load_observation_config().model_copy(deep=True)
     config.observations = {metric: config.observations[metric]
                            for metric in ('s10_81mean', 'm10_81mean', 'y10_81mean')}

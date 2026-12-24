@@ -1,9 +1,15 @@
 {
   "ArrivalSourceReceipt": {
     "properties": {
-      "poll_id": {
-        "format": "uuid",
-        "type": "string"
+      "endpoint": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
       "received_at": {
         "format": "date-time",
@@ -15,7 +21,6 @@
       }
     },
     "required": [
-      "poll_id",
       "sha256",
       "received_at"
     ],
@@ -264,10 +269,6 @@
         "minimum": 0,
         "type": "integer"
       },
-      "source_poll_id": {
-        "format": "uuid",
-        "type": "string"
-      },
       "source_sha256": {
         "pattern": "^[0-9a-f]{64}$",
         "type": "string"
@@ -310,7 +311,6 @@
     "required": [
       "forecast_id",
       "cme_id",
-      "source_poll_id",
       "source_sha256",
       "analysis_sha256",
       "available_at",

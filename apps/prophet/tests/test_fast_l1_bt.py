@@ -5,12 +5,10 @@ import lightgbm
 import numpy as np
 import pandas as pd
 import pytest
-from scipy.special import expit
-
 from prophet.services.generation.fast_l1_bt import FEATURES, FastL1BtForecaster
 from prophet.services.generation.fast_l1_model import MINUTE, WIND, find_trigger
 from prophet.services.inputs.l1_geomagnetic import STANDALONE_WIND
-
+from scipy.special import expit
 
 ISSUE = pd.Timestamp('2026-01-19T19:13:20Z')
 FRONT = pd.Timestamp('2026-01-19T18:50:00Z')
@@ -39,12 +37,10 @@ def wind():
     frame = pd.DataFrame(index=clock, columns=list(WIND), dtype=float)
     frame.loc[:, list(WIND)] = [400., 5., 3., 2., -1., 5.]
     frame.loc[FRONT:, list(WIND)] = [720., 12., 4., 3., -10., 18.]
-    frame['spacecraft'] = 'dscovr'
     frame['received_at'] = frame.index + MINUTE
     for metric, (value, receipt) in STANDALONE_WIND.items():
         frame[value] = frame[metric]
         frame[receipt] = frame.received_at
-        frame[f'{value}_spacecraft'] = frame.spacecraft
     return frame
 
 
@@ -77,7 +73,7 @@ def test_fast_bt_respects_magnetic_coverage_and_rejects_stale_trigger(bt_artifac
     trigger = find_trigger(wind, issue_time=ISSUE)
     model = FastL1BtForecaster(bundle)
     assert model.forecast_frame(wind, trigger=trigger, issue_time=trigger.trigger_time + 32 * MINUTE) is None
-    wind.loc[FRONT:FRONT + MINUTE, 'mag_bt_spacecraft'] = 'ace'
+    wind.loc[FRONT:FRONT + MINUTE, 'mag_bt'] = np.nan
     assert model.forecast_frame(wind, trigger=trigger, issue_time=ISSUE) is None
 
 
@@ -126,5 +122,5 @@ def test_registered_speed_and_hmf_revisions_use_fresh_minutes_and_keep_original_
     before = first[fast_l1.FAST_BT_PRODUCT].frame.set_index('valid_time')[bs]
     after = revised[fast_l1.FAST_BT_PRODUCT].frame.set_index('valid_time')[bs]
     assert (after > before.loc[after.index]).all()
-    wind.loc[crossing + 11 * MINUTE:crossing + 15 * MINUTE, 'plasma_speed_spacecraft'] = 'ace'
+    wind.loc[crossing + 11 * MINUTE:crossing + 15 * MINUTE, 'plasma_speed'] = np.nan
     assert fast_l1.FAST_SPEED_PRODUCT not in {u.product for u in updates(31)}

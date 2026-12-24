@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/csv"
 	"encoding/json"
@@ -266,8 +267,9 @@ func prepareForecast(source release) (preparedForecast, error) {
 		}, report.ModelVersion) {
 			return result, errors.New("invalid solar-wind event report")
 		}
-		result.body = raw
-		return result, nil
+		body, err := publicEventReport(raw)
+		result.body = body
+		return result, err
 	}
 	if source.Product == densityProduct {
 		data, err := densityData(frames["atmospheric_density"], result.issueTime)
@@ -290,6 +292,40 @@ func prepareForecast(source release) (preparedForecast, error) {
 		result.forecast = nil
 	}
 	return result, err
+}
+
+// Older releases contain poll identifiers. Keep the archived JSON intact and
+// preserve fields outside the typed forecast projection, including large seeds.
+func publicEventReport(raw []byte) ([]byte, error) {
+	if !bytes.Contains(raw, []byte("poll_id")) {
+		return raw, nil
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var report map[string]any
+	if err := decoder.Decode(&report); err != nil {
+		return nil, err
+	}
+	statuses, _ := report["source_status"].(map[string]any)
+	for _, status := range statuses {
+		fields, _ := status.(map[string]any)
+		delete(fields, "poll_id")
+	}
+	events, _ := report["events"].([]any)
+	for _, event := range events {
+		fields, _ := event.(map[string]any)
+		receipts, _ := fields["arrival_receipts"].([]any)
+		for _, receipt := range receipts {
+			fields, _ := receipt.(map[string]any)
+			delete(fields, "poll_id")
+		}
+	}
+	ensembles, _ := report["cme_ensembles"].([]any)
+	for _, ensemble := range ensembles {
+		fields, _ := ensemble.(map[string]any)
+		delete(fields, "source_poll_id")
+	}
+	return json.Marshal(report)
 }
 
 func forecastRows(item artifact, issue time.Time) ([]forecastRow, error) {

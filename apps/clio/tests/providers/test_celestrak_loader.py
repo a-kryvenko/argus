@@ -1,22 +1,13 @@
-import asyncio
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import Mock
 
 import pandas as pd
 import pytest
 import requests
+from clio.backfill.numeric import fetch_missing
+from clio.backfill.providers import celestrak as loader
+from clio.backfill.providers._contract import archive_downloads
 from clio.config import load_observation_config
-from clio.ingestion.backfill_numeric import fetch_missing
-from clio.ingestion.utils.measurements import (
-    WritePolicy,
-    historical_records,
-    write_measurements,
-)
-from clio.providers import celestrak as loader
-from clio.providers._contract import archive_downloads
-from sqlalchemy.dialects import postgresql
-
-from apps.clio.tests.numeric_support import fetch_and_select
 
 HEADER = 'DATE,F10.7_OBS,F10.7_ADJ,F10.7_DATA_TYPE,F10.7_OBS_CENTER81,F10.7_OBS_LAST81\n'
 CSV = HEADER + (
@@ -77,7 +68,7 @@ def test_http_failure_is_propagated(monkeypatch):
     response.raise_for_status.side_effect = requests.HTTPError('503')
     monkeypatch.setattr(loader.requests, 'get', Mock(return_value=response))
     with pytest.raises(requests.HTTPError):
-        loader.fetch_live(START, NOW)
+        loader.fetch_history(START, NOW)
 
 
 def test_backfill_batches_both_metrics_and_downloads_history_once(monkeypatch):
@@ -95,26 +86,3 @@ def test_backfill_batches_both_metrics_and_downloads_history_once(monkeypatch):
         assert loader.fetch_history(pd.Timestamp('2026-10-31T20:00Z'), pd.Timestamp(NOW)).value.tolist() == [92., 112.]
         assert loader.fetch_history(pd.Timestamp('2026-10-31T21:00Z'), pd.Timestamp(NOW)).empty
     download.assert_called_once_with(loader.CELESTRAK_HISTORY_URL, timeout=120)
-    session = AsyncMock()
-    asyncio.run(write_measurements(session, historical_records(frame), policy=WritePolicy.REPAIR_INVALID))
-    values = session.execute.call_args.args[0].compile(dialect=postgresql.dialect()).params
-    assert values['metric_m2'] == 'f10_7_81mean'
-    assert values['value_m2'] == 112.
-
-
-def test_live_clips_future_observations_and_fetches_both_metrics_once(monkeypatch):
-    response = Mock(text=CSV)
-    download = Mock(return_value=response)
-    monkeypatch.setattr(loader.requests, 'get', download)
-    cutoff = datetime(2026, 10, 31, 19, tzinfo=UTC)
-    frame = loader.fetch_live(START, cutoff)
-    assert frame.value.tolist() == [91., 111.]
-    download.assert_called_once_with(loader.CELESTRAK_RECENT_URL, timeout=120)
-    config = load_observation_config()
-    fetch = AsyncMock(return_value=frame)
-    fallback = AsyncMock(return_value=frame.iloc[:0])
-    result, report = asyncio.run(fetch_and_select(list(loader.METRICS), config.observations,
-        {'celestrak.f107': fetch, 'swpc.f107': fallback}, cutoff))
-    fetch.assert_awaited_once()
-    assert [failure.target for failure in report.failures] == []
-    assert result.value.tolist() == [91., 111.]

@@ -4,9 +4,11 @@ from hashlib import sha256
 
 import numpy as np
 import pandas as pd
-
-from forecast_core.inference.geomagnetic.ordinal import AP_LEVELS, KP_EXCEEDANCE, THRESHOLDS
-
+from forecast_core.inference.geomagnetic.ordinal import (
+    AP_LEVELS,
+    KP_EXCEEDANCE,
+    THRESHOLDS,
+)
 
 MINUTE = pd.Timedelta(minutes=1)
 HOUR = pd.Timedelta(hours=1)
@@ -46,16 +48,6 @@ def detect_l1_triggers(wind, *, start=None, end=None):
     reference = driver.rolling(60, min_periods=40).median().shift(15)
     latest = driver.rolling(5, min_periods=4).median()
     eligible = complete & reference.notna().all(axis=1) & latest.notna().all(axis=1)
-    if 'spacecraft' in wind:
-        # Instrument changes are not jumps in the wind. Use a common source
-        # across the two median windows whenever the provider supplies one.
-        code = pd.Series(pd.factorize(wind.spacecraft)[0], index=wind.index)
-        code = code.where(code.ge(0) & complete)
-        recent_source = code.rolling(5, min_periods=4)
-        reference_source = code.rolling(60, min_periods=40)
-        eligible &= (code.eq(recent_source.min()) & code.eq(recent_source.max())
-                     & code.eq(reference_source.min().shift(15))
-                     & code.eq(reference_source.max().shift(15)))
     delta = latest - reference
     pressure_jump = latest.pressure.ge(1.8 * reference.pressure) & delta.pressure.ge(.8)
     field_jump = latest.bt.ge(1.4 * reference.bt) & delta.bt.ge(2)
@@ -94,8 +86,6 @@ def wind_features(wind, trigger, update_minutes=0):
     last_30 = wind.loc[cutoff - 29 * MINUTE:cutoff].dropna(subset=list(WIND))
     if 'travel_ready' in last_30:
         last_30 = last_30.loc[last_30.travel_ready]
-    if 'spacecraft' in last_30:
-        last_30 = last_30.loc[last_30.spacecraft.eq(wind.at[trigger.trigger_time, 'spacecraft'])]
     last_5 = last_30.loc[max(cutoff - 4 * MINUTE, trigger.front_l1_time):]
     if len(last_5) < 4:
         return {}, len(last_5), len(last_30), 'insufficient_recent_wind'
@@ -150,8 +140,7 @@ def _index_series(series, interval, bounds):
 
 def _known_wind(wind, issue):
     clock = _utc_index(wind.index, MINUTE)
-    columns = [*WIND, *(['spacecraft'] if 'spacecraft' in wind else [])]
-    known = wind[columns].set_axis(clock)
+    known = wind[list(WIND)].set_axis(clock)
     if 'received_at' in wind:
         received = pd.to_datetime(wind.received_at, utc=True).set_axis(clock)
         known = known.loc[received.le(issue)]

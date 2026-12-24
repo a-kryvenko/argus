@@ -32,29 +32,30 @@ def seed_observations(dsn):
     for metric, value in {'bx': 1, 'by': 2, 'bz': -3, 'bt': 5, 'v': 400, 'n': 2, 't': 100000}.items():
         source = 'mag' if metric in ('bx', 'by', 'bz', 'bt') else 'plasma'
         for minutes in (60, 0):
-            rows.append((metric, value, now-timedelta(minutes=minutes), now, f'swpc.rtsw_{source}'))
+            rows.append((f'wind.{metric}', str(value), now-timedelta(minutes=minutes), now, f'swpc.rtsw.{source}'))
     for metric, value, hours, source in (
-        ('kp', 2, 3, 'swpc.kp'), ('dst', -10, 1, 'swpc.dst'),
-        ('ap', 7, 3, 'swpc.kp'), ('f10_7', 145, 24, 'swpc.f107'),
+        ('geo.kp', 2, 3, 'swpc.kp.3h'), ('geo.dst', -10, 1, 'swpc.dst.1h'),
+        ('geo.ap', 7, 3, 'swpc.kp.3h'), ('solar.f107', 145, 24, 'swpc.f107'),
     ):
         observed = now - timedelta(hours=hours)
-        if metric == 'dst':
+        if metric == 'geo.dst':
             observed = observed.replace(minute=0)
-        elif metric in ('kp', 'ap'):
+        elif metric in ('geo.kp', 'geo.ap'):
             observed = observed.replace(hour=observed.hour // 3 * 3, minute=0)
-        rows.append((metric, value, observed, now, source))
+        rows.append((metric, str(value), observed, now, source))
     with psycopg.connect(dsn) as database, database.cursor() as cursor:
         cursor.executemany("""
-            INSERT INTO clio.measurement (metric, value, observed_at, received_at, source_product)
-            VALUES (%s, %s, %s, %s, %s)
+            INSERT INTO clio.raw_observations (metric, value, observed_at, received_at, source, quality)
+            VALUES (%s, %s, %s, %s, %s, 'good')
         """, rows)
         # The trend uses the two most recent completed L1 hours.
         hour = now.replace(minute=0)
-        cursor.executemany("""
-            INSERT INTO clio.normalized_observation
-                (observed_at, v, bx, by, bz, n, t, kp, dst, ap, f10_7, wind_time_basis)
-            VALUES (%s, %s, 1, 2, -3, 2, 100000, 2, -10, 7, 145, 'l1')
-        """, [(hour - timedelta(hours=2), 380), (hour - timedelta(hours=1), 400)])
+        values = {'wind.basis': 'l1', 'wind.bx': '1', 'wind.by': '2', 'wind.bz': '-3', 'wind.n': '2',
+                  'wind.t': '100000', 'geo.kp': '2', 'geo.dst': '-10', 'geo.ap': '7', 'solar.f107': '145'}
+        cursor.executemany('INSERT INTO clio.observations (observed_at, metric, value) VALUES (%s, %s, %s)', [
+            (hour - timedelta(hours=age), metric, value)
+            for age, speed in ((2, '380'), (1, '400')) for metric, value in {**values, 'wind.v': speed}.items()
+        ])
 
 
 @contextmanager

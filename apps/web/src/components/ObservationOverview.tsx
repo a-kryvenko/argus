@@ -31,7 +31,6 @@ type Summary = {
   observations: Record<'plasma' | 'geo' | 'hmf' | 'radio', Group>;
   cme_events: { event_id: string }[];
   cme_events_available: boolean;
-  sdo_images: Record<string, { asset_id: string; urls: Record<string, string> }>;
 };
 
 // Key drivers shown on the Now page, in reading order from the Sun to Earth; the rest are on Observations.
@@ -107,7 +106,7 @@ export default function ObservationOverview() {
       </>}
       <section className={styles.section} aria-labelledby="sun-title">
         <h2 id="sun-title">The Sun today</h2>
-        <SDOChannels assets={data?.sdo_images ?? {}} onViewerOpenChange={setViewerOpen} />
+        {data && <SDOChannels key={data.generated_at} version={data.generated_at} onViewerOpenChange={setViewerOpen} />}
       </section>
       <PageFooter />
     </Page>

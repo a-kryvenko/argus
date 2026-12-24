@@ -22,7 +22,6 @@ from prophet.services.inputs.observations import (
     WIND,
     read_hourly_history,
     read_latest_samples,
-    read_resource,
 )
 from prophet.services.releases.artifact_objects import ArtifactObjectReadError
 from prophet.services.releases.publication import ReleaseNotFound, read_release
@@ -247,28 +246,6 @@ def cme_events(events, now, grace_hours=24):
             and (event.arrival_window_end or event.arrival_at)+timedelta(hours=grace_hours) >= now] if events else []
 
 
-def read_sdo_images():
-    url, token = os.getenv('OBSERVATIONS_URL'), os.getenv('OBSERVATIONS_SERVICE_TOKEN')
-    try:
-        if not url or not token:
-            raise ValueError('Observation service is not configured')
-        with httpx.Client(timeout=httpx.Timeout(30, connect=5), follow_redirects=False, trust_env=False) as client:
-            data = read_resource(client.get, url, token, '/internal/v1/observations/sdo')
-        images = {}
-        for image in data['images']:
-            channel, asset_id = image['channel'], image['asset_id']
-            urls = image.get('urls', {})
-            if not isinstance(channel, str) or not isinstance(asset_id, str) or not isinstance(urls, dict):
-                raise TypeError('Invalid SDO image reference')
-            if not all(isinstance(url, str) for url in urls.values()):
-                raise TypeError('Invalid SDO image URL')
-            images[channel] = {'asset_id': asset_id, 'urls': urls}
-        return images
-    except (httpx.HTTPError, ValueError, KeyError, TypeError):
-        logger.warning('Summary SDO images are unavailable')
-        return {}
-
-
 async def _read_summary_release(product: str) -> ForecastRelease | None:
     try:
         return await read_release(product)
@@ -288,9 +265,8 @@ async def read_event_forecast():
 async def build_summary():
     config = load_config().summary
     now = datetime.now(UTC)
-    (current, histories), solar, sdo_images, events = await asyncio.gather(
-        asyncio.to_thread(read_observations, now), read_solar_indices(),
-        asyncio.to_thread(read_sdo_images), read_event_forecast())
+    (current, histories), solar, events = await asyncio.gather(
+        asyncio.to_thread(read_observations, now), read_solar_indices(), read_event_forecast())
     if solar is not None and solar.as_of <= now:
         for measurement in solar.items:
             metric = measurement.metric
@@ -314,7 +290,7 @@ async def build_summary():
                 'value': point['value'] if point else None, 'measurements': unit,
                 'observed_at': point['time'].isoformat() if point else None, 'image_url': None})
         groups[group] = {'title': title, 'items': items, 'risk_level': max(item['risk_level'] for item in items)}
-    return {'generated_at': now.isoformat(), 'observations': groups, 'sdo_images': sdo_images,
+    return {'generated_at': now.isoformat(), 'observations': groups,
             'cme_events': cme_events(events, now, config.cme_grace_hours),
             'cme_events_available': events is not None}, images
 

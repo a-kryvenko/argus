@@ -1,8 +1,7 @@
 import os
-from pathlib import Path
 import subprocess
 import sys
-
+from pathlib import Path
 
 CLIO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -32,13 +31,11 @@ import sys
 from clio.config import load_observation_config
 load_observation_config()
 import clio.scheduler.jobs
-import clio.ingestion.collect
-import clio.ingestion.backfill
+import clio.backfill.main
 heavy = {'pandas', 'numpy', 'pyarrow', 'scipy', 'astropy', 'sunpy'}
 assert not heavy.intersection(sys.modules), heavy.intersection(sys.modules)
-assert 'clio.ingestion.collect_numeric' not in sys.modules
-assert 'clio.ingestion.backfill_numeric' not in sys.modules
+assert 'clio.backfill.numeric' not in sys.modules
 """],
-        capture_output=True, text=True, timeout=30,
+        capture_output=True, text=True, timeout=30, check=False,
     )
     assert result.returncode == 0, result.stderr

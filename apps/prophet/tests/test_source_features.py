@@ -1,59 +1,36 @@
-import hashlib
 import json
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
-from uuid import uuid4
 
-import pandas as pd
 import pytest
-from common.data import datamanager as object_files
-from common.data.files import FileReference
 from forecast.inputs import ForecastInputs
 from forecast.observation import Observation, ObservationPoint
-from forecast.observation_inputs import RawObservationFile
-from prophet.services.inputs import cache as source_cache
 from prophet.services.inputs import solar_indices as service
 
 NOW = datetime(2026, 9, 29, 12, tzinfo=UTC)
+TODAY = NOW.replace(hour=0)
 
 
-def reference(content, *, observation='goes', **kwargs):
-    kwargs.setdefault('file', FileReference(id=uuid4(), timestamp=NOW, bucket='argus-private',
-        key=observation + '/' + hashlib.sha256(content).hexdigest()))
-    return RawObservationFile(observation=observation, observed_at=NOW,
-        sha256=hashlib.sha256(content).hexdigest(), source_product=observation+'.live', **kwargs)
-
-
-def inputs(*refs):
+def inputs():
     point = ObservationPoint(issue_time=NOW, bx=1, by=2, bz=-3, v=420, n=5,
                              t=100000, kp=2, dst=-10, ap=5, f10_7=120)
-    return ForecastInputs(as_of=NOW, read_at=NOW, observations=Observation(points=[point]), files=list(refs))
-
-
-def test_original_reads_s3_bytes_and_rejects_corrupt_content(monkeypatch):
-    content = b'raw observation'
-    ref = reference(content)
-    read = Mock(return_value=content)
-    monkeypatch.setattr(object_files, 'read_file', read)
-    assert source_cache.original(ref) == content
-    read.return_value = b'corrupt'
-    with pytest.raises(ValueError, match='checksum'):
-        source_cache.original(ref)
+    return ForecastInputs(as_of=NOW, read_at=NOW, observations=Observation(points=[point]))
 
 
 @pytest.fixture
-def calibrated_goes(tmp_path, monkeypatch):
+def calibration(tmp_path, monkeypatch):
+    """Each index equals 100 plus its first feature, except Y10, which uses the X-ray background."""
     from forecast_core.data_pipelines.solar_indices import (
         INDEX_FEATURE_COLUMNS,
-        REQUIRED_GOES_COLUMNS,
         SolarIndexCalibration,
     )
     artifact = tmp_path / 'calibration.json'
+    used = {name: features[0] for name, features in INDEX_FEATURE_COLUMNS.items()} | {'y10': 'goes_xray_background'}
     calibrations = {name: SolarIndexCalibration(
         feature_columns=features, feature_means=(0.,)*len(features), feature_scales=(1.,)*len(features),
-        intercept=100., coefficients=(1.,)+(0.,)*(len(features)-1))
+        intercept=100., coefficients=tuple(float(feature == used[name]) for feature in features))
         for name, features in INDEX_FEATURE_COLUMNS.items()}
     artifact.write_text(json.dumps({
         'version': 1,
@@ -61,79 +38,53 @@ def calibrated_goes(tmp_path, monkeypatch):
     }, allow_nan=False))
     monkeypatch.setattr(service, 'get_config', lambda: SimpleNamespace(workdir=tmp_path,
         models_registry={'models': {'solar_index_calibration': {'calibration_path': artifact.name}}}))
-    rows = []
-    for timestamp in ('2026-09-28T12:30Z', '2026-09-29T10:30Z', '2026-09-29T11:30Z', '2026-09-29T12:30Z'):
-        row = dict.fromkeys(REQUIRED_GOES_COLUMNS, 1.)
-        row.update(timestamp=pd.Timestamp(timestamp), goes_euvs_quality_valid=True)
-        rows.append(row)
-    return pd.DataFrame(rows), artifact
+    return artifact
 
 
-def test_prophet_calibrates_completed_days_and_current_hour(calibrated_goes):
-    samples, _ = calibrated_goes
-    rows = service.solar_measurements([samples], NOW)
-    assert {r.metric for r in rows} == {'s10', 'm10', 'y10'}
-    assert {r.observed_at for r in rows} == {NOW, NOW.replace(day=28, hour=12)}
-    assert all(r.value == 101 for r in rows)
+def goes_hours():
+    """Hourly points as Clio serves them: one background value at the start of each day."""
+    from forecast_core.data_pipelines.solar_indices import REQUIRED_GOES_COLUMNS
+
+    backgrounds = {-2: 7., -1: 8., 0: 9.}
+    points = []
+    for day, background in backgrounds.items():
+        for hour in range(24 if day else 13):
+            point = dict.fromkeys(REQUIRED_GOES_COLUMNS[1:], 1.)
+            del point['goes_euvs_quality_valid']
+            at = TODAY + timedelta(days=day, hours=hour)
+            points.append(point | {'time': at.isoformat().replace('+00:00', 'Z'),
+                                   'goes_xray_background': None if hour else background})
+    return points
 
 
-def test_missing_calibration_keeps_estimates_absent(calibrated_goes):
-    samples, artifact = calibrated_goes
-    artifact.unlink()
-    assert service.solar_measurements([samples], NOW) == []
+def test_indices_cover_completed_days_and_the_current_hour(calibration):
+    rows = {(row.metric, row.observed_at): row.value for row in service.solar_measurements(goes_hours(), NOW)}
+    yesterday = TODAY - timedelta(hours=12)
+    # Each day uses the previous day's background; the first day has none and is skipped.
+    assert rows == {
+        ('s10', yesterday): 101., ('m10', yesterday): 101., ('y10', yesterday): 107.,
+        ('s10', NOW): 101., ('m10', NOW): 101., ('y10', NOW): 108.,
+    }
 
 
-def test_wire_features_and_legacy_calibrations_are_not_trusted():
-    from forecast.observation_inputs import ObservationInputs
-    source = inputs().model_dump()
-    source['gong'] = {'invalid': 'Clio must not supply features'}
-    parsed = ObservationInputs.model_validate(source)
-    result = service.enrich_inputs(ForecastInputs.model_validate(parsed.model_dump()))
-    assert 'gong' not in result.model_dump()
-    assert result.observations.points[0].s10 is None
+def test_daily_median_uses_hourly_means(calibration):
+    points = goes_hours()
+    for point, value in zip(points[24:48], [1.] * 11 + [2.] * 11 + [50.] * 2, strict=True):
+        point['goes_mgii_index'] = value
+    points[30]['goes_mgii_index'] = None
+    rows = {(row.metric, row.observed_at): row.value for row in service.solar_measurements(points, NOW)}
+    assert rows['m10', TODAY - timedelta(hours=12)] == 102.
 
 
-def test_retired_aia_inputs_do_not_download_or_load_sunpy(monkeypatch):
-    ref = reference(b'aia',observation='aia_171_nrt')
-    monkeypatch.setattr(service, 'original', lambda *args: pytest.fail('Retired AIA must not be downloaded'))
-    result = service.enrich_inputs(inputs(ref))
-    assert 'aia_frames' not in result.model_dump()
+def test_missing_last_hour_withholds_the_current_estimate(calibration):
+    points = [point for point in goes_hours() if point['time'] < '2026-09-29T11']
+    assert {row.observed_at for row in service.solar_measurements(points, NOW)} == {TODAY - timedelta(hours=12)}
 
 
-
-@pytest.mark.parametrize('uploaded_at', [NOW-timedelta(days=1), NOW, NOW+timedelta(hours=1)])
-def test_retired_gong_inputs_are_never_downloaded(monkeypatch, uploaded_at):
-    ref = reference(b'old magnetogram', observation='gong')
-    ref.file.timestamp = uploaded_at
-    monkeypatch.setattr(service, 'original', lambda *args: pytest.fail('Retired GONG must not be downloaded'))
-    result = service.enrich_inputs(inputs(ref))
-    assert 'gong' not in result.model_dump()
-    assert result.observations.points[0].v == 420
-
-
-def test_goes_selection_uses_latest_stored_file_without_availability_cutoff():
-    first = reference(b'first')
-    latest = reference(b'latest', file=FileReference(id=uuid4(), timestamp=NOW+timedelta(hours=1),
-        bucket='argus-private', key='goes/latest.json'))
-    assert service.select_sources(inputs(first, latest)) == [latest]
-    assert service.select_sources(inputs(latest, first)) == [latest]
-
-
-def test_goes_enrichment_remains_active_without_gong(calibrated_goes, tmp_path, monkeypatch):
-    samples, _ = calibrated_goes
-    content = samples.to_json(orient='records', date_format='iso').encode()
-    ref = reference(content)
-    gong = reference(b'old magnetogram', observation='gong')
-    calls = []
-    def read(bucket, key, **kwargs):
-        calls.append(key)
-        assert bucket == 'argus-private' and key == ref.file.key
-        return content
-    monkeypatch.setattr(object_files, 'read_file', read)
-    result = service.enrich_inputs(inputs(gong, ref))
-    assert len(calls) == 1
-    assert {row.metric for row in result.measurements} == {'s10', 'm10', 'y10'}
-    assert result.observations.points[0].s10 == 101.
+def test_missing_calibration_or_history_keeps_estimates_absent(calibration):
+    assert service.solar_measurements([], NOW) == []
+    calibration.unlink()
+    assert service.solar_measurements(goes_hours(), NOW) == []
 
 
 async def test_legacy_snapshot_drops_gong_features_before_storage(monkeypatch):
@@ -154,18 +105,3 @@ async def test_legacy_snapshot_drops_gong_features_before_storage(monkeypatch):
 
 
 pytestmark = pytest.mark.anyio
-
-
-def test_original_reads_object_reference_without_http(tmp_path, monkeypatch):
-    content = b'original GOES samples'
-    ref = reference(content, file=FileReference(id=uuid4(), timestamp=NOW,
-        bucket='argus-private', key='observations/GOES/example.json'))
-    read = Mock(return_value=content)
-    monkeypatch.setattr(object_files, 'read_file', read)
-    assert source_cache.original(ref) == content
-    assert read.call_count == 1
-
-
-def test_missing_reference_never_falls_back_to_file_http():
-    with pytest.raises(ValueError):
-        reference(b'old original', file=None)

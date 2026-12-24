@@ -8,17 +8,8 @@ storage:
 
 dashboard:
   observations:
-    aia_171_nrt: {freshness_minutes: 120, kind: file}
-    aia_211_nrt: {freshness_minutes: 120, kind: file}
-    aia_094_browse: {freshness_minutes: 120, kind: file}
-    aia_131_browse: {freshness_minutes: 120, kind: file}
-    aia_171_browse: {freshness_minutes: 120, kind: file}
-    aia_193_browse: {freshness_minutes: 120, kind: file}
-    aia_211_browse: {freshness_minutes: 120, kind: file}
-    aia_304_browse: {freshness_minutes: 120, kind: file}
-    aia_335_browse: {freshness_minutes: 120, kind: file}
-    aia_1600_browse: {freshness_minutes: 120, kind: file}
-    aia_1700_browse: {freshness_minutes: 120, kind: file}
+    aia_171_nrt: {freshness_minutes: 180, kind: file}
+    aia_211_nrt: {freshness_minutes: 180, kind: file}
     gong: {freshness_minutes: 180, kind: file}
     bx: {freshness_minutes: 10}
     by: {freshness_minutes: 10}
@@ -39,7 +30,6 @@ dashboard:
     xrs_b: {freshness_minutes: 10}
     proton_10mev: {freshness_minutes: 15}
     proton_100mev: {freshness_minutes: 15}
-    goes: {freshness_minutes: 120, kind: file}
 
 public_api:
   trend_freshness_minutes:
@@ -87,128 +77,29 @@ clio:
     normalized_days: 60
   solar_wind_events:
     enabled: true
-    poll_minutes: 15
     lookback_days: 30
+  goes_backfill_days: 35
   observations:
     aia_171_nrt:
       sources:
-        live: [aia.nrt_171]
+        live: []
         historical: [aia.nrt_171]
-      retention_days: 4
       backfill_days: 4
       resolution_minutes: 60
-      live_resolution_minutes: 60
-      poll_minutes: 5
       freshness_minutes: 120
     aia_211_nrt:
       sources:
-        live: [aia.nrt_211]
+        live: []
         historical: [aia.nrt_211]
-      retention_days: 4
       backfill_days: 4
       resolution_minutes: 60
-      live_resolution_minutes: 60
-      poll_minutes: 5
-      freshness_minutes: 120
-    aia_094_browse:
-      sources:
-        live: [nasa.aia_browse]
-        historical: []
-      retention_days: 1
-      backfill_days: 0
-      resolution_minutes: 60
-      live_resolution_minutes: 60
-      poll_minutes: 15
-      freshness_minutes: 120
-    aia_131_browse:
-      sources:
-        live: [nasa.aia_browse]
-        historical: []
-      retention_days: 1
-      backfill_days: 0
-      resolution_minutes: 60
-      live_resolution_minutes: 60
-      poll_minutes: 15
-      freshness_minutes: 120
-    aia_171_browse:
-      sources:
-        live: [nasa.aia_browse]
-        historical: []
-      retention_days: 1
-      backfill_days: 0
-      resolution_minutes: 60
-      live_resolution_minutes: 60
-      poll_minutes: 15
-      freshness_minutes: 120
-    aia_193_browse:
-      sources:
-        live: [nasa.aia_browse]
-        historical: []
-      retention_days: 1
-      backfill_days: 0
-      resolution_minutes: 60
-      live_resolution_minutes: 60
-      poll_minutes: 15
-      freshness_minutes: 120
-    aia_211_browse:
-      sources:
-        live: [nasa.aia_browse]
-        historical: []
-      retention_days: 1
-      backfill_days: 0
-      resolution_minutes: 60
-      live_resolution_minutes: 60
-      poll_minutes: 15
-      freshness_minutes: 120
-    aia_304_browse:
-      sources:
-        live: [nasa.aia_browse]
-        historical: []
-      retention_days: 1
-      backfill_days: 0
-      resolution_minutes: 60
-      live_resolution_minutes: 60
-      poll_minutes: 15
-      freshness_minutes: 120
-    aia_335_browse:
-      sources:
-        live: [nasa.aia_browse]
-        historical: []
-      retention_days: 1
-      backfill_days: 0
-      resolution_minutes: 60
-      live_resolution_minutes: 60
-      poll_minutes: 15
-      freshness_minutes: 120
-    aia_1600_browse:
-      sources:
-        live: [nasa.aia_browse]
-        historical: []
-      retention_days: 1
-      backfill_days: 0
-      resolution_minutes: 60
-      live_resolution_minutes: 60
-      poll_minutes: 15
-      freshness_minutes: 120
-    aia_1700_browse:
-      sources:
-        live: [nasa.aia_browse]
-        historical: []
-      retention_days: 1
-      backfill_days: 0
-      resolution_minutes: 60
-      live_resolution_minutes: 60
-      poll_minutes: 15
       freshness_minutes: 120
     gong:
       sources:
-        live: [gong.live]
+        live: []
         historical: [gong.archive]
       backfill_days: 2
-      retention_days: 2
       resolution_minutes: 60
-      live_resolution_minutes: 60
-      poll_minutes: 60
       freshness_minutes: 180
     bx:
       sources:
@@ -216,8 +107,6 @@ clio:
         historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 60
-      live_resolution_minutes: 1
-      poll_minutes: 1
       freshness_minutes: 10
     by:
       sources:
@@ -225,8 +114,6 @@ clio:
         historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 60
-      live_resolution_minutes: 1
-      poll_minutes: 1
       freshness_minutes: 10
     bz:
       sources:
@@ -234,8 +121,6 @@ clio:
         historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 60
-      live_resolution_minutes: 1
-      poll_minutes: 1
       freshness_minutes: 10
     bt:
       sources:
@@ -243,35 +128,27 @@ clio:
         historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 60
-      live_resolution_minutes: 1
-      poll_minutes: 1
       freshness_minutes: 10
     v:
       sources:
         live: [swpc.rtsw_plasma]
-        historical: [omni.hourly, ace.plasma_hourly, soho.plasma_hourly]
+        historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 60
-      live_resolution_minutes: 1
-      poll_minutes: 1
       freshness_minutes: 10
     n:
       sources:
         live: [swpc.rtsw_plasma]
-        historical: [omni.hourly, ace.plasma_hourly, soho.plasma_hourly]
+        historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 60
-      live_resolution_minutes: 1
-      poll_minutes: 1
       freshness_minutes: 10
     t:
       sources:
         live: [swpc.rtsw_plasma]
-        historical: [omni.hourly, ace.plasma_hourly, soho.plasma_hourly]
+        historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 60
-      live_resolution_minutes: 1
-      poll_minutes: 1
       freshness_minutes: 10
     kp:
       sources:
@@ -279,8 +156,6 @@ clio:
         historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 180
-      live_resolution_minutes: 1
-      poll_minutes: 1
       freshness_minutes: 240
     ap:
       sources:
@@ -288,8 +163,6 @@ clio:
         historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 180
-      live_resolution_minutes: 1
-      poll_minutes: 1
       freshness_minutes: 240
     dst:
       sources:
@@ -297,8 +170,6 @@ clio:
         historical: [omni.hourly]
       backfill_days: 60
       resolution_minutes: 60
-      live_resolution_minutes: 1
-      poll_minutes: 1
       freshness_minutes: 120
     f10_7:
       sources:
@@ -306,8 +177,6 @@ clio:
         historical: [celestrak.f107_archive, gfz.f107, omni.hourly]
       backfill_days: 35
       resolution_minutes: 1440
-      live_resolution_minutes: 1440
-      poll_minutes: 60
       freshness_minutes: 2880
     f10_7_81mean:
       sources:
@@ -315,8 +184,6 @@ clio:
         historical: [celestrak.f107_archive]
       backfill_days: 6
       resolution_minutes: 1440
-      live_resolution_minutes: 1440
-      poll_minutes: 60
       freshness_minutes: 2880
     s10_81mean:
       sources:
@@ -324,8 +191,6 @@ clio:
         historical: [solfsmy.means_archive]
       backfill_days: 14
       resolution_minutes: 1440
-      live_resolution_minutes: 1440
-      poll_minutes: 60
       freshness_minutes: 20160
     m10_81mean:
       sources:
@@ -333,8 +198,6 @@ clio:
         historical: [solfsmy.means_archive]
       backfill_days: 14
       resolution_minutes: 1440
-      live_resolution_minutes: 1440
-      poll_minutes: 60
       freshness_minutes: 20160
     y10_81mean:
       sources:
@@ -342,8 +205,6 @@ clio:
         historical: [solfsmy.means_archive]
       backfill_days: 14
       resolution_minutes: 1440
-      live_resolution_minutes: 1440
-      poll_minutes: 60
       freshness_minutes: 20160
     xrs_a:
       sources:
@@ -351,8 +212,6 @@ clio:
         historical: [goes.xrs]
       backfill_days: 6
       resolution_minutes: 1
-      live_resolution_minutes: 1
-      poll_minutes: 1
       freshness_minutes: 10
     xrs_b:
       sources:
@@ -360,8 +219,6 @@ clio:
         historical: [goes.xrs]
       backfill_days: 6
       resolution_minutes: 1
-      live_resolution_minutes: 1
-      poll_minutes: 1
       freshness_minutes: 10
     proton_10mev:
       sources:
@@ -369,8 +226,6 @@ clio:
         historical: [goes.protons]
       backfill_days: 6
       resolution_minutes: 5
-      live_resolution_minutes: 5
-      poll_minutes: 5
       freshness_minutes: 15
     proton_100mev:
       sources:
@@ -378,16 +233,4 @@ clio:
         historical: [goes.protons]
       backfill_days: 6
       resolution_minutes: 5
-      live_resolution_minutes: 5
-      poll_minutes: 5
       freshness_minutes: 15
-    goes:
-      sources:
-        live: [goes.live]
-        historical: [goes.archive]
-      backfill_days: 35
-      retention_days: 35
-      resolution_minutes: 1440
-      live_resolution_minutes: 60
-      poll_minutes: 60
-      freshness_minutes: 120

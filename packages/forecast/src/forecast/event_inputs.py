@@ -1,6 +1,5 @@
 """DONKI source snapshots and normalized ENLIL inputs."""
 from typing import Literal
-from uuid import UUID
 
 from pydantic import (
     AwareDatetime,
@@ -14,7 +13,6 @@ from forecast.solar_wind_events import ArrivalSourceReceipt, SolarWindEvent
 
 class SourcePoll(BaseModel):
     endpoint: str
-    poll_id: UUID
     received_at: AwareDatetime
     sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
     record_count: int | None = Field(default=None, ge=0)
@@ -23,7 +21,7 @@ class SourcePoll(BaseModel):
 
 
 class EnlilArrivalInput(BaseModel):
-    """External model output supplied by Clio, before Prophet's forecast policy."""
+    """External model output parsed from DONKI, before Prophet's forecast policy."""
     simulation_id: str
     cme_ids: list[str] = Field(default_factory=list)
     available_at: AwareDatetime
@@ -42,6 +40,6 @@ class EventInputs(BaseModel):
     read_at: AwareDatetime
     polls: list[SourcePoll] = Field(default_factory=list)
     events: list[SolarWindEvent] | None = None
-    # None identifies legacy snapshots; [] means the new Clio contract has no predictions.
+    # None identifies legacy snapshots; [] means no predictions.
     enlil_arrivals: list[EnlilArrivalInput] | None = None
     latest_attempts: dict[str, dict] = Field(default_factory=dict)

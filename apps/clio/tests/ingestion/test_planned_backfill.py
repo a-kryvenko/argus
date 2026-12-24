@@ -4,21 +4,20 @@ from unittest.mock import AsyncMock, Mock
 
 import pandas as pd
 import pytest
+from clio.backfill import numeric as service
+from clio.backfill.providers import spdf
 from clio.config import ClioObservations, load_observation_config
-from clio.ingestion import backfill_numeric as service
-from clio.ingestion.utils.measurements import (
-    WritePolicy,
-    historical_records,
-    write_measurements,
-)
 from clio.ingestion.utils.products import PRODUCTS
 from clio.ingestion.utils.samples import clean_records
-from clio.providers import spdf
 from pydantic import ValidationError
-from sqlalchemy.dialects import postgresql
 
 START = datetime(2026, 8, 31, tzinfo=UTC)
 END = START + timedelta(hours=3)
+
+
+@pytest.fixture(autouse=True)
+def no_live_wind(monkeypatch):
+    monkeypatch.setattr(service, 'load_live_wind_hours', AsyncMock(return_value=set()))
 
 
 def config(metrics=('v', 'n', 't')):
@@ -131,9 +130,8 @@ def test_ace_plasma_does_not_request_magnetic_and_skips_fill_values(monkeypatch)
 
 def test_complete_history_is_noop_without_provider_requests(monkeypatch):
     cfg = config(('v',))
-    stored = frame(*(('v', 400., ts) for ts in pd.date_range(START, periods=48, freq='h'))).assign(
-        source_product='omni.hourly')
-    monkeypatch.setattr(service, 'load_measurements', AsyncMock(return_value=stored))
+    stored = frame(*(('v', 400., ts) for ts in pd.date_range(START, periods=48, freq='h')))
+    monkeypatch.setattr(service, 'load_stored', AsyncMock(return_value=stored))
     adapters = {'omni.hourly': Mock(), 'ace.plasma_hourly': Mock()}
     monkeypatch.setattr(service, 'historical_loaders', lambda: adapters)
     session = AsyncMock()
@@ -148,29 +146,19 @@ def test_complete_history_is_noop_without_provider_requests(monkeypatch):
 def test_backfill_preserves_concurrent_values_and_uses_metric_depth(monkeypatch):
     cfg = config(('v', 'n'))
     cfg.observations['n'].backfill_days = 1
-    reads = AsyncMock(side_effect=[frame(), frame(('v', 450., START)).assign(source_product='omni.hourly')])
-    monkeypatch.setattr(service, 'load_measurements', reads)
+    reads = AsyncMock(side_effect=[frame(), frame(('v', 450., START))])
+    monkeypatch.setattr(service, 'load_stored', reads)
     fetch = Mock(return_value=(frame(('v', 400., START)), []))
     monkeypatch.setattr(service, 'fetch_missing', fetch)
     insert = AsyncMock(return_value=0)
-    monkeypatch.setattr(service, 'write_measurements', insert)
+    monkeypatch.setattr(service, 'store', insert)
     session = AsyncMock()
     result = asyncio.run(service.backfill_numeric(session, cfg, ['v', 'n'], now=START + timedelta(days=2)))
     pending = fetch.call_args.args[0]
     assert len(pending['v']) == 48 and len(pending['n']) == 24
-    assert insert.call_args.kwargs == {'policy': WritePolicy.REPAIR_INVALID}
     assert result.details['stored_measurements'] == 0
     assert result.details['missing_observed_hours'] == {'v': 47, 'n': 24}
     session.commit.assert_awaited_once()
-
-
-def test_backfill_writes_provenance_for_historical_values():
-    session = AsyncMock()
-    data = frame(('v', 400., START)).assign(source_product='omni.hourly', received_at=END)
-    asyncio.run(write_measurements(session, historical_records(data), policy=WritePolicy.REPAIR_INVALID))
-    compiled = session.execute.call_args.args[0].compile(dialect=postgresql.dialect())
-    assert compiled.params['source_product_m0'] == 'omni.hourly'
-    assert compiled.params['received_at_m0'] == END
 
 
 def test_invalid_observation_does_not_close_hour_but_valid_off_grid_value_does():
@@ -181,7 +169,7 @@ def test_invalid_observation_does_not_close_hour_but_valid_off_grid_value_does()
 
 
 def test_all_sources_failing_reports_missing_metrics_without_writes(monkeypatch):
-    monkeypatch.setattr(service, 'load_measurements', AsyncMock(return_value=frame()))
+    monkeypatch.setattr(service, 'load_stored', AsyncMock(return_value=frame()))
     adapters = {'omni.hourly': Mock(), 'ace.plasma_hourly': Mock()}
     for adapter in adapters.values():
         adapter.side_effect = OSError('offline')
@@ -238,16 +226,8 @@ def test_three_hour_coverage_stores_one_original_per_missing_slot():
     assert result.observed_at.tolist() == [START, START + timedelta(hours=3)]
 
 
-def test_numeric_products_have_registered_loaders_for_each_configured_mode():
-    for product in PRODUCTS.values():
-        if product.kind == 'numeric':
-            assert product.live or product.historical
-            for mode in product.modes:
-                assert callable(getattr(product, mode))
-
-
 def test_daily_backfill_uses_configured_closed_days(monkeypatch):
-    monkeypatch.setattr(service, 'load_measurements', AsyncMock(return_value=frame()))
+    monkeypatch.setattr(service, 'load_stored', AsyncMock(return_value=frame()))
     fetch = Mock(return_value=(frame(), []))
     monkeypatch.setattr(service, 'fetch_missing', fetch)
     result = asyncio.run(service.backfill_numeric(
@@ -262,16 +242,15 @@ def test_second_backfill_of_complete_history_makes_no_provider_requests(monkeypa
         return stored.copy()
     async def save(session, records, **kwargs):
         nonlocal stored
-        if records:
-            new = pd.DataFrame(records, columns=['metric', 'value', 'observed_at', 'source_product'])
-            stored = new.copy() if stored.empty else pd.concat([stored, new], ignore_index=True)
+        if not records.empty:
+            stored = records[['metric', 'value', 'observed_at']].copy()
         return len(records)
     adapter = Mock()
     adapter.return_value = frame(*(
         ('v', 400., time) for time in pd.date_range(START, START+timedelta(days=2), freq='h', inclusive='left')))
     factory = Mock(return_value={'omni.hourly': adapter})
-    monkeypatch.setattr(service, 'load_measurements', read)
-    monkeypatch.setattr(service, 'write_measurements', save)
+    monkeypatch.setattr(service, 'load_stored', read)
+    monkeypatch.setattr(service, 'store', save)
     monkeypatch.setattr(service, 'historical_loaders', factory)
     session = AsyncMock()
     first = asyncio.run(service.backfill_numeric(session, config(('v',)), ['v'], now=START+timedelta(days=2)))
@@ -305,40 +284,6 @@ def test_shared_historical_response_is_reused_when_fallback_needs_another_metric
     omni.assert_called_once()
     assert [a.details['accepted_measurements'] for a in attempts if a.product == 'omni.hourly'] == [1, 1]
     assert [a.details.get('downloaded_measurements', 0) for a in attempts if a.product == 'omni.hourly'] == [2, 0]
-
-
-def test_backfill_repairs_only_unusable_stored_values():
-    session = AsyncMock()
-    records = historical_records(frame(('v', 400., START)))
-    asyncio.run(write_measurements(session, records, policy=WritePolicy.REPAIR_INVALID))
-    query = session.execute.call_args.args[0].compile(dialect=postgresql.dialect())
-    text = str(query)
-    assert 'DO UPDATE' in text
-    condition = text.rsplit(' WHERE ', 1)[-1]
-    assert 'measurement.value IS NULL' in condition
-    assert 'excluded.value' not in condition  # A different but valid measurement is preserved.
-
-
-def test_backfill_omni_is_independent_of_live_and_archive_fallbacks(monkeypatch):
-    cfg = config(('v',))
-    cfg.observations['v'].backfill_days = 1
-    prior = frame(('v', 400., START + timedelta(minutes=2)), ('v', 401., START)).assign(
-        source_product=['swpc.rtsw_plasma', 'ace.plasma_hourly'])
-    source = Mock()
-    source.return_value = frame(('v', 395., START))
-    filled = pd.concat([prior, frame(('v', 395., START)).assign(source_product='omni.hourly')])
-    monkeypatch.setattr(service, 'load_measurements', AsyncMock(side_effect=[prior, filled]))
-    fallback = Mock()
-    fallback.return_value = frame()
-    monkeypatch.setattr(service, 'historical_loaders', lambda: {'omni.hourly': source, 'ace.plasma_hourly': fallback})
-    write = AsyncMock(return_value=1)
-    monkeypatch.setattr(service, 'write_measurements', write)
-
-    report = asyncio.run(service.backfill_numeric(AsyncMock(), cfg, ['v'], now=START + timedelta(days=1)))
-
-    assert write.call_args.args[1][0]['source_product'] == 'omni.hourly'
-    assert write.call_args.args[1][0]['value'] == 395.
-    assert report.details['missing_primary_slots'] == {'v': 23}
 
 
 def test_magnetic_config_cannot_use_ace_gse_as_gsm_fallback():

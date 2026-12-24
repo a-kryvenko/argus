@@ -3,7 +3,7 @@ package publicforecast
 import "time"
 
 type ArrivalSourceReceipt struct {
-	PollID     string    `json:"poll_id"`
+	Endpoint   *string   `json:"endpoint,omitempty"`
 	SHA256     string    `json:"sha256"`
 	ReceivedAt time.Time `json:"received_at"`
 }
@@ -12,7 +12,6 @@ type CMEEnsembleForecast struct {
 	ForecastID                string             `json:"forecast_id"`
 	ModelVersion              string             `json:"model_version"`
 	CMEID                     string             `json:"cme_id"`
-	SourcePollID              string             `json:"source_poll_id"`
 	SourceSHA256              string             `json:"source_sha256"`
 	AnalysisSHA256            string             `json:"analysis_sha256"`
 	AvailableAt               time.Time          `json:"available_at"`

@@ -9,41 +9,22 @@ import sentry_sdk
 from apscheduler.events import EVENT_JOB_ERROR
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
-from apscheduler.triggers.interval import IntervalTrigger
 from common.runtime import setup_sentry
 from common.scheduler import WorkerScheduler, write_heartbeat
 
-from clio.config import load_observation_config
 from clio.ingestion.report import JobReport, JobStatus
+from clio.ouroboros.main import serve as run_ouroboros
 from clio.scheduler import warmup
-from clio.scheduler.jobs import (
-    restore_donki,
-    run_backfill,
-    run_cleanup,
-    run_collect,
-    run_donki,
-    run_normalize,
-)
-from clio.scheduler.schedule import collecting_schedules
+from clio.scheduler.jobs import run_cleanup, run_normalize
 
 logger = logging.getLogger(__name__)
 
 
-def configure_jobs(scheduler, config, *, warmup_required):
-    def schedule(func, trigger, job_id, *, args=(), priority=False):
-        options = {"next_run_time": datetime.now(UTC)} if priority and warmup_required else {}
-        scheduler.add_job(func, trigger, id=job_id, args=args, **options)
-
-    for metrics, minutes in collecting_schedules(config):
-        schedule(run_collect, IntervalTrigger(minutes=minutes, timezone=UTC),
-                 "collect:" + "|".join(metrics), args=(metrics,), priority=True)
-    if config.solar_wind_events.enabled:
-        schedule(restore_donki, DateTrigger(timezone=UTC), "restore-donki")
-        schedule(run_donki, IntervalTrigger(minutes=config.solar_wind_events.poll_minutes, timezone=UTC),
-                 "donki", args=(config.solar_wind_events,), priority=True)
-    schedule(run_backfill, CronTrigger(hour="*/6", minute=0, timezone=UTC), "backfill", priority=True)
-    schedule(run_normalize, CronTrigger(minute=0, timezone=UTC), "normalize")
-    schedule(run_cleanup, CronTrigger(minute=15, timezone=UTC), "cleanup")
+def configure_jobs(scheduler, *, warmup_required: bool) -> None:
+    if warmup_required:
+        scheduler.add_job(warmup.run, DateTrigger(timezone=UTC), id="warmup")
+    scheduler.add_job(run_normalize, CronTrigger(minute=0, timezone=UTC), id="normalize")
+    scheduler.add_job(run_cleanup, CronTrigger(minute=15, timezone=UTC), id="cleanup")
 
 
 def on_job_finished(event):
@@ -113,14 +94,16 @@ async def main(heartbeat_path: Path):
         status = "failed" if event.code == EVENT_JOB_ERROR else "complete"
         if isinstance(event.retval, JobReport):
             status = event.retval.status
-        if event.job_id == "backfill" and status in {"complete", "partial"}:
+        if event.job_id == "warmup" and status in {"complete", "partial"}:
             state["warmup_pending"] = False
         state["jobs"][event.job_id] = {"status": status, "finished_at": datetime.now(UTC).isoformat()}
         on_job_finished(event)
 
     scheduler = WorkerScheduler(on_finished=report, heartbeat_state=state)
-    configure_jobs(scheduler, load_observation_config(), warmup_required=required)
-    await scheduler.serve(heartbeat_path)
+    configure_jobs(scheduler, warmup_required=required)
+    async with asyncio.TaskGroup() as tasks:
+        tasks.create_task(run_ouroboros(scheduler.stop))
+        await scheduler.serve(heartbeat_path)
 
 
 if __name__ == '__main__':

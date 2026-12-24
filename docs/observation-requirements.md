@@ -9,18 +9,18 @@ History below is the configured backfill depth, except where stated otherwise.
 | Data | Sources | Model sampling | History |
 | --- | --- | --- | --- |
 | IMF Bx/By/Bz, nT | SWPC RTSW; OMNI archive | Hourly, retain raw samples | 60 days |
-| Solar-wind speed v, km/s; proton density n, cm⁻³; temperature t, K | SWPC RTSW; OMNI/ACE/SOHO archives | Hourly, retain raw samples | 60 days |
+| Solar-wind speed v, km/s; proton density n, cm⁻³; temperature t, K | SWPC RTSW; OMNI archive | Hourly, retain raw samples | 60 days |
 | Kp, ap | SWPC; OMNI archive | Native 3-hour intervals | 60 days |
 | Dst, nT | SWPC; OMNI archive | Hourly | 60 days |
 | F10.7, sfu | CelesTrak; SWPC/GFZ/OMNI fallback | Daily | 35 days |
 | F10.7 trailing 81-day mean, sfu (`f10_7_81mean`) | CelesTrak `F10.7_OBS_LAST81` | Daily, published mean | 6 days |
 | S10/M10/Y10 81-day means | SET SOLFSMY | Published means held unchanged; timestamps mark window ends | 14 days |
-| GOES EUV, Lyman-alpha, Mg II, X-ray background, quality and Earth–Sun correction | GOES live/archive | Timestamped originals → daily solar indices | 35 days |
+| GOES EUV, Lyman-alpha, Mg II, X-ray background and Earth–Sun correction | GOES live/archive | Hourly means → daily solar indices | 35 days |
 | GONG magnetograms | GONG live/archive | Hourly collection | 2 days; freshness limit 3 hours |
 | AIA 171/211 Å image pairs | Clio SDO archive | Hourly slots | PROSWIN target = image time +96 hours |
 | Monthly sunspot number | SILSO, fetched by PROSWIN | Monthly | 12 consecutive available months required |
 
-Homepage AIA images: The scheduler collects SDO browse images hourly when `clio.sdo_browse_enabled` is true. Keeps two snapshots per channel in `data/observations/sdo_browse`; JPEG/WebP at 128–4096 px. Scheduled cleanup removes older variants.
+Homepage AIA images and movies: browsers load the latest files directly from NASA.
 
 S10/M10/Y10 are calibrated GOES estimates. SOLFSMY supplies reference values for
 calibration and validation. The GOES parser requires irradiance channels

@@ -1,3 +1,4 @@
+import zlib
 from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock
 
@@ -15,7 +16,7 @@ async def test_shared_collector_reuses_files_and_reports_each_slot_outcome(stora
     retained, received, failed, missing = (start + timedelta(hours=offset) for offset in range(4))
     path = tmp_path / 'original.fits'
     path.write_bytes(b'old FITS')
-    (await save(path, observation='gong', source_product='gong.live', observed_at=retained))
+    (await save(path, observation='gong', source_product='gong.archive', observed_at=retained))
     discovery = Mock(return_value=[Candidate(received, b'new FITS'), Candidate(failed, None)])
 
     async def download(candidate, destination):
@@ -25,12 +26,12 @@ async def test_shared_collector_reuses_files_and_reports_each_slot_outcome(stora
         return FileContent(candidate.slot)
 
     options = {
-        'observation': 'gong', 'source': 'gong.live', 'historical': False,
+        'observation': 'gong', 'source': 'gong.archive',
         'required': [retained, received, failed, missing], 'find_retained': lambda: find('gong'),
         'slot_for': lambda observed: observed, 'candidates': discovery, 'download': download, 'extension': '.fits',
     }
 
-    async with ingestion_lock(file_lock('gong.live')):
+    async with ingestion_lock(file_lock('gong.archive')):
         assert (await collect_file_slots(**options)).status == JobStatus.BUSY
     discovery.assert_not_called()
     report = (await collect_file_slots(**options))
@@ -41,3 +42,24 @@ async def test_shared_collector_reuses_files_and_reports_each_slot_outcome(stora
     assert report.errors == ['source unavailable']
     discovery.assert_called_once_with({received, failed, missing})
     assert [row['observed_at'] for row in (await find('gong'))] == [received, retained]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize('error', [EOFError('truncated gzip'), zlib.error('corrupt gzip')])
+async def test_corrupt_original_falls_through_to_the_next_candidate(storage, error):
+    slot = datetime(2026, 12, 1, tzinfo=UTC)
+
+    async def download(candidate, destination):
+        if candidate.payload is None:
+            raise error
+        destination.write_bytes(candidate.payload)
+        return FileContent(candidate.slot)
+
+    report = await collect_file_slots(
+        observation='gong', source='gong.archive', required=[slot], find_retained=lambda: find('gong'),
+        slot_for=lambda observed: observed, download=download, extension='.fits',
+        candidates=lambda pending: [Candidate(slot, None), Candidate(slot, b'valid FITS')],
+    )
+    assert report.errors == [str(error)]
+    assert report.missing == 0
+    assert [row['observed_at'] for row in report.receipts] == [slot]

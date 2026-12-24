@@ -54,19 +54,6 @@
         "source_product": {
           "title": "Source Product",
           "type": "string"
-        },
-        "source_updated_at": {
-          "anyOf": [
-            {
-              "format": "date-time",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Source Updated At"
         }
       },
       "required": [

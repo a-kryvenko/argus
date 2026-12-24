@@ -37,14 +37,12 @@ def load_inputs(product='dst', cache=None):
 
 
 def resource_response(request, payload):
-    resource = request.url.path.removeprefix('/internal/v1/observations/') if request.url.path != '/internal/v1/files' else 'files'
+    resource = request.url.path.removeprefix('/internal/v1/observations/')
     if resource == 'history':
         assert 'interval' not in request.url.params
         data = {'interval': payload.get('interval', '1h'), 'points': [
             dict(time=point['issue_time'], **{k: v for k, v in point.items() if k != 'issue_time'})
             for point in payload['observations']['points']]}
-    elif resource == 'files':
-        data = []
     else:
         raise AssertionError(resource)
     return httpx.Response(200, json={'success': True, 'data': data})
@@ -83,9 +81,12 @@ def test_reads_generic_resources_and_owns_history_windows(monkeypatch):
     assert calls[1].url.params['metrics'] == 'bx,by,bz,v,n,t,kp,dst,ap,f10_7'
     radiation = load_inputs('solar-radiation', shared)
     assert radiation.as_of == NOW
-    assert calls[2].url.params['observation'] == 'goes'
-    assert calls[2].url.params['start'] == f'{NOW-timedelta(days=35):%Y-%m-%dT%H:%M:%SZ}'
-    assert calls[2].url.params['end'] == '2026-09-12T12:00:00.000001Z'
+    assert calls[2].url.path.endswith('/history')
+    assert set(calls[2].url.params['metrics'].split(',')) == {
+        'goes_au_factor', 'goes_mgii_index', 'goes_xray_background', 'goes_lya_1216',
+        *(f'goes_euv_{line}' for line in (256, 284, 304, 1175, 1335, 1405))}
+    assert calls[2].url.params['from'] == '2026-08-07T00:00:00Z'
+    assert calls[2].url.params['to'] == '2026-09-12T12:00:00Z'
     assert next(row.value for row in radiation.measurements if row.metric == 'f10_7') == 120
     assert len(calls) == 3
 
@@ -123,7 +124,7 @@ def test_goes_failure_does_not_prevent_numeric_forecast(monkeypatch):
 
     def handler(request):
         calls.append(request)
-        if request.url.path.endswith('/files'):
+        if 'goes_mgii_index' in request.url.params['metrics']:
             return httpx.Response(503)
         return resource_response(request, stored_inputs().model_dump(mode='json'))
 
@@ -133,7 +134,7 @@ def test_goes_failure_does_not_prevent_numeric_forecast(monkeypatch):
         with pytest.raises(RuntimeError, match='goes input unavailable'):
             load_inputs(product, cache)
     assert load_inputs('dst', cache).observations.points[0].v == 420
-    assert [request.url.path for request in calls] == ['/internal/v1/observations/history', '/internal/v1/files']
+    assert ['goes_mgii_index' in request.url.params['metrics'] for request in calls] == [False, True]
 
 
 @pytest.mark.parametrize('status', [401, 503])
@@ -327,7 +328,7 @@ def test_runtime_catalog_selects_explicit_services():
             assert service.__module__.startswith('forecast_core.inference.')
 
 
-def test_assembles_hourly_measurements_published_means_and_goes_references(monkeypatch):
+def test_assembles_hourly_measurements_published_means_and_solar_indices(monkeypatch):
     means = {'f10_7_81mean': 125., 's10_81mean': 110., 'm10_81mean': 105., 'y10_81mean': 112.}
     calls = []
 
@@ -337,11 +338,6 @@ def test_assembles_hourly_measurements_published_means_and_goes_references(monke
             payload = stored_inputs().model_dump(mode='json')
             payload['observations']['points'][0].update(v=430., n=4.5, dst=-20.)
             return resource_response(request, payload)
-        if request.url.path.endswith('/files') and request.url.params['observation'] == 'goes':
-            return httpx.Response(200, json={'success': True, 'data': [{
-                'observation': 'goes', 'observed_at': NOW.isoformat(),
-                'sha256': 'a'*64, 'source_product': 'goes.live',
-                'file': {'id':'00000000-0000-0000-0000-000000000001','timestamp':NOW.isoformat(),'bucket':'argus-private','key':'observations/goes/original.json'}}]})
         if request.url.path.endswith('/latest'):
             assert request.headers['Authorization'] == 'Bearer test-token'
             assert request.url.params == httpx.QueryParams({'metrics': ','.join(means)})
@@ -349,18 +345,19 @@ def test_assembles_hourly_measurements_published_means_and_goes_references(monke
                 metric: {'value': value, 'observed_at': NOW.isoformat()} for metric, value in means.items()
             }}})
         return resource_response(request, stored_inputs().model_dump(mode='json'))
+    from forecast.observation_inputs import SourceMeasurement
     from prophet.services.inputs import solar_indices
-    monkeypatch.setattr(solar_indices, 'original', lambda _: b'[{}]')
-    monkeypatch.setattr(solar_indices, 'solar_measurements', lambda *_: [])
+    monkeypatch.setattr(solar_indices, 'solar_measurements', lambda points, as_of: [
+        SourceMeasurement(metric='s10', value=130., observed_at=as_of)])
     configure(monkeypatch, handler)
     result = load_inputs('atmospheric-density')
     assert result.as_of == NOW
     assert next(row for row in result.measurements if row.metric == 'dst').value == -20.
     assert result.speed_observations[0].v == 430.
     assert result.density_observations[0].n == 4.5
-    assert result.files[0].observation == 'goes'
+    assert result.observations.points[0].s10 == 130.
     assert {row.metric: row.value for row in result.measurements if row.metric.endswith('_81mean')} == means
-    assert calls == ['/internal/v1/observations/history', '/internal/v1/files', '/internal/v1/observations/latest']
+    assert calls == ['/internal/v1/observations/history'] * 2 + ['/internal/v1/observations/latest']
 
 
 def test_published_means_are_read_without_a_time_window():

@@ -1,6 +1,7 @@
 """Discover, validate and publish original files by observation slot."""
 
 import asyncio
+import zlib
 from collections import defaultdict
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
@@ -9,14 +10,18 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from botocore.exceptions import BotoCoreError, ClientError
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 
 from clio.db.locks import ingestion_lock
+from clio.db.models.observation import Observation
+from clio.db.session import get_db_session
 from clio.ingestion.report import JobStatus
 from clio.ingestion.utils.file_observations import save
 from clio.ingestion.utils.products import file_lock
 
-SOURCE_ERRORS = (OSError, RuntimeError, ValueError, BotoCoreError, ClientError, SQLAlchemyError)
+# Truncated and corrupt gzip originals raise EOFError and zlib.error, not OSError.
+SOURCE_ERRORS = (OSError, EOFError, zlib.error, RuntimeError, ValueError, BotoCoreError, ClientError, SQLAlchemyError)
 
 
 @dataclass(frozen=True)
@@ -29,8 +34,6 @@ class Candidate:
 class FileContent:
     observed_at: datetime
     details: dict = field(default_factory=dict)
-    bucket: str | None = None
-    variants: tuple[Path, ...] = ()
 
 
 @dataclass
@@ -42,7 +45,6 @@ class FileReport:
     failed: int = 0
     latest_observed_at: str | None = None
     source_errors: list[tuple[str, str]] | None = None
-    freshness: str | None = None
 
     def details(self) -> dict:
         result = {'status': self.status, 'failed': self.failed}
@@ -52,8 +54,6 @@ class FileReport:
             result.update(missing=self.missing, latest_observed_at=self.latest_observed_at)
         if self.source_errors is not None:
             result['source_errors'] = [{'product': product, 'error': error} for product, error in self.source_errors]
-        if self.freshness is not None:
-            result.update(freshness=self.freshness, latest_observed_at=self.latest_observed_at)
         return result
 
 
@@ -89,17 +89,25 @@ async def publish_candidate(candidate: Candidate, *, observation: str, source: s
         if details is None:
             return None
         return await save(path, observation=observation, source_product=source,
-                    observed_at=details.observed_at, details=details.details,
-                    bucket=details.bucket, variants=details.variants)
+                    observed_at=details.observed_at, details=details.details)
+
+
+async def _publish_hours(metric: str, slot_for: Callable[[datetime], datetime], receipts: list[dict]) -> None:
+    """Reference files from their hours without replacing files chosen by normalization."""
+    rows = [{'observed_at': slot_for(receipt['observed_at']), 'metric': metric, 'value': str(receipt['file_id'])}
+            for receipt in receipts]
+    if rows:
+        async with get_db_session() as session, session.begin():
+            await session.execute(insert(Observation).values(rows).on_conflict_do_nothing())
 
 
 async def collect_file_slots(
-    *, observation: str, source: str, historical: bool, required: Iterable[datetime], find_retained: Callable[[], Awaitable[Iterable[dict]]],
+    *, observation: str, source: str, required: Iterable[datetime], find_retained: Callable[[], Awaitable[Iterable[dict]]],
     slot_for: Callable[[datetime], datetime], candidates: Callable[[set[datetime]], Iterable[Candidate]],
     download: Callable[[Candidate, Path], Awaitable[FileContent | None]], extension: str, workers: int = 1,
 ) -> FileBatch:
     """Skip retained slots, try ordered source candidates, and publish validated originals."""
-    async with ingestion_lock(file_lock(source, historical=historical)) as acquired:
+    async with ingestion_lock(file_lock(source)) as acquired:
         if not acquired:
             return FileBatch(status=JobStatus.BUSY)
         result = FileBatch()
@@ -148,6 +156,7 @@ async def collect_file_slots(
             if receipt is not None:
                 result.receipts.append(receipt)
                 missing.remove(slot)
+        await _publish_hours(observation, slot_for, result.receipts)
         result.missing = len(missing)
         if result.errors or result.missing:
             result.status = JobStatus.PARTIAL

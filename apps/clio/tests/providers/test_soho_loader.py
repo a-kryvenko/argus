@@ -5,8 +5,13 @@ from zipfile import ZipFile
 import pandas as pd
 import pytest
 import requests
-from clio.providers._contract import archive_downloads
-from clio.providers.soho import TEMPERATURE_FACTOR, _year, fetch_history, parse_soho
+from clio.backfill.providers._contract import archive_downloads
+from clio.backfill.providers.soho import (
+    TEMPERATURE_FACTOR,
+    _year,
+    fetch_history,
+    parse_soho,
+)
 
 
 def row(minute, v=400, n=5, thermal=20, hour=9):
@@ -46,7 +51,7 @@ def test_year_download_reused_only_within_loader(monkeypatch):
     response.__exit__ = Mock(return_value=False)
     response.iter_content = lambda *_: iter([stream.getvalue()])
     get = Mock(return_value=response)
-    monkeypatch.setattr('clio.providers.soho.requests.get', get)
+    monkeypatch.setattr('clio.backfill.providers.soho.requests.get', get)
     start, end = pd.Timestamp('2026-08-04T09:00Z'), pd.Timestamp('2026-08-04T10:00Z')
     with archive_downloads():
         assert len(fetch_history(start, end)) == 3
@@ -61,7 +66,7 @@ def test_http_failure_not_treated_as_missing(monkeypatch):
     response.__enter__ = Mock(return_value=response)
     response.__exit__ = Mock(return_value=False)
     response.raise_for_status.side_effect = requests.HTTPError('503')
-    monkeypatch.setattr('clio.providers.soho.requests.get', Mock(return_value=response))
+    monkeypatch.setattr('clio.backfill.providers.soho.requests.get', Mock(return_value=response))
     with pytest.raises(requests.HTTPError):
         _year(2026)
 
@@ -71,6 +76,6 @@ def test_non_zip_response_is_reported_as_adapter_error(monkeypatch):
     response.__enter__ = Mock(return_value=response)
     response.__exit__ = Mock(return_value=False)
     response.iter_content = lambda *_: iter([b'<html>temporary service error</html>'])
-    monkeypatch.setattr('clio.providers.soho.requests.get', Mock(return_value=response))
+    monkeypatch.setattr('clio.backfill.providers.soho.requests.get', Mock(return_value=response))
     with pytest.raises(ValueError, match='Invalid SOHO ZIP'):
         _year(2026)

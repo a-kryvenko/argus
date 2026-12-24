@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { captureScreenshot } from './screenshot';
-import { mockSDO, sdoFixture } from '../fixtures/sdo';
+import { mockSDO } from '../fixtures/sdo';
 import { expectAccessible } from './axe';
 
 const time = '2026-10-30T12:00:00Z';
@@ -9,7 +9,7 @@ function fixture() {
   const item = (title: string, value: number | null, risk_level: number, measurements = '', image_url: string | null = null) =>
     ({ title, value, risk_level, measurements, image_url, observed_at: value === null ? null : time });
   return {
-    generated_at: time, cme_events_available: true, sdo_images: sdoFixture(),
+    generated_at: time, cme_events_available: true,
     cme_events: [{ event_id: 'CME-2026-10-29', source_url: 'https://example.org/cme', observed_at: time,
       arrival_window_start: time, arrival_window_end: null }],
     observations: {

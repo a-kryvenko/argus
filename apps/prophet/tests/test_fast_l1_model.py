@@ -5,12 +5,14 @@ import lightgbm
 import numpy as np
 import pandas as pd
 import pytest
-from scipy.special import expit
-
 from prophet.services.generation.fast_l1_model import (
-    FEATURES, WIND, FastL1GeomagneticForecaster, _known_wind, find_trigger,
+    FEATURES,
+    WIND,
+    FastL1GeomagneticForecaster,
+    _known_wind,
+    find_trigger,
 )
-
+from scipy.special import expit
 
 ISSUE = pd.Timestamp('2026-01-19T19:13:00Z')
 FRONT = pd.Timestamp('2026-01-19T18:50:00Z')
@@ -39,7 +41,6 @@ def wind():
     frame = pd.DataFrame(index=clock, columns=list(WIND), dtype=float)
     frame.loc[:, list(WIND)] = [400., 5., 3., 2., -1., 5.]
     frame.loc[FRONT:, list(WIND)] = [720., 12., 4., 3., -10., 18.]
-    frame['spacecraft'] = 'DSCOVR'
     frame['received_at'] = frame.index + pd.Timedelta(minutes=1)
     return frame
 
@@ -63,14 +64,11 @@ def test_fast_forecast_freezes_trigger_features_and_uses_closed_index_history(ar
     assert row.x_dst_latest == -50.
 
 
-def test_trigger_requires_received_samples_and_consistent_spacecraft(wind):
+def test_trigger_requires_received_recent_samples(wind):
     assert find_trigger(wind, issue_time=ISSUE) is not None
     delayed = wind.copy()
     delayed.loc[FRONT:, 'received_at'] = ISSUE + pd.Timedelta(minutes=1)
     assert find_trigger(delayed, issue_time=ISSUE) is None
-    changed = wind.copy()
-    changed.loc[FRONT:, 'spacecraft'] = 'ACE'
-    assert find_trigger(changed, issue_time=ISSUE) is None
     assert find_trigger(wind, issue_time=ISSUE + pd.Timedelta(minutes=30)) is None
 
 

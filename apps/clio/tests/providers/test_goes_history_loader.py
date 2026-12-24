@@ -1,15 +1,13 @@
 import json
 import os
-from pathlib import Path
 import time
+from pathlib import Path
 from unittest.mock import Mock
 
-import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
-
-from clio.providers import goes_history as loader
+from clio.backfill.providers import goes_history as loader
 
 
 def _euvs_file(path: Path, satellite=16):
@@ -75,10 +73,10 @@ def test_satellite_selection_uses_validity_before_priority():
 
 def test_discovery_chooses_numeric_versions_and_does_not_fabricate_missing_years():
     listings = [
-        '<a href="sci_euvs-l2-avg1m_g16_y2025_v1-0-9.nc">old</a>'
+        ('<a href="sci_euvs-l2-avg1m_g16_y2025_v1-0-9.nc">old</a>'
         '<a href="sci_euvs-l2-avg1m_g16_y2025_v1-0-10.nc">new</a>'
         '<a href="sci_euvs-l2-avg1m_g16_y2024_v1-0-9.nc">unrequested</a>'
-        '<a href="https://unrelated.test/sci_euvs-l2-avg1m_g16_y2025_v1-0-99.nc">external</a>',
+        '<a href="https://unrelated.test/sci_euvs-l2-avg1m_g16_y2025_v1-0-99.nc">external</a>'),
         '<a href="sci_xrsf-l2-bkd1d_g16_s20170207_e20250406_v2-2-1.nc">background</a>',
     ]
     session = Mock()

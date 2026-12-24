@@ -5,10 +5,11 @@ import pytest
 from clio.config import ClioObservations
 from clio.db.models.raw_observation import RawObservation
 from clio.files import sdo as provider
-from clio.files.storage import find
 from clio.normalization.normalize import refresh_normalized_observations
 from clio.ouroboros._storage import save_observations
 from sqlalchemy.exc import SQLAlchemyError
+
+from tests.support.clio import find_files as find
 
 
 async def normalize(source):

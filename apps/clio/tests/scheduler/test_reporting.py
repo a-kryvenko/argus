@@ -64,8 +64,7 @@ def test_each_job_reports_one_failure_list(job_report, job_id):
 
 
 @pytest.mark.parametrize(("left", "right", "expected"), [
-    (JobStatus.SKIPPED, JobStatus.SKIPPED, JobStatus.SKIPPED),
-    (JobStatus.SKIPPED, JobStatus.COMPLETE, JobStatus.COMPLETE),
+    (JobStatus.COMPLETE, JobStatus.COMPLETE, JobStatus.COMPLETE),
     (JobStatus.COMPLETE, JobStatus.BUSY, JobStatus.BUSY),
     (JobStatus.BUSY, JobStatus.PARTIAL, JobStatus.PARTIAL),
 ])

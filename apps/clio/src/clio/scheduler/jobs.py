@@ -14,6 +14,13 @@ async def run_normalize() -> JobReport:
     return result
 
 
+async def run_file_backfill() -> JobReport:
+    """Link originals published after scouts moved on to the next hour."""
+    from clio.backfill.files import backfill_files
+
+    return await backfill_files(load_observation_config(), now=datetime.now(UTC))
+
+
 async def run_cleanup() -> JobReport:
     from clio.cleanup import cleanup
     from clio.ouroboros._storage import cleanup_snapshots

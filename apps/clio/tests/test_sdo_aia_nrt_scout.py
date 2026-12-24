@@ -10,19 +10,13 @@ def test_fetch_available_aia_links(monkeypatch):
     now = datetime(2026, 1, 2, 3, 17, tzinfo=UTC)
     monkeypatch.setattr(sdo_aia_nrt, "datetime", Mock(now=Mock(return_value=now)))
 
-    def head(url, **kwargs):
-        return Mock(status_code=404 if url.endswith("_0131.fits") else 200)
-
-    probe = Mock(side_effect=head)
+    probe = Mock(return_value=Mock(status_code=200))
     monkeypatch.setattr(requests, "head", probe)
     rows = sdo_aia_nrt.SdoAiaNrtScout.fetch()
 
-    assert probe.call_count == 8
+    assert probe.call_count == 2
     assert all(call.kwargs["timeout"] == 10 for call in probe.call_args_list)
-    assert {row.metric for row in rows} == {
-        "sdo.aia.094.nrt", "sdo.aia.171.nrt", "sdo.aia.193.nrt", "sdo.aia.211.nrt",
-        "sdo.aia.304.nrt", "sdo.aia.335.nrt", "sdo.aia.1600.nrt",
-    }
+    assert {row.metric for row in rows} == {"sdo.aia.171.nrt", "sdo.aia.211.nrt"}
     for row in rows:
         assert row.source == "sdo.aia.nrt"
         assert row.quality == "good"
@@ -33,6 +27,14 @@ def test_fetch_available_aia_links(monkeypatch):
             "https://jsoc1.stanford.edu/data/aia/synoptic/nrt/2026/01/02/H0300/"
             f"AIA20260102_030000_{wavelength}.fits"
         )
+
+
+def test_fetch_skips_unpublished_files(monkeypatch):
+    def head(url, **kwargs):
+        return Mock(status_code=404 if url.endswith("_0171.fits") else 200)
+
+    monkeypatch.setattr(requests, "head", head)
+    assert [row.metric for row in sdo_aia_nrt.SdoAiaNrtScout.fetch()] == ["sdo.aia.211.nrt"]
 
 
 def test_fetch_propagates_server_errors(monkeypatch):

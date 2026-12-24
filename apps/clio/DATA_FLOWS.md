@@ -12,7 +12,6 @@ flowchart TD
     archives[Архивы] --> backfill[Backfill]
     backfill --> raw
     backfill --> hours
-    backfill --> s3
     raw --> latest["/observations/latest, /observations/operational"]
     hours --> history["/observations/history, /files"]
     snapshots --> events["/observations/solar-wind-events/inputs"]

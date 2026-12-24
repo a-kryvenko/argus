@@ -16,7 +16,7 @@ _UNLOCK = text('SELECT pg_advisory_unlock(:number)')
 
 @asynccontextmanager
 async def ingestion_lock(*numbers: int):
-    """Acquire the lane locks on a single connection without an open transaction."""
+    """Acquire the locks on a single connection without an open transaction."""
     if _lock_connections.locked():
         yield False
         return

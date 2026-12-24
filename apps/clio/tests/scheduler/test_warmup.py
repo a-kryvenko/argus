@@ -103,7 +103,7 @@ def test_recurring_jobs(required):
     jobs = {job.id: job for job in scheduler.get_jobs()}
     if required:
         assert isinstance(jobs.pop("warmup").trigger, DateTrigger)
-    assert set(jobs) == {"normalize", "cleanup"}
+    assert set(jobs) == {"file-backfill", "normalize", "cleanup"}
 
 
 def test_healthcheck_rejects_recent_heartbeat_before_scheduler_started(state_path):

@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 import requests
-from clio.ouroboros.scouts import sdo_aia_hmi_nrt
+from clio.ouroboros.scouts import _sdo_aia_hmi_nrt as sdo_aia_hmi_nrt
 
 
 def test_fetch_hmi_link(monkeypatch):

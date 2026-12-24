@@ -19,7 +19,7 @@ forecasting platform. Bring together live observations, forecast, impact intelli
 | --- | --- |
 | **CelesTrak** | Daily observed F10.7 radio flux and its trailing 81-day mean |
 | **NASA CCMC DONKI** | Coronal mass ejection events<br>High-speed solar wind stream events<br>Interplanetary shock events<br>WSA-ENLIL solar wind and CME propagation simulations |
-| **Stanford JSOC** | Hourly near-real-time SDO/HMI line-of-sight magnetograms<br>Hourly near-real-time SDO/AIA images at 94, 131, 171, 193, 211, 304, 335 and 1600 Å |
+| **Stanford JSOC** | Hourly near-real-time SDO/AIA images at 171 and 211 Å |
 | **Space Environment Technologies** | Centered 81-day means of the F10.7, S10, M10 and Y10 solar indices |
 | **NOAA SWPC** | Hourly Kyoto Dst geomagnetic index<br>Observed F10.7 radio flux<br>GOES solar EUV and Lyman-alpha line irradiance, Mg II index and distance correction factor<br>Five-minute ≥10 and ≥100 MeV proton flux from the primary GOES satellite<br>Five-minute ≥10 and ≥100 MeV proton flux from the secondary GOES satellite<br>GOES solar X-ray background flux<br>One-minute GOES solar X-ray flux in the 0.05–0.4 and 0.1–0.8 nm bands<br>NSO GONG zero-point-corrected synoptic magnetograms<br>One-minute estimated planetary Kp index and derived ap<br>Three-hour planetary Kp index and running ap<br>One-minute interplanetary magnetic field: Bx, By, Bz (GSM) and Bt<br>One-minute solar wind proton speed, density and temperature |
 | **USGS Geomagnetism Program** | One-minute Dst geomagnetic index (Dst3 channel) |

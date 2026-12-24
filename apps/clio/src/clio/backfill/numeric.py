@@ -19,7 +19,7 @@ from clio.slots import slots
 logger = logging.getLogger(__name__)
 
 
-def missing_slots(stored, metric, start, end, *, freshness_minutes, resolution_minutes):
+def missing_slots(stored, metric, start, end, *, resolution_minutes):
     """Any stored value closes its slot, whichever source it came from."""
     resolution = f'{resolution_minutes}min'
     start, end = pd.Timestamp(start).ceil(resolution), pd.Timestamp(end).floor(resolution)
@@ -28,12 +28,6 @@ def missing_slots(stored, metric, start, end, *, freshness_minutes, resolution_m
     rows = rows.loc[rows.value.map(lambda value: pd.notna(value) and OBSERVATIONS[metric].accepts(value))]
     times = pd.to_datetime(rows.observed_at, utc=True)
     times = times.loc[times.ge(start) & times.lt(end)]
-    if OBSERVATIONS[metric].coverage == 'latest':
-        # Published background means are held between releases, not a daily
-        # observation series to reconstruct through the publication delay.
-        if not times.empty and end - times.max() <= timedelta(minutes=freshness_minutes):
-            return set()
-        return clock
     present = set(times.dt.floor(resolution))
     return clock - present
 
@@ -55,10 +49,7 @@ def request_ranges(hours):
 def _accept_historical_samples(frame, pending, policies, start, end, *, product, received_at, records):
     """Append accepted rows and close their slots as each row is processed."""
     accepted = 0
-    latest = frame.metric.map(lambda m: m in OBSERVATIONS and OBSERVATIONS[m].coverage == 'latest')
-    frame = pd.concat([frame.loc[~latest].sort_values('observed_at'),
-                       frame.loc[latest].sort_values('observed_at', ascending=False)])
-    for row in frame.itertuples(index=False):
+    for row in frame.sort_values('observed_at').itertuples(index=False):
         observed = pd.Timestamp(row.observed_at)
         if observed.tzinfo is None:
             raise ValueError('Adapter returned a timezone-naive observation')
@@ -80,10 +71,7 @@ def _accept_historical_samples(frame, pending, policies, start, end, *, product,
             'source_product': product, 'received_at': received_at, 'spacecraft': getattr(row, 'spacecraft', None),
         })
         accepted += 1
-        if definition.coverage == 'latest':
-            pending[row.metric].clear()
-        else:
-            pending[row.metric].remove(slot)
+        pending[row.metric].remove(slot)
     return accepted
 
 
@@ -134,7 +122,7 @@ def fetch_missing(pending, policies, loaders):
 async def backfill_numeric(session, config: ClioObservations, metrics, *, now=None) -> JobReport:
     metrics = list(dict.fromkeys(metrics))
     if not metrics or any(metric not in config.observations or OBSERVATIONS[metric].kind != 'numeric'
-                          or not config.observations[metric].sources.historical for metric in metrics):
+                          for metric in metrics):
         raise ValueError('Select observations configured in clio.observations')
     now = now or datetime.now(UTC)
     if now.tzinfo is None:
@@ -154,19 +142,16 @@ async def backfill_numeric(session, config: ClioObservations, metrics, *, now=No
         live_wind = await load_live_wind_hours(session, earliest, latest) if wind else set()
         result = {}
         for metric in metrics:
-            policy = config.observations[metric]
             result[metric] = missing_slots(
-                stored, metric, starts[metric], ends[metric], freshness_minutes=policy.freshness_minutes,
-                resolution_minutes=policy.resolution_minutes,
+                stored, metric, starts[metric], ends[metric],
+                resolution_minutes=config.observations[metric].resolution_minutes,
             )
             if metric in wind:
                 result[metric] -= live_wind
         return result
 
     pending = await gaps()
-    logger.info('Numeric backfill missing slots: %s', {
-        m: min(1, len(slots)) if OBSERVATIONS[m].coverage == 'latest' else len(slots)
-        for m, slots in pending.items()})
+    logger.info('Numeric backfill missing slots: %s', {m: len(slots) for m, slots in pending.items()})
     if any(pending.values()):
         with archive_downloads():
             frame, attempts = await asyncio.to_thread(
@@ -179,8 +164,7 @@ async def backfill_numeric(session, config: ClioObservations, metrics, *, now=No
     if not frame.empty:
         pending = await gaps()
     await session.commit()
-    remaining = {m: (min(1, len(slots)) if OBSERVATIONS[m].coverage == 'latest' else len(slots))
-                 for m, slots in pending.items()}
+    remaining = {m: len(slots) for m, slots in pending.items()}
     failed_metrics = {m for attempt in attempts if attempt.error is not None for m in attempt.metrics if remaining[m]}
     return JobReport(
         JobStatus.PARTIAL if any(remaining.values()) else JobStatus.COMPLETE,

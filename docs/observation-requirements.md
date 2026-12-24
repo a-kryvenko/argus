@@ -13,8 +13,8 @@ History below is the configured backfill depth, except where stated otherwise.
 | Kp, ap | SWPC; OMNI archive | Native 3-hour intervals | 60 days |
 | Dst, nT | SWPC; OMNI archive | Hourly | 60 days |
 | F10.7, sfu | CelesTrak; SWPC/GFZ/OMNI fallback | Daily | 35 days |
-| F10.7 trailing 81-day mean, sfu (`f10_7_81mean`) | CelesTrak `F10.7_OBS_LAST81` | Daily, published mean | 6 days |
-| S10/M10/Y10 81-day means | SET SOLFSMY | Published means held unchanged; timestamps mark window ends | 14 days |
+| F10.7 trailing 81-day mean, sfu (`f10_7_81mean`) | CelesTrak `F10.7_OBS_LAST81` | Daily, published mean | No backfill; raw means kept 14 days |
+| S10/M10/Y10 81-day means | SET SOLFSMY | Published means held unchanged; timestamps mark window ends | No backfill; raw means kept 14 days |
 | GOES EUV, Lyman-alpha, Mg II, X-ray background and Earth–Sun correction | GOES live/archive | Hourly means → daily solar indices | 35 days |
 | GONG magnetograms | GONG live/archive | Hourly collection | 2 days; freshness limit 3 hours |
 | AIA 171/211 Å image pairs | Clio SDO archive | Hourly slots | PROSWIN target = image time +96 hours |

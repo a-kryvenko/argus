@@ -7,7 +7,7 @@ import requests
 from clio.backfill.numeric import fetch_missing
 from clio.backfill.providers import celestrak as loader
 from clio.backfill.providers._contract import archive_downloads
-from clio.config import load_observation_config
+from clio.config import Sources, load_observation_config
 
 HEADER = 'DATE,F10.7_OBS,F10.7_ADJ,F10.7_DATA_TYPE,F10.7_OBS_CENTER81,F10.7_OBS_LAST81\n'
 CSV = HEADER + (
@@ -21,11 +21,11 @@ START = datetime(2026, 10, 30, tzinfo=UTC)
 NOW = datetime(2026, 11, 1, tzinfo=UTC)
 
 
-def test_observed_flux_and_published_trailing_mean_without_forecasts_or_interpolation():
+def test_observed_flux_without_forecasts_or_interpolation():
     frame = loader.parse_celestrak_f107(CSV)
-    assert frame.loc[frame.metric.eq('f10_7'), 'value'].tolist() == [91., 92.]
-    assert frame.loc[frame.metric.eq('f10_7_81mean'), 'value'].tolist() == [111., 112.]
-    assert frame.observed_at.drop_duplicates().tolist() == [
+    assert frame.metric.eq('f10_7').all()
+    assert frame.value.tolist() == [91., 92.]
+    assert frame.observed_at.tolist() == [
         pd.Timestamp('2026-10-30T20:00Z'), pd.Timestamp('2026-10-31T20:00Z'),
     ]
 
@@ -36,9 +36,8 @@ def test_missing_or_invalid_values_are_classified_independently():
         '2026-10-29,91,1,OBS,2,inf\n'
         '2026-10-30,-1,1,OBS,2,0\n'
         '2026-10-31,NaN,1,OBS,2,bad\n'))
-    assert frame.loc[frame.metric.eq('f10_7'), 'value'].dropna().tolist() == [91.]
-    assert frame.loc[frame.metric.eq('f10_7_81mean'), 'value'].dropna().tolist() == [110.]
-    assert frame.quality.value_counts().to_dict() == {'flagged': 4, 'missing': 2}
+    assert frame.value.dropna().tolist() == [91.]
+    assert frame.quality.value_counts().to_dict() == {'missing': 2, 'flagged': 1}
 
 
 def test_forecast_only_file_returns_empty_typed_frame():
@@ -71,18 +70,19 @@ def test_http_failure_is_propagated(monkeypatch):
         loader.fetch_history(START, NOW)
 
 
-def test_backfill_batches_both_metrics_and_downloads_history_once(monkeypatch):
+def test_backfill_downloads_history_once(monkeypatch):
     response = Mock(text=CSV)
     download = Mock(return_value=response)
     monkeypatch.setattr(loader.requests, 'get', download)
-    config = load_observation_config()
-    policies = {m: config.observations[m] for m in loader.METRICS}
-    pending = {m: set(pd.date_range(START, NOW, inclusive='left')) for m in loader.METRICS}
+    policy = load_observation_config().observations['f10_7'].model_copy(
+        update={'sources': Sources(historical=['celestrak.f107_archive'])})
+    pending = {'f10_7': set(pd.date_range(START, NOW, inclusive='left'))}
     with archive_downloads():
-        frame, attempts = fetch_missing(pending, policies, {'celestrak.f107_archive': loader.fetch_history})
-        assert frame.value.tolist() == [91., 92., 112.]
+        frame, attempts = fetch_missing(
+            pending, {'f10_7': policy}, {'celestrak.f107_archive': loader.fetch_history})
+        assert frame.value.tolist() == [91., 92.]
         assert len(attempts) == 1
-        assert attempts[0].details['accepted_measurements'] == 3
-        assert loader.fetch_history(pd.Timestamp('2026-10-31T20:00Z'), pd.Timestamp(NOW)).value.tolist() == [92., 112.]
+        assert attempts[0].details['accepted_measurements'] == 2
+        assert loader.fetch_history(pd.Timestamp('2026-10-31T20:00Z'), pd.Timestamp(NOW)).value.tolist() == [92.]
         assert loader.fetch_history(pd.Timestamp('2026-10-31T21:00Z'), pd.Timestamp(NOW)).empty
     download.assert_called_once_with(loader.CELESTRAK_HISTORY_URL, timeout=120)

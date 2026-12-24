@@ -3,10 +3,8 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
-import pytest
 from clio import cleanup as cleanup_operation
 from clio.backfill import main as backfill_operation
-from clio.backfill.file_batch import FileReport
 from clio.config import load_observation_config
 from clio.report import Failure, JobReport, JobStatus
 
@@ -28,7 +26,8 @@ def test_backfill_operation_uses_all_configured_observations(monkeypatch):
     monkeypatch.setattr('clio.backfill.numeric.backfill_numeric', backfill)
     now = datetime(2026, 9, 28, 12, tzinfo=UTC)
     result = asyncio.run(backfill_operation.backfill(config, now=now))
-    assert result == JobReport(JobStatus.PARTIAL, failures=[Failure('dst', 'Unable to fill historical gaps')])
+    assert result == JobReport(
+        JobStatus.PARTIAL, failures=[Failure('dst', 'Unable to fill historical gaps')], details={'files': {}})
     backfill.assert_awaited_once_with(session, config, list(config.observations), now=now)
 
 
@@ -45,33 +44,19 @@ def test_backfill_reports_goes_archive_alongside_observations(monkeypatch):
 
 
 def test_mixed_backfill_commits_numeric_success_and_reports_file_failure(monkeypatch):
-    from clio.backfill import files as collection
     session_factory(monkeypatch, backfill_operation)
-    from clio.config import ClioObservations, load_observation_config
+    from clio.config import ClioObservations
     policies = load_observation_config().observations
     config = ClioObservations(observations={m: policies[m] for m in ('v', 'gong')})
     numeric = AsyncMock(return_value=JobReport(details={'downloaded_measurements': 1}))
     monkeypatch.setattr('clio.backfill.numeric.backfill_numeric', numeric)
     failed = JobReport(JobStatus.PARTIAL, failures=[Failure('gong', 'Download failed')])
-    monkeypatch.setattr(collection, 'collect_files', AsyncMock(return_value=failed))
+    monkeypatch.setattr(backfill_operation, 'backfill_files', AsyncMock(return_value=failed))
     result = asyncio.run(backfill_operation.backfill(config, now=datetime(2026, 9, 28, tzinfo=UTC)))
     assert numeric.call_args.args[2] == ['v']
     assert result.status == JobStatus.PARTIAL
     assert result.failures == failed.failures
     assert result.details['downloaded_measurements'] == 1
-
-
-def test_backfill_dispatches_configured_sdo_observations(monkeypatch):
-    from clio.backfill import files as collection
-    from clio.config import ClioObservations, load_observation_config
-    config = ClioObservations(observations={'aia_171_nrt': load_observation_config().observations['aia_171_nrt']})
-    monkeypatch.setattr(backfill_operation, 'get_db_session', Mock(side_effect=AssertionError('numeric storage')))
-    dispatch = AsyncMock(return_value=FileReport(received=1))
-    monkeypatch.setattr(collection, 'collect_observation', dispatch)
-    now = datetime(2026, 10, 4, tzinfo=UTC)
-    result = asyncio.run(backfill_operation.backfill(config, now=now))
-    assert result.details['files']['aia_171_nrt']['received'] == 1
-    dispatch.assert_awaited_once_with(config, 'aia_171_nrt', now=now)
 
 
 def test_cleanup_expires_numeric_data_and_runs_file_retention(monkeypatch):
@@ -81,7 +66,7 @@ def test_cleanup_expires_numeric_data_and_runs_file_retention(monkeypatch):
     monkeypatch.setattr(cleanup_operation, "cleanup_files", AsyncMock(return_value=files))
     session.execute.return_value = Mock(rowcount=3)
     config = ClioObservations(observations={},
-                              retention={'live_days': 8, 'normalized_days': 90})
+                              retention={'live_days': 8, 'mean_days': 8, 'normalized_days': 90})
     now = datetime(2026, 10, 27, tzinfo=UTC)
     result = asyncio.run(cleanup_operation.cleanup(config, now)).details
     assert result['live_removed'] == result['normalized_removed'] == 3
@@ -91,20 +76,3 @@ def test_cleanup_expires_numeric_data_and_runs_file_retention(monkeypatch):
     assert raw_delete.params['observed_at_1'] == now - timedelta(days=8)
     assert hourly_delete.params['observed_at_1'] == now - timedelta(days=90)
     session.commit.assert_awaited_once()
-
-
-@pytest.mark.parametrize('status', ['partial', 'busy'])
-def test_file_collection_uses_configured_source_and_preserves_outcome(monkeypatch, status):
-    from clio.backfill import gong
-    from clio.backfill.files import collect_files
-    from clio.config import ClioObservations, load_observation_config
-    config = ClioObservations(observations={'gong': load_observation_config().observations['gong']})
-    report = FileReport(JobStatus(status), failed=int(status == 'partial'))
-    collect = AsyncMock(return_value=report)
-    monkeypatch.setattr(gong, 'collect', collect)
-    now = datetime(2026, 10, 4, tzinfo=UTC)
-    result = asyncio.run(collect_files(config, ['gong'], now=now))
-    assert result.status == status
-    assert [failure.target for failure in result.failures] == (['gong'] if status == 'partial' else [])
-    assert result.details['files']['gong'] == report.details()
-    collect.assert_awaited_once_with(config.observations['gong'], source='gong.archive', now=now)

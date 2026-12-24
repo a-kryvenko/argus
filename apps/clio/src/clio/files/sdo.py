@@ -4,19 +4,19 @@ Scientific 1024-pixel NRT and 4096-pixel FITS preserve their source resolution.
 Neither is labelled as calibrated or as a ready-to-use encoder input.
 Calibration and construction of a registered encoder tensor are separate steps.
 """
-import hashlib
-from datetime import UTC, datetime
-from pathlib import Path
+from datetime import UTC, datetime, timedelta
 from time import monotonic
 
 import requests
 
-from clio.observationcatalog import SDO_CHANNELS
+from clio.products import SDO_CHANNELS
 
 SDO_AIA_NRT_URL = 'https://jsoc1.stanford.edu/data/aia/synoptic/nrt'
 SDO_HMI_NRT_URL = 'https://jsoc1.stanford.edu/data/hmi/fits'
 
 MAX_DOWNLOAD_BYTES = 128 * 1024 * 1024
+# Exposures can start up to two minutes from their nominal hour.
+TIME_TOLERANCE = timedelta(minutes=2)
 
 
 def _utc(value):
@@ -44,7 +44,8 @@ def fits_observed_at(header):
     return Time(value.rstrip('Z'), scale=scale).utc.to_datetime(timezone=UTC)
 
 
-def read_native_fits(path, channel, *, slot, now, tolerance_seconds=120):
+def validate_native_fits(path, channel, *, slot, now) -> datetime:
+    """Reject unusable originals and return the observation time from the header."""
     import numpy as np
     from astropy.io import fits
     definition = SDO_CHANNELS.get(channel)
@@ -52,8 +53,8 @@ def read_native_fits(path, channel, *, slot, now, tolerance_seconds=120):
         raise ValueError('Clio accepts real observations only')
     aia = definition.instrument == 'AIA'
     slot, now = _utc(slot), _utc(now)
-    if slot.minute or slot.second or slot.microsecond or tolerance_seconds < 0:
-        raise ValueError('Expected whole UTC hour and nonnegative time tolerance')
+    if slot.minute or slot.second or slot.microsecond:
+        raise ValueError('Expected whole UTC hour')
     with fits.open(path, memmap=False) as hdus:
         hdu = next((h for h in hdus if h.data is not None and h.data.ndim == 2), None)
         if hdu is None:
@@ -69,7 +70,7 @@ def read_native_fits(path, channel, *, slot, now, tolerance_seconds=120):
         if quality & ~allowed:
             raise ValueError('FITS quality flags reject this observation')
         observed = fits_observed_at(header)
-        if observed > now or abs((observed - slot).total_seconds()) > tolerance_seconds:
+        if observed > now or abs(observed - slot) > TIME_TOLERANCE:
             raise ValueError('Stale/future FITS or observation does not match requested slot')
         data = np.asarray(hdu.data, dtype=np.float32).copy()
     if data.shape not in ((1024, 1024), (4096, 4096)):
@@ -84,19 +85,12 @@ def read_native_fits(path, channel, *, slot, now, tolerance_seconds=120):
             raise ValueError('FITS instrument/units do not match requested HMI channel')
     if not np.isfinite(data).any():
         raise ValueError('FITS has no finite measurements')
-    with Path(path).open('rb') as stream:
-        digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-    return data, {'channel': channel, 'slot_at': slot.isoformat(), 'observed_at': observed.isoformat(),
-                      'available_at': now.isoformat(), 'sha256': digest, 'native_shape': list(data.shape),
-                      'header': {name: list(header[name]) if name in ('COMMENT', 'HISTORY') else header[name]
-                              for name in header},
-                      'preprocessing': 'fits-unregistered-v1'}
+    return observed
 
 
-def download_file(url, path, *, session=None):
-    client = session or requests
+def download_file(url, path):
     deadline = monotonic() + 120
-    with client.get(url, stream=True, timeout=(10, 60)) as response:
+    with requests.get(url, stream=True, timeout=(10, 60)) as response:
         response.raise_for_status()
         size = 0
         with path.open('wb') as stream:

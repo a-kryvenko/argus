@@ -18,6 +18,22 @@ var measurementMetrics = observationcatalog.IDs()
 
 const maxOperationalAgeMinutes = int(maxObservationRange / time.Minute)
 
+type measurementPoint struct {
+	ObservedAt    time.Time  `json:"observed_at"`
+	Value         *float64   `json:"value"`
+	SourceProduct string     `json:"source_product,omitempty"`
+	Spacecraft    string     `json:"spacecraft,omitempty"`
+	ReceivedAt    *time.Time `json:"received_at,omitempty"`
+	Quality       string     `json:"quality,omitempty"`
+}
+
+type measurementSeries struct {
+	Points            []measurementPoint `json:"points"`
+	ResolutionSeconds int                `json:"resolution_seconds"`
+	TimeBasis         string             `json:"time_basis"`
+	Aggregation       string             `json:"aggregation"`
+}
+
 func (api api) latest(w http.ResponseWriter, r *http.Request) {
 	query := requestQuery(w, r)
 	if query == nil {
@@ -38,7 +54,7 @@ func (api api) latest(w http.ResponseWriter, r *http.Request) {
 	writeSuccess(w, map[string]any{"samples": samples})
 }
 
-func (db postgres) latest(ctx context.Context, metrics []string) (map[string]observationcatalog.Point, error) {
+func (db postgres) latest(ctx context.Context, metrics []string) (map[string]measurementPoint, error) {
 	// Only the slot holding a metric's newest sample can contain its latest value.
 	rows, err := db.pool.Query(ctx, feedRelation+`,
 		window_start AS (
@@ -58,8 +74,8 @@ func (db postgres) latest(ctx context.Context, metrics []string) (map[string]obs
 		return nil, err
 	}
 
-	latest := make(map[string]observationcatalog.Point, len(metrics))
-	if err := scanSamples(rows, func(id string, point observationcatalog.Point) error {
+	latest := make(map[string]measurementPoint, len(metrics))
+	if err := scanSamples(rows, func(id string, point measurementPoint) error {
 		latest[id] = point
 		return nil
 	}); err != nil {
@@ -70,7 +86,7 @@ func (db postgres) latest(ctx context.Context, metrics []string) (map[string]obs
 }
 
 // Raw samples expire first, so a silent feed falls back to its last retained hour.
-func (db postgres) addHourlyFallback(ctx context.Context, metrics []string, latest map[string]observationcatalog.Point) error {
+func (db postgres) addHourlyFallback(ctx context.Context, metrics []string, latest map[string]measurementPoint) error {
 	var missing []string
 	for raw, id := range rawMetrics {
 		if _, found := latest[id]; !found && slices.Contains(metrics, id) {
@@ -102,7 +118,7 @@ func (db postgres) addHourlyFallback(ctx context.Context, metrics []string, late
 			return err
 		}
 		id := rawMetrics[raw]
-		point := observationcatalog.Point{ObservedAt: observedAt.UTC(), Value: validatedValue(id, value)}
+		point := measurementPoint{ObservedAt: observedAt.UTC(), Value: validatedValue(id, value)}
 		if point.Value == nil {
 			point.Quality = "missing"
 		}
@@ -184,14 +200,14 @@ func (api api) operational(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	series := make(map[string]observationcatalog.Series, len(selected))
+	series := make(map[string]measurementSeries, len(selected))
 	for _, id := range selected {
 		metric, _ := observationcatalog.Find(id)
 		points := measurements[id]
 		if points == nil {
-			points = []observationcatalog.Point{}
+			points = []measurementPoint{}
 		}
-		series[id] = observationcatalog.Series{
+		series[id] = measurementSeries{
 			Points: points, ResolutionSeconds: metric.NativeSeconds, TimeBasis: "measurement", Aggregation: "source",
 		}
 	}
@@ -199,7 +215,7 @@ func (api api) operational(w http.ResponseWriter, r *http.Request) {
 	writeSuccess(w, series)
 }
 
-func (db postgres) operational(ctx context.Context, metrics []string, start time.Time) (map[string][]observationcatalog.Point, error) {
+func (db postgres) operational(ctx context.Context, metrics []string, start time.Time) (map[string][]measurementPoint, error) {
 	arguments := append(feedArguments(metrics), start, maxHistoryRows+1)
 	rows, err := db.pool.Query(ctx, feedRelation+`,
 		window_start AS (SELECT DISTINCT metric, $7::timestamptz AS start FROM feed), `+selectedSamples+`
@@ -210,9 +226,9 @@ func (db postgres) operational(ctx context.Context, metrics []string, start time
 		return nil, err
 	}
 
-	series := make(map[string][]observationcatalog.Point, len(metrics))
+	series := make(map[string][]measurementPoint, len(metrics))
 	count := 0
-	if err := scanSamples(rows, func(id string, point observationcatalog.Point) error {
+	if err := scanSamples(rows, func(id string, point measurementPoint) error {
 		if count++; count > maxHistoryRows {
 			return historyOverflow
 		}
@@ -228,8 +244,8 @@ func (db postgres) operational(ctx context.Context, metrics []string, start time
 
 // Instruments on different spacecraft are offset from each other. A switch would look like a
 // solar wind front, so readers receive only samples from the spacecraft active now.
-func keepActiveWindSpacecraft(series map[string][]observationcatalog.Point) {
-	var active observationcatalog.Point
+func keepActiveWindSpacecraft(series map[string][]measurementPoint) {
+	var active measurementPoint
 	// The catalog lists magnetic metrics first, so they decide when feeds disagree at the same time.
 	for _, id := range measurementMetrics {
 		if metric, _ := observationcatalog.Find(id); metric.Group != "wind" {
@@ -243,21 +259,21 @@ func keepActiveWindSpacecraft(series map[string][]observationcatalog.Point) {
 	}
 	for id, points := range series {
 		if metric, _ := observationcatalog.Find(id); metric.Group == "wind" {
-			series[id] = slices.DeleteFunc(points, func(point observationcatalog.Point) bool {
+			series[id] = slices.DeleteFunc(points, func(point measurementPoint) bool {
 				return !strings.EqualFold(point.Spacecraft, active.Spacecraft)
 			})
 		}
 	}
 }
 
-func scanSamples(rows pgx.Rows, add func(string, observationcatalog.Point) error) error {
+func scanSamples(rows pgx.Rows, add func(string, measurementPoint) error) error {
 	defer rows.Close()
 
 	for rows.Next() {
 		var metric, value, quality string
 		var spacecraft *string
 		var receivedAt time.Time
-		var point observationcatalog.Point
+		var point measurementPoint
 		if err := rows.Scan(&metric, &point.SourceProduct, &point.ObservedAt, &receivedAt, &spacecraft, &value, &quality); err != nil {
 			return err
 		}

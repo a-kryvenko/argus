@@ -7,12 +7,13 @@ from clio.db.base import Base
 
 # Import models so Alembic can see their tables in Base.metadata.
 from clio.db.models import (  # noqa: F401
-    donki_poll_status,
     file,
     file_observation,
     measurement,
     normalized_observation,
-    solar_wind_events,
+    observation,
+    raw_observation,
+    raw_snapshot,
 )
 
 run_migrations(

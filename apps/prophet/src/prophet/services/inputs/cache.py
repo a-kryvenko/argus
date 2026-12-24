@@ -1,11 +1,7 @@
-"""Read immutable source objects in memory; write atomic model working files."""
-import hashlib
+"""Write atomic model working files."""
 import os
-from pathlib import Path
 import tempfile
-
-from common.data.datamanager import read_reference
-
+from pathlib import Path
 
 
 def atomic_write(path, content):
@@ -17,10 +13,3 @@ def atomic_write(path, content):
         Path(name).replace(path)
     finally:
         Path(name).unlink(missing_ok=True)
-
-
-def original(reference):
-    content = read_reference(reference.file)
-    if hashlib.sha256(content).hexdigest() != reference.sha256:
-        raise ValueError('Observation checksum differs from its receipt')
-    return content

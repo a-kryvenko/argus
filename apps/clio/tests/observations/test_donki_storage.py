@@ -1,12 +1,11 @@
+import hashlib
 import json
 from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
 
 import pytest
-from clio import solar_wind_events as schemas
 from clio.db.models.file import File
 from clio.db.models.file_observation import FileObservation
-from clio.db.models.solar_wind_events import DonkiPoll, EnlilArrival, SolarWindEvent
+from clio.db.models.raw_snapshot import RawSnapshot
 from clio.ingestion.extras import donki
 from clio.ingestion.utils.file_observations import save
 from sqlalchemy import func, select
@@ -17,13 +16,13 @@ METADATA = {'request_start': NOW-timedelta(days=30), 'request_end': NOW+timedelt
 
 async def record(endpoint, rows, *, minute=0):
     return (await donki.record_poll(endpoint, raw=json.dumps(rows).encode(),
-        observed_at=NOW+timedelta(minutes=minute), metadata=METADATA))
+        observed_at=NOW+timedelta(minutes=minute)))
 
 
 def counts(storage):
     with storage.engine.connect() as connection:
         return tuple(connection.scalar(select(func.count()).select_from(model))
-                     for model in (DonkiPoll, SolarWindEvent, EnlilArrival, FileObservation, File))
+                     for model in (RawSnapshot, FileObservation, File))
 
 
 def cme(identity='cme1', speed=800):
@@ -33,37 +32,27 @@ def cme(identity='cme1', speed=800):
 
 def stored_inputs(storage):
     with storage.engine.connect() as connection:
-        polls = connection.execute(select(DonkiPoll.__table__)).mappings().all()
-        events = connection.scalars(select(SolarWindEvent.data).order_by(SolarWindEvent.endpoint)).all()
-        arrivals = connection.scalars(select(EnlilArrival.data)).all()
-    return SimpleNamespace(
-        polls={row['endpoint']: row for row in polls},
-        events=[schemas.SolarWindEvent.model_validate(event) for event in events],
-        enlil_arrivals=[schemas.EnlilArrivalInput.model_validate(arrival) for arrival in arrivals],
-    )
+        polls = connection.execute(select(RawSnapshot.__table__)).mappings().all()
+    return {row['source']: row for row in polls}
 
 
 @pytest.mark.anyio
 async def test_repeated_identical_polls_do_not_grow_the_database_or_object_store(storage):
-    identities = None
     for minute in range(20):
         (await record('CME', [cme()], minute=minute))
-        assert counts(storage) == (1, 1, 0, 0, 1)
-        with storage.engine.connect() as connection:
-            current = set(connection.execute(select(SolarWindEvent.endpoint, SolarWindEvent.event_id)))
-        identities = current if identities is None else identities
-        assert current == identities
+        assert counts(storage) == (1, 0, 1)
     assert len(storage.objects) == 1
+    assert storage.client.put_object.call_count == 1
     inputs = stored_inputs(storage)
-    assert [e.event_id for e in inputs.events] == ['cme1']
-    assert inputs.polls['CME']['received_at'] == NOW+timedelta(minutes=19)
+    assert inputs['nasa.donki.cme']['changed_at'] == NOW
+    assert inputs['nasa.donki.cme']['received_at'] == NOW+timedelta(minutes=19)
 
 
 @pytest.mark.anyio
 async def test_original_file_is_registered_by_the_poll_only(storage):
     (await record('CME', [cme(), cme('cme2')]))
-    poll = stored_inputs(storage).polls['CME']
-    assert counts(storage) == (1, 2, 0, 0, 1)
+    poll = stored_inputs(storage)['nasa.donki.cme']
+    assert counts(storage) == (1, 0, 1)
     assert storage.files()[0]['id'] == poll['file_id']
 
 
@@ -71,74 +60,37 @@ async def test_original_file_is_registered_by_the_poll_only(storage):
 @pytest.mark.anyio
 async def test_invalid_download_is_rejected_before_upload(storage, raw):
     with pytest.raises(ValueError):
-        (await donki.record_poll('CME', raw=raw, metadata={}))
-    assert not storage.objects and counts(storage) == (0, 0, 0, 0, 0)
+        (await donki.record_poll('CME', raw=raw))
+    assert not storage.objects and counts(storage) == (0, 0, 0)
 
 
 @pytest.mark.anyio
-async def test_only_normalized_data_is_stored_and_reads_need_no_originals(storage, monkeypatch):
-    (await record('CME', [cme()]))
-    with storage.engine.connect() as connection:
-        event = connection.execute(select(SolarWindEvent.data)).scalar_one()
-    assert 'discard-me' not in json.dumps(event)
-    assert event['initial_speed_km_s'] == 800
-    monkeypatch.setattr(donki.datamanager, 'read_file', lambda *a, **k: pytest.fail('Fetched an original'))
-    # Other endpoints also update from normalized rows, without re-reading old raw responses.
-    (await record('HSS', []))
-    inputs = stored_inputs(storage)
-    assert inputs.events[0].initial_speed_km_s == 800
-    assert {endpoint: row['record_count'] for endpoint, row in inputs.polls.items()} == {'CME': 1, 'HSS': 0}
-    assert all('records' not in row for row in inputs.polls.values())
+async def test_unchanged_original_is_available_from_its_file_reference(storage):
+    await record('CME', [cme()])
+    row = stored_inputs(storage)['nasa.donki.cme']
+    file = storage.files(id=row['file_id'])[0]
+    assert storage.objects[file['bucket'], file['key']][0] == json.dumps([cme()]).encode()
+    assert 'records' not in row
 
 
 @pytest.mark.anyio
-async def test_simulation_ids_are_unique_and_endpoint_deletions_preserve_other_contributions(storage):
-    nested = {'link': 'run1', 'modelCompletionTime': '2026-11-03T10:00Z',
-        'estimatedShockArrivalTime': '2026-11-04T12:00Z'}
-    event = cme(speed=900)
-    event['cmeAnalyses'][0]['enlilList'] = [nested]
-    cme_poll = (await record('CME', [event]))
-    simulation_poll = (await record('WSAEnlilSimulations', [nested]))
-    inputs = stored_inputs(storage)
-    assert counts(storage) == (2, 1, 1, 0, 2)
-    assert inputs.enlil_arrivals[0].cme_ids == ['cme1']
-    assert {r.poll_id for r in inputs.enlil_arrivals[0].receipts} == {cme_poll, simulation_poll}
-    (await record('WSAEnlilSimulations', [{**nested, 'estimatedShockArrivalTime': None}], minute=1))
-    inputs = stored_inputs(storage)
-    assert inputs.enlil_arrivals[0].earth_arrival_at is None
-    assert inputs.enlil_arrivals[0].cme_ids == ['cme1']
-    assert counts(storage) == (2, 1, 1, 0, 2)
-    (await record('WSAEnlilSimulations', [], minute=2))
-    inputs = stored_inputs(storage)
-    assert inputs.enlil_arrivals[0].earth_arrival_at is not None  # still present in CME
-    assert len(inputs.enlil_arrivals[0].receipts) == 1
-    (await record('WSAEnlilSimulations', [nested], minute=3))
-    (await record('CME', [], minute=4))
-    inputs = stored_inputs(storage)
-    assert inputs.events == [] and inputs.enlil_arrivals[0].cme_ids == []
-    assert counts(storage) == (2, 0, 1, 0, 2)
-    (await record('WSAEnlilSimulations', [], minute=5))
-    assert counts(storage) == (2, 0, 0, 0, 2)
-
-
-@pytest.mark.anyio
-async def test_corrections_update_ids_and_full_responses_remove_missing_events(storage):
+async def test_corrections_replace_only_the_updated_snapshot(storage):
     (await record('CME', [cme(), cme('cme2')]))
     (await record('HSS', [{'hssID': 'hss1', 'eventTime': '2026-11-02T00:00Z', 'location': 'L1'}]))
     (await record('CME', [cme(speed=1000)], minute=1))
     inputs = stored_inputs(storage)
-    assert {e.event_id: e.initial_speed_km_s for e in inputs.events} == {'cme1': 1000, 'hss1': None}
-    assert counts(storage) == (2, 2, 0, 0, 2)
+    assert inputs['nasa.donki.cme']['checksum'] == hashlib.sha256(json.dumps([cme(speed=1000)]).encode()).hexdigest()
+    assert counts(storage) == (2, 0, 2)
     (await record('CME', [], minute=2))
     inputs = stored_inputs(storage)
-    assert [e.event_id for e in inputs.events] == ['hss1']
-    assert {endpoint: row['record_count'] for endpoint, row in inputs.polls.items()} == {'CME': 0, 'HSS': 1}
-    assert inputs.polls['CME']['received_at'] == NOW+timedelta(minutes=2)
-    assert counts(storage) == (2, 1, 0, 0, 2)
+    assert inputs['nasa.donki.cme']['checksum'] == hashlib.sha256(b'[]').hexdigest()
+    assert inputs['nasa.donki.hss']['received_at'] == NOW
+    assert inputs['nasa.donki.cme']['received_at'] == NOW+timedelta(minutes=2)
+    assert counts(storage) == (2, 0, 2)
 
 
 @pytest.mark.anyio
-async def test_upload_failure_rolls_back_event_changes_deletions_and_success_time(storage, monkeypatch):
+async def test_upload_failure_rolls_back_snapshot_and_success_time(storage, monkeypatch):
     (await record('CME', [cme(), cme('cme2')]))
     def fail(*args, **kwargs):
         raise OSError('S3 unavailable')
@@ -146,19 +98,19 @@ async def test_upload_failure_rolls_back_event_changes_deletions_and_success_tim
     with pytest.raises(OSError):
         (await record('CME', [cme(speed=1000)], minute=1))
     inputs = stored_inputs(storage)
-    assert {e.event_id: e.initial_speed_km_s for e in inputs.events} == {'cme1': 800, 'cme2': 800}
-    assert inputs.polls['CME']['received_at'] == NOW
-    assert counts(storage) == (1, 2, 0, 0, 1)
+    assert len(json.loads(next(iter(storage.objects.values()))[0])) == 2
+    assert inputs['nasa.donki.cme']['received_at'] == NOW
+    assert counts(storage) == (1, 0, 1)
 
 
 @pytest.mark.anyio
 async def test_out_of_order_poll_cannot_replace_newer_data(storage):
-    latest = (await record('CME', [cme(speed=1000)], minute=2))
-    assert (await record('CME', [], minute=1)) == latest
+    await record('CME', [cme(speed=1000)], minute=2)
+    await record('CME', [], minute=1)
     inputs = stored_inputs(storage)
-    assert inputs.events[0].initial_speed_km_s == 1000
-    assert inputs.polls['CME']['received_at'] == NOW+timedelta(minutes=2)
-    assert counts(storage) == (1, 1, 0, 0, 1) and len(storage.objects) == 1
+    assert inputs['nasa.donki.cme']['checksum'] == hashlib.sha256(json.dumps([cme(speed=1000)]).encode()).hexdigest()
+    assert inputs['nasa.donki.cme']['received_at'] == NOW+timedelta(minutes=2)
+    assert counts(storage) == (1, 0, 1) and len(storage.objects) == 1
 
 
 @pytest.mark.anyio
@@ -172,12 +124,12 @@ async def test_legacy_snapshots_are_imported_once_and_removed_without_touching_o
     profile.write_bytes(b'legacy profile')
     (await save(profile, observation='enlil', observed_at=NOW, source_product='noaa.enlil',
         details={'payload': {'points': [{'speed_km_s': 900}]}}))
-    unrelated = (await save(profile, observation='gong', observed_at=NOW, source_product='gong.live'))
+    unrelated = (await save(profile, observation='gong', observed_at=NOW, source_product='gong.archive'))
     assert (await donki.restore_legacy_polls()).status == 'complete'
     (await record('HSS', [], minute=2))
     inputs = stored_inputs(storage)
-    assert inputs.events[0].initial_speed_km_s == 900
-    assert counts(storage) == (2, 1, 0, 1, 3)
+    assert inputs['nasa.donki.cme']['received_at'] == NOW+timedelta(minutes=1)
+    assert counts(storage) == (2, 1, 3)
     with storage.engine.connect() as connection:
         assert connection.execute(select(FileObservation.id)).scalar_one() == unrelated['id']
     assert len(storage.objects) == 5  # originals are preserved; no DB snapshot history remains
@@ -193,8 +145,24 @@ async def test_corrupt_legacy_original_rolls_back_import_and_keeps_existing_rece
     storage.objects[location] = (b'[]', *storage.objects[location][1:])
     with pytest.raises(ValueError, match='checksum'):
         (await donki.restore_legacy_polls())
-    assert counts(storage) == (0, 0, 0, 1, 1) and len(storage.objects) == 1
+    assert counts(storage) == (0, 1, 1) and len(storage.objects) == 1
     # A fresh successful response for that endpoint can recover without its old original.
     (await record('CME', [cme(speed=1000)], minute=1))
     assert (await donki.restore_legacy_polls()).status == 'complete'
-    assert counts(storage) == (1, 1, 0, 0, 1)
+    assert counts(storage) == (1, 0, 1)
+
+
+@pytest.mark.anyio
+async def test_same_response_refreshes_only_received_at(storage):
+    raw = b'[{"activityID":"cme1","startTime":"2026-11-03T12:01Z"}]'
+    await donki.record_poll("CME", raw=raw, observed_at=NOW)
+    before = stored_inputs(storage)
+
+    later = NOW + timedelta(minutes=5)
+    await donki.record_poll("CME", raw=raw, observed_at=later)
+    after = stored_inputs(storage)
+    poll = after["nasa.donki.cme"]
+    assert poll["changed_at"] == NOW
+    assert poll["received_at"] == later
+    assert poll["file_id"] == before["nasa.donki.cme"]["file_id"]
+    assert storage.client.put_object.call_count == 1

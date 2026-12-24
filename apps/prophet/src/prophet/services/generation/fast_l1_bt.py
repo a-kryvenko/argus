@@ -5,10 +5,14 @@ import numpy as np
 import pandas as pd
 
 from prophet.services.generation.fast_l1_model import (
-    HOUR, MAX_TRIGGER_AGE, MINUTE, PRESSURE_FACTOR, _utc_index, _utc_issue,
+    HOUR,
+    MAX_TRIGGER_AGE,
+    MINUTE,
+    PRESSURE_FACTOR,
+    _utc_index,
+    _utc_issue,
 )
 from prophet.services.inputs.l1_geomagnetic import STANDALONE_WIND
-
 
 THRESHOLDS = (5, 10, 15)
 WINDOWS = (5, 30, 60)
@@ -23,14 +27,10 @@ def wind_features(wind, trigger, issue, cutoff):
     clock = _utc_index(wind.index, MINUTE)
     history = wind.set_axis(clock).loc[cutoff - 59 * MINUTE:cutoff]
     values = {}
-    spacecraft = wind.at[trigger.trigger_time, 'spacecraft'] if 'spacecraft' in wind else None
     for metric, (field, receipt) in STANDALONE_WIND.items():
         series = history[field]
         if receipt in history:
             series = series.where(pd.to_datetime(history[receipt], utc=True).le(issue))
-        source = f'{field}_spacecraft'
-        if pd.notna(spacecraft) and source in history:
-            series = series.where(history[source].eq(spacecraft))
         values[metric] = series
     frame = pd.DataFrame(values)
     frame['bs'] = (-frame.bz).clip(lower=0)

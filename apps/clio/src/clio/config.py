@@ -3,6 +3,7 @@
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from clio.ingestion.utils.products import OBSERVATIONS, PRODUCTS
+from clio.observationcatalog import RAW_METRICS
 
 
 class StrictModel(BaseModel):
@@ -26,8 +27,6 @@ class ObservationPolicy(StrictModel):
     backfill_days: int = Field(strict=True, ge=0)
     retention_days: int | None = Field(default=None, strict=True, gt=0)
     resolution_minutes: int = Field(strict=True, gt=0)
-    live_resolution_minutes: int = Field(strict=True, gt=0)
-    poll_minutes: int = Field(strict=True, gt=0)
     freshness_minutes: int = Field(strict=True, gt=0)
 
     @model_validator(mode='after')
@@ -44,7 +43,6 @@ class ObservationPolicy(StrictModel):
 
 
 class SolarWindEvents(StrictModel):
-    poll_minutes: int = Field(default=15, strict=True, gt=0)
     enabled: bool = False
     lookback_days: int = Field(default=30, strict=True, ge=7, le=90)
 
@@ -57,6 +55,8 @@ class Retention(StrictModel):
 class ClioObservations(StrictModel):
     retention: Retention = Field(default_factory=Retention)
     solar_wind_events: SolarWindEvents = Field(default_factory=SolarWindEvents)
+    # Prophet derives solar indices from this many days of hourly GOES means.
+    goes_backfill_days: int = Field(default=0, strict=True, ge=0)
     observations: dict[str, ObservationPolicy]
 
     def numeric_retention_days(self, metric: str) -> int:
@@ -65,14 +65,22 @@ class ClioObservations(StrictModel):
             return self.retention.live_days
         return max(self.retention.live_days, policy.backfill_days, policy.retention_days or 0)
 
+    def raw_retention_days(self, metric: str) -> int:
+        """Published background means can lag their release by more than the live window."""
+        public_id = RAW_METRICS.get(metric, {}).get('id')
+        definition = OBSERVATIONS.get(public_id)
+        if definition is None or definition.coverage != 'latest':
+            return self.retention.live_days
+        return self.numeric_retention_days(public_id)
+
     @model_validator(mode='after')
     def compatible_products(self):
         for metric, policy in self.observations.items():
             if metric not in OBSERVATIONS:
                 raise ValueError(f'{metric}: unknown observation; supported: {", ".join(OBSERVATIONS)}')
             definition = OBSERVATIONS[metric]
-            if definition.kind == 'file' and policy.retention_days is None:
-                raise ValueError(f'{metric}: retention_days is required')
+            if definition.kind == 'file' and policy.retention_days is not None:
+                raise ValueError(f'{metric}: files expire with normalized observations')
             if definition.kind == 'numeric' and policy.retention_days is not None:
                 minimum = max(self.retention.live_days, policy.backfill_days)
                 if policy.retention_days < minimum:
@@ -84,12 +92,9 @@ class ClioObservations(StrictModel):
                     if (product is None or metric not in product.metrics or mode not in product.modes
                             or product.kind != OBSERVATIONS[metric].kind):
                         raise ValueError(f'{metric}: incompatible or unknown {mode} product {name}')
-                    # Live numeric slots group samples by their original timestamps.
-                    if mode == 'live' and product.kind == 'numeric':
-                        continue
-                    resolution = policy.live_resolution_minutes if mode == 'live' else policy.resolution_minutes
-                    if product.slot_minutes and resolution % product.slot_minutes:
-                        raise ValueError(f'{metric}: {mode} resolution must be a multiple of {product.slot_minutes} minutes for {name}')
+                    if (mode == 'historical' and product.slot_minutes
+                            and policy.resolution_minutes % product.slot_minutes):
+                        raise ValueError(f'{metric}: historical resolution must be a multiple of {product.slot_minutes} minutes for {name}')
         return self
 
 

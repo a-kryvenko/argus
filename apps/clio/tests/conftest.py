@@ -56,23 +56,23 @@ def clio_database(database, project_config, monkeypatch):
 
 @pytest.fixture
 def file_database(clio_database, object_store):
-    from clio.db.models.donki_poll_status import DonkiPollStatus
     from clio.db.models.file import File
     from clio.db.models.file_observation import FileObservation
     from clio.db.models.measurement import Measurement
-    from clio.db.models.solar_wind_events import DonkiPoll, EnlilArrival, SolarWindEvent
+    from clio.db.models.observation import Observation
+    from clio.db.models.raw_observation import RawObservation
+    from clio.db.models.raw_snapshot import RawSnapshot
 
     engine, _ = clio_database
     with engine.begin() as connection:
         connection.exec_driver_sql('CREATE SCHEMA clio')
-        for model in (File, FileObservation, Measurement, DonkiPollStatus, DonkiPoll, SolarWindEvent, EnlilArrival):
+        for model in (File, FileObservation, Measurement, Observation, RawSnapshot, RawObservation):
             model.__table__.create(connection)
     return engine
 
 
 @pytest.fixture
 def object_store(monkeypatch, tmp_path):
-    monkeypatch.setenv('S3_PUBLIC_BASE_URL', 'https://media.example.test')
     objects, clock = {}, [datetime(2026, 11, 2, 10, 30, tzinfo=UTC)]
     def put(**kwargs):
         location = kwargs['Bucket'], kwargs['Key']
@@ -115,7 +115,7 @@ def scientific_source(monkeypatch):
 
     import numpy as np
     from astropy.io import fits
-    from clio.providers import sdo as provider
+    from clio.backfill.providers import sdo as provider
     slot = datetime(2026, 11, 2, 10, tzinfo=UTC)
     now = datetime(2026, 11, 2, 10, 30, tzinfo=UTC)
     image = np.full((1024, 1024), 4., np.float32)

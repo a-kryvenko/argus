@@ -6,9 +6,11 @@ from unittest.mock import Mock
 import pytest
 from clio.config import load_observation_config
 from clio.db.locks import ingestion_lock
+from clio.db.models.observation import Observation
 from clio.ingestion.cleanup import cleanup_files
 from clio.ingestion.utils.file_observations import find, save
 from clio.ingestion.utils.products import file_lock
+from sqlalchemy import insert
 
 NOW = datetime(2026, 11, 3, 12, tzinfo=UTC)
 
@@ -25,27 +27,29 @@ async def stored(observation, at, *, content=b'original', variants=False):
 
 
 @pytest.mark.anyio
-async def test_retention_is_per_observation_and_unknown_observations_are_preserved(storage):
+async def test_files_expire_after_their_hours_and_unknown_observations_are_preserved(storage):
     config = load_observation_config()
-    config.observations = {name: config.observations[name] for name in ('aia_171_nrt', 'aia_211_nrt')}
-    config.observations['aia_171_nrt'].retention_days = 1
-    config.observations['aia_211_nrt'].retention_days = 2
-    (await stored('aia_171_nrt', NOW-timedelta(days=1)))
-    (await stored('aia_171_nrt', NOW-timedelta(days=1, seconds=1)))
-    (await stored('aia_211_nrt', NOW-timedelta(days=1, hours=1)))
-    (await stored('unknown', NOW-timedelta(days=10)))
-    report = (await cleanup_files(config, NOW))
-    assert report['aia_171_nrt']['expired'] == 1
-    assert report['aia_211_nrt']['expired'] == 0
-    assert len(await find('aia_171_nrt')) == len(await find('unknown')) == 1
+    metric = 'sdo.aia.171.nrt'
+    expired = NOW - timedelta(days=config.retention.normalized_days, seconds=1)
+    await stored(metric, NOW - timedelta(days=config.retention.normalized_days))
+    referenced = await stored(metric, expired)
+    await stored(metric, expired, content=b'unreferenced')
+    for retired in ('goes', 'aia_193_browse', 'unknown'):
+        await stored(retired, expired)
+    with storage.engine.begin() as connection:
+        connection.execute(insert(Observation).values(
+            observed_at=NOW, metric=metric, value=str(referenced['file_id'])))
+    report = await cleanup_files(config, NOW)
+    assert report == {'expired': 3, 'files_deleted': 3, 'failed': 0}
+    assert len(await find(metric)) == 2
+    assert len(await find('unknown')) == 1
     assert len(storage.objects) == 3
 
 
 @pytest.mark.anyio
 async def test_partial_delete_hides_incomplete_file_and_retries(storage, monkeypatch):
     config = load_observation_config()
-    config.observations = {'gong': config.observations['gong']}
-    row = (await stored('gong', NOW-timedelta(days=90), variants=True))
+    row = (await stored('gong.zqs', NOW-timedelta(days=90), variants=True))
     delete = storage.client.delete_object.side_effect
 
     def fail_original(**kwargs):
@@ -55,22 +59,21 @@ async def test_partial_delete_hides_incomplete_file_and_retries(storage, monkeyp
 
     with monkeypatch.context() as patch:
         patch.setattr(storage.client, 'delete_object', Mock(side_effect=fail_original))
-        assert (await cleanup_files(config, NOW))['gong']['failed'] == 1
-    assert not (await find('gong')) and len(storage.objects) == 1
-    assert (await cleanup_files(config, NOW))['gong']['expired'] == 1
-    assert not (await find('gong')) and not storage.objects
+        assert (await cleanup_files(config, NOW))['failed'] == 1
+    assert not (await find('gong.zqs')) and len(storage.objects) == 1
+    assert (await cleanup_files(config, NOW))['expired'] == 1
+    assert not (await find('gong.zqs')) and not storage.objects
 
 
 @pytest.mark.anyio
 async def test_cleanup_obeys_collection_lock_and_batch_limit(storage):
     config = load_observation_config()
-    config.observations = {'gong': config.observations['gong']}
     for day in (90, 91):
-        (await stored('gong', NOW-timedelta(days=day)))
-    async with ingestion_lock(file_lock('gong.live')):
-        assert (await cleanup_files(config, NOW))['gong']['busy']
-    assert (await cleanup_files(config, NOW, max_files=1))['gong']['expired'] == 1
-    assert len(await find('gong')) == 1
+        (await stored('gong.zqs', NOW-timedelta(days=day)))
+    async with ingestion_lock(file_lock('gong.archive')):
+        assert (await cleanup_files(config, NOW))['busy']
+    assert (await cleanup_files(config, NOW, max_files=1))['expired'] == 1
+    assert len(await find('gong.zqs')) == 1
 
 
 @pytest.mark.anyio
@@ -87,7 +90,7 @@ async def test_retry_publishes_file_independently_of_metadata(storage, monkeypat
     path = tmp_path / 'original.fits'
     path.write_bytes(b'original')
     metadata = {'file_state': 'deleting'}
-    options = {'observation': 'gong', 'observed_at': NOW, 'source_product': 'gong.live', 'details': metadata}
+    options = {'observation': 'gong', 'observed_at': NOW, 'source_product': 'gong.archive', 'details': metadata}
 
     with monkeypatch.context() as patch:
         patch.setattr(storage.client, 'put_object', Mock(side_effect=OSError('S3 unavailable')))

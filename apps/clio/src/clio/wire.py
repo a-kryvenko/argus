@@ -2,17 +2,14 @@
 
 from typing import Literal
 
+from common.data.files import FileReference
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, create_model
 
 from clio.observation_files import RawObservationFile
-from clio.observationcatalog import HOURLY_HISTORY_METRICS
-from clio.sdo_browse import SDOBrowseCatalog
-from clio.solar_wind_events import (
-    DonkiEndpoint,
-    EnlilArrivalInput,
-    EventInputs,
-    SolarWindEvent,
-    SourcePoll,
+from clio.observationcatalog import (
+    DONKI_ENDPOINTS,
+    HOURLY_HISTORY_METRICS,
+    HOURLY_MODEL_METRICS,
 )
 
 
@@ -64,7 +61,7 @@ class HistoryTime(WireModel):
 HistoryPoint = create_model(
     'HistoryPoint',
     __base__=HistoryTime,
-    **{metric: (float | None, None) for metric in HOURLY_HISTORY_METRICS},
+    **{metric: (float | None, None) for metric in (*HOURLY_HISTORY_METRICS, *HOURLY_MODEL_METRICS)},
 )
 
 
@@ -73,26 +70,22 @@ class History(WireModel):
     points: list[HistoryPoint]
 
 
-class PollAttempt(WireModel):
+class SourcePoll(WireModel):
+    endpoint: Literal[*DONKI_ENDPOINTS]
     received_at: AwareDatetime
-    error: str | None
-    last_success_at: AwareDatetime | None
+    sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+    file: FileReference
 
 
-class EventInputsResponse(EventInputs):
-    model_config = ConfigDict(extra='forbid')
-
-    schema_version: Literal[2]
+class EventInputsResponse(WireModel):
+    schema_version: Literal[5]
+    read_at: AwareDatetime
     polls: list[SourcePoll]
-    events: list[SolarWindEvent]
-    enlil_arrivals: list[EnlilArrivalInput]
-    latest_attempts: dict[DonkiEndpoint, PollAttempt]
 
 
 CONTRACTS = {
     'files': Success[list[RawObservationFile]],
     'solar-wind-events': EventInputsResponse,
-    'sdo': Success[SDOBrowseCatalog],
     'history': Success[History],
     'latest': Success[Latest],
     'operational': Success[dict[str, OperationalSeries]],

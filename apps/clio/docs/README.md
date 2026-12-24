@@ -3,19 +3,25 @@
 Sources and policies: [project.yaml](../../../configs/project.yaml).
 `./argus observations` serves the table at `http://127.0.0.1:8765`. Use `--output FILE` for an HTML snapshot.
 
-- `sources.live` / `sources.historical`: products in priority order; an empty list disables that mode.
-- `retention_days`: file retention; `backfill_days`: historical recovery window, no longer than retention.
-- `freshness_minutes`: maximum source observation age; `poll_minutes`: worker interval.
-- `resolution_minutes` / `live_resolution_minutes`: historical/live sampling intervals. NRT FITS intervals must be multiples of its native hour.
+- `sources.historical`: backfill products in priority order; an empty list disables backfill.
+- `sources.live`: scout products in priority order; must match `catalog.json`, which normalization uses.
+- `backfill_days`: historical recovery window; `goes_backfill_days`: the same for hourly GOES means.
+- `retention.live_days` applies to raw samples; `retention.normalized_days` applies to hourly values and their FITS files.
+- `freshness_minutes`: maximum source observation age.
+- `resolution_minutes`: historical sampling interval. NRT FITS intervals must be multiples of its native hour.
 
-Sampling intervals, polling and backfill windows are required; file policies also require explicit retention.
-
-SDO products use `aia_094_nrt`, `aia_094_browse`, etc. NRT recovery uses the same dated NRT source; browse has no history. Missing source timestamps produce unknown freshness.
-Originals and derivatives live in S3; PostgreSQL stores file references and observation metadata.
+SDO products use `aia_094_nrt`, etc. Recovery uses the same dated NRT source.
+Originals live in S3; PostgreSQL stores file references and observation metadata.
 `GET /internal/v1/files?observation=aia_171_nrt&start=…&end=…` returns stored originals for a file observation.
 Files are downloaded to `tmp`, uploaded to S3, recorded in `file_observation`, then removed from `tmp`.
 
-`clio` serves authenticated HTTP; `clio-worker` runs collection, backfill, normalization and cleanup.
+`clio` serves authenticated HTTP; `clio-worker` runs Ouroboros continuously and schedules hourly normalization and cleanup.
+Scouts poll every minute and skip busy slots. Warmup runs backfill once, then normalizes.
+Hourly normalization reads `raw_observations` and writes `observations` by raw metric and closed UTC hour.
+`value` holds the mean of valid samples or the `files.id` of the first valid FITS in that hour.
+The API reads `observations` for history and files, and `raw_observations` for the latest and minute values.
+Backfill fills missing hours, or missing raw samples for metrics finer than an hour. `measurement` and `normalized_observation` are no longer updated.
+To recover gaps manually, run `./argus compose run --rm clio-worker python -m clio.backfill.main`.
 Health: `/health/ready`. Logs: `./argus logs clio`.
 
 [Setup](../../../README_DEPLOY.md#local-development) · [Commands](../../../docs/commands.md#clio)

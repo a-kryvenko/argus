@@ -2,7 +2,7 @@ from unittest.mock import Mock
 
 import numpy as np
 import pandas as pd
-from clio.providers import spdf
+from clio.backfill.providers import spdf
 
 
 def test_cdf_fill_and_invalid_values_are_masked_before_hourly_selection():

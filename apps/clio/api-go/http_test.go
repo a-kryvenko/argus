@@ -64,7 +64,7 @@ func TestLatest(t *testing.T) {
 		"bz":  {ObservedAt: at, Value: &bz, SourceProduct: "swpc.rtsw_mag", Spacecraft: "DSCOVR", ReceivedAt: &at},
 		"dst": {ObservedAt: at, Value: &dst},
 	}}
-	response := request(newHandler(db, "secret", ""), latestPath+"?metrics=n,bz,%20dst,bz", "bEaReR secret")
+	response := request(newHandler(db, "secret"), latestPath+"?metrics=n,bz,%20dst,bz", "bEaReR secret")
 	if response.Code != http.StatusOK || response.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("unexpected response: %d %s", response.Code, response.Body)
 	}
@@ -95,7 +95,7 @@ func TestHourlyHistory(t *testing.T) {
 	db := &stubReader{historyPoints: []map[string]any{{
 		"time": apiTime{at}, "v": &value, "wind_time_basis": "l1",
 	}}}
-	handler := newHandler(db, "secret", "")
+	handler := newHandler(db, "secret")
 	response := request(handler, historyPath+dates+"&metrics=v", "Bearer secret")
 	want := `{"success":true,"data":{"interval":"1h","points":[{"time":"2026-11-24T00:00:00Z","v":400.5,"wind_time_basis":"l1"}]},"error":null}` + "\n"
 	if response.Code != http.StatusOK || response.Body.String() != want {
@@ -124,7 +124,7 @@ func TestHourlyHistory(t *testing.T) {
 	} {
 		t.Run(query, func(t *testing.T) {
 			db := &stubReader{}
-			response := request(newHandler(db, "secret", ""), historyPath+query, "Bearer secret")
+			response := request(newHandler(db, "secret"), historyPath+query, "Bearer secret")
 			if response.Code != http.StatusUnprocessableEntity || db.selected != nil {
 				t.Fatalf("invalid request reached history reader: %d %s", response.Code, response.Body)
 			}
@@ -140,7 +140,7 @@ func TestOperationalObservations(t *testing.T) {
 	db := &stubReader{operationalPoints: map[string][]observationcatalog.Point{
 		"v": {{ObservedAt: at, Value: &value, SourceProduct: "swpc.rtsw_plasma", Spacecraft: "DSCOVR", ReceivedAt: &received}},
 	}}
-	handler := newHandler(db, "secret", "")
+	handler := newHandler(db, "secret")
 	response := request(handler, path+"?metrics=v,%20xrs_b,v,kp&max_age_minutes=12", "Bearer secret")
 	if response.Code != http.StatusOK || response.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("unexpected response: %d %s", response.Code, response.Body)
@@ -177,7 +177,7 @@ func TestOperationalObservations(t *testing.T) {
 		"max_age_minutes=527041", "metrics=unknown"} {
 		t.Run(query, func(t *testing.T) {
 			db := &stubReader{}
-			response := request(newHandler(db, "secret", ""), path+"?"+query, "Bearer secret")
+			response := request(newHandler(db, "secret"), path+"?"+query, "Bearer secret")
 			if response.Code != http.StatusUnprocessableEntity || db.selected != nil {
 				t.Fatalf("invalid request reached the reader: %d %s", response.Code, response.Body)
 			}
@@ -199,6 +199,7 @@ func TestStatusCodes(t *testing.T) {
 		{name: "removed series route", path: "/internal/v1/observations/series", status: http.StatusNotFound},
 		{name: "removed model inputs route", path: "/internal/v1/observations/model-inputs", status: http.StatusNotFound},
 		{name: "removed observation status route", path: "/internal/v1/observations/status", status: http.StatusNotFound},
+		{name: "removed SDO images route", path: "/internal/v1/observations/sdo", status: http.StatusNotFound},
 		{name: "ready", path: "/health/ready", status: 200},
 		{name: "not ready", path: "/health/ready", status: 503, errorCode: "NOT_READY", dbError: errors.New("database offline")},
 		{name: "missing configured token", path: latestPath, status: 503, errorCode: "NOT_READY"},
@@ -212,7 +213,7 @@ func TestStatusCodes(t *testing.T) {
 		{name: "storage failure", path: latestPath, token: "secret", auth: "Bearer secret", status: 503, errorCode: "NOT_READY", dbError: errors.New("database offline")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			response := request(newHandler(&stubReader{err: tc.dbError}, tc.token, ""), tc.path, tc.auth)
+			response := request(newHandler(&stubReader{err: tc.dbError}, tc.token), tc.path, tc.auth)
 			if response.Code != tc.status {
 				t.Fatalf("status = %d, want %d", response.Code, tc.status)
 			}

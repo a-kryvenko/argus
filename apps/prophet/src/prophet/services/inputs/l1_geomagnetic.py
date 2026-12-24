@@ -4,7 +4,12 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pandas as pd
 
-from prophet.services.inputs.observations import _kp_start, _usable_value, read_hourly_history, read_resource
+from prophet.services.inputs.observations import (
+    _kp_start,
+    _usable_value,
+    read_hourly_history,
+    read_resource,
+)
 
 MINUTE = timedelta(minutes=1)
 WIND_HISTORY = timedelta(hours=4)
@@ -117,28 +122,24 @@ def prepare_l1_wind_history(payload: dict, as_of: datetime) -> pd.DataFrame:
     for metric, product in WIND_PRODUCTS.items():
         points = _contract(payload, metric, 'measurement', 60)
         for at, receipt, point in _known_points(points, start, cutoff, MINUTE):
-            spacecraft = point.get('spacecraft')
             value = point['value']
             # Hourly archive rows can share a timestamp with a native L1 sample.
             if (at.second or at.microsecond or point.get('source_product') != product
-                    or not isinstance(spacecraft, str) or not spacecraft.strip() or not _usable_wind(metric, value)):
+                    or not _usable_wind(metric, value)):
                 continue
-            rows.append((at, metric, float(value), spacecraft.strip().casefold(), receipt))
-    samples = pd.DataFrame(rows, columns=['l1_time', 'metric', 'value', 'spacecraft', 'received_at'])
+            rows.append((at, metric, float(value), receipt))
+    samples = pd.DataFrame(rows, columns=['l1_time', 'metric', 'value', 'received_at'])
     samples['l1_time'] = pd.to_datetime(samples.l1_time, utc=True)
     samples['received_at'] = pd.to_datetime(samples.received_at, utc=True)
-    grouped = samples.groupby('l1_time')
     values = samples.pivot(index='l1_time', columns='metric', values='value')
     wind = values.reindex(index=clock, columns=list(WIND_PRODUCTS)).astype(float)
-    coherent = wind.notna().all(axis=1) & grouped.spacecraft.nunique().reindex(clock, fill_value=0).eq(1)
-    wind = wind.where(coherent, axis=0).rename_axis(columns=None)
-    wind['received_at'] = grouped.received_at.max().reindex(clock).where(coherent)
-    wind['spacecraft'] = grouped.spacecraft.first().reindex(clock).where(coherent)
+    complete = wind.notna().all(axis=1)
+    wind = wind.where(complete, axis=0).rename_axis(columns=None)
+    wind['received_at'] = samples.groupby('l1_time').received_at.max().reindex(clock).where(complete)
     for metric, (value, receipt) in STANDALONE_WIND.items():
         native = samples.loc[samples.metric.eq(metric)].set_index('l1_time').reindex(clock)
         wind[value] = native['value'].astype(float)
         wind[receipt] = native['received_at']
-        wind[f'{value}_spacecraft'] = native['spacecraft']
     return wind
 
 

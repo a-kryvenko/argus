@@ -1,4 +1,4 @@
 - `apps/clio/src/clio/` owns live source collection, backfill, and normalization, along with observation and database writing.
-- `apps/clio/src/clio/providers` contains external observation providers realizations.
+- `apps/clio/src/clio/ouroboros/scouts` collects live sources; `apps/clio/src/clio/backfill/providers` loads archives.
 - `apps/clio/api-go/` serves stored observations to Prophet and API over versioned HTTP. Prophet also reads original-file references. Collection runs in the worker.
 - Keep database access within Clio's database. Use `packages/common` as the sole internal package dependency.

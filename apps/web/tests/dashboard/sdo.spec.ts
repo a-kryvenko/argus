@@ -1,36 +1,32 @@
 import { test, expect, type Page } from '@playwright/test';
-import { mockSDO, sdoChannels, sdoFixture } from '../fixtures/sdo';
+import { mockSDO, sdoChannels } from '../fixtures/sdo';
 import { captureScreenshot } from './screenshot';
 
-async function mock(page: Page, assets: Record<string, { asset_id: string; urls: Record<string, string> }> = sdoFixture()) {
+const nasaSrcSet = (channel: string, sizes: number[], version: string) => sizes.map(size =>
+  `https://sdo.gsfc.nasa.gov/assets/img/latest/latest_${size}_${channel.padStart(4, '0')}.jpg?v=${encodeURIComponent(version)} ${size}w`).join(', ');
+
+async function mock(page: Page, generatedAt = () => '2026-10-30T12:00:00Z') {
   await mockSDO(page);
   await page.route('**/api/v1/summary', route => route.fulfill({ json: { success: true, error: null, data: {
-    generated_at: '2026-10-30T12:00:00Z', cme_events: [], cme_events_available: true, sdo_images: assets,
+    generated_at: generatedAt(), cme_events: [], cme_events_available: true,
     observations: Object.fromEntries(['plasma', 'geo', 'hmf', 'radio'].map(group => [group, { title: group, items: [] }])),
   } } }));
 }
 
-test('public images load directly from media storage without the image API', async ({ page }) => {
-  const assets = Object.fromEntries(Object.entries(sdoFixture()).map(([channel, image]) => [channel, {
-    asset_id: image.asset_id,
-    urls: Object.fromEntries(['jpg', 'webp'].flatMap(format => [128, 256, 512, 1024, 2048, 4096].map(size =>
-      [format === 'jpg' && size === 4096 ? 'jpg.original' : `${format}.${size}`,
-        `https://media.argussun.com/images/AIA/${Number(channel)}/202610301230/${format === 'jpg' && size === 4096 ? 'original' : size}.${format}`]))),
-  }]));
-  const requests: string[] = [];
-  page.on('request', request => requests.push(request.url()));
-  await page.route('https://media.argussun.com/**', route => route.fulfill({ contentType: 'image/svg+xml',
-    body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="orange"/></svg>' }));
-  await mock(page, assets);
+test('thumbnails and large images load directly from NASA', async ({ page }) => {
+  await mock(page);
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Open AIA 193 Å' })).toBeVisible();
-  await expect.poll(() => requests.some(url => url.startsWith('https://media.argussun.com/'))).toBe(true);
-  await page.getByRole('button', { name: 'Open AIA 193 Å' }).click();
-  await expect(page.getByRole('dialog').locator('img')).toHaveAttribute('srcset', /https:\/\/media.argussun.com\/.*original.jpg 4096w/);
-  expect(requests.some(url => url.includes('/api/v1/sdo/images/'))).toBe(false);
+  const strip = page.getByRole('group', { name: 'SDO AIA channels' });
+  for (const channel of sdoChannels) {
+    await expect(strip.getByRole('button', { name: `Open AIA ${channel} Å` }).locator('img'))
+      .toHaveAttribute('srcset', nasaSrcSet(channel, [256, 512], '2026-10-30T12:00:00Z'));
+  }
+  await strip.getByRole('button', { name: 'Open AIA 193 Å' }).click();
+  await expect(page.getByRole('dialog').locator('img'))
+    .toHaveAttribute('srcset', nasaSrcSet('193', [1024, 2048, 4096], '2026-10-30T12:00:00Z'));
 });
 
-test('nine AIA thumbnails stay in one row on desktop and mobile with JPEG fallback', async ({ page }) => {
+test('nine AIA thumbnails stay in one row on desktop and mobile', async ({ page }) => {
   await mock(page);
   await page.goto('/');
   const strip = page.getByRole('group', { name: 'SDO AIA channels' });
@@ -41,12 +37,6 @@ test('nine AIA thumbnails stay in one row on desktop and mobile with JPEG fallba
     const positions = await strip.getByRole('button').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().y));
     expect(new Set(positions).size).toBe(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  }
-  for (const channel of sdoChannels) {
-    const picture = strip.getByRole('button', { name: `Open AIA ${channel} Å` }).locator('picture');
-    await expect(picture.locator('source')).toHaveAttribute('type', 'image/webp');
-    await expect(picture.locator('source')).toHaveAttribute('srcset', /\/128.webp 128w, .*\/256.webp 256w, .*\/512.webp 512w/);
-    await expect(picture.locator('img')).toHaveAttribute('srcset', /\/128.jpg 128w, .*\/256.jpg 256w, .*\/512.jpg 512w/);
   }
   await captureScreenshot(page, { path: 'test-results/sdo-mobile.png', fullPage: true });
 });
@@ -60,14 +50,13 @@ test('large images and direct NASA movies load only after user actions; Escape r
   await page.goto('/');
   const button = page.getByRole('button', { name: 'Open AIA 131 Å' });
   await expect(button).toBeEnabled();
-  expect(requested.some(url => /\/(1024|2048|4096|original)\.(webp|jpg)/.test(url))).toBe(false);
+  expect(requested.some(url => /\/latest_(1024|2048|4096)_/.test(url))).toBe(false);
   expect(requested.some(url => url.endsWith('.mp4'))).toBe(false);
   await button.click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('heading', { name: 'SDO · AIA 131 Å' })).toBeVisible();
-  await expect.poll(() => requested.some(url => /\/(1024|2048|4096)\.webp/.test(url))).toBe(true);
-  await expect(dialog.locator('img')).toHaveAttribute('srcset', /\/original.jpg 4096w/);
+  await expect.poll(() => requested.some(url => /\/latest_(1024|2048|4096)_0131\.jpg/.test(url))).toBe(true);
   expect(requested.some(url => url.endsWith('.mp4'))).toBe(false);
   await captureScreenshot(page, { path: 'test-results/sdo-viewer.png', fullPage: true });
   await dialog.getByRole('button', { name: 'Play 48h' }).click();
@@ -261,26 +250,17 @@ test('summary polling pauses throughout video download and viewing, then resumes
   await expect.poll(() => reads).toBe(2);
 });
 
-test('one missing SDO channel hides the whole block without hiding observations', async ({ page }) => {
-  const assets = sdoFixture();
-  delete assets['094'];
-  await mock(page, assets);
-  await page.goto('/');
-  await expect(page.getByRole('region', { name: 'Current conditions', exact: true })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'SDO AIA', exact: true })).toHaveCount(0);
-});
-
 test('a failed thumbnail hides the whole SDO block', async ({ page }) => {
   await mock(page);
-  await page.route('http://localhost:8333/argus-public/images/AIA/131/**', route => route.fulfill({ status: 404 }));
-  const failed = page.waitForResponse(response => response.url().includes('/argus-public/images/') && response.status() === 404);
+  await page.route('https://sdo.gsfc.nasa.gov/assets/img/latest/latest_*_0131.jpg*', route => route.fulfill({ status: 404 }));
+  const failed = page.waitForResponse(response => response.url().includes('_0131.jpg') && response.status() === 404);
   await page.goto('/');
   await failed;
   await expect(page.getByRole('region', { name: 'Current conditions', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'SDO AIA', exact: true })).toHaveCount(0);
 });
 
-test('an open page periodically discovers new hourly images', async ({ page }) => {
+test('an open page periodically loads new images', async ({ page }) => {
   await page.clock.install();
   let reads = 0;
   const requests: string[] = [];
@@ -289,12 +269,15 @@ test('an open page periodically discovers new hourly images', async ({ page }) =
     if (path === '/api/v1/summary') reads++;
     if (path.startsWith('/api/v1/')) requests.push(path);
   });
-  await mock(page);
+  let generatedAt = '2026-10-30T12:00:00Z';
+  await mock(page, () => generatedAt);
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Open AIA 094 Å' })).toBeEnabled();
   expect(reads).toBe(1);
   expect(requests.filter(path => !path.startsWith('/api/v1/forecasts/'))).toEqual(['/api/v1/summary']);
+  generatedAt = '2026-10-30T12:05:00Z';
   await page.clock.fastForward(5 * 60 * 1000);
   await expect.poll(() => reads).toBe(2);
-  await expect(page.getByRole('button', { name: 'Open AIA 094 Å' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Open AIA 094 Å' }).locator('img'))
+    .toHaveAttribute('srcset', nasaSrcSet('094', [256, 512], generatedAt));
 });

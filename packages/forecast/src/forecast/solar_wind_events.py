@@ -1,7 +1,6 @@
 """Experimental solar-wind event forecasts and their observed inputs."""
 from itertools import pairwise
 from typing import Literal
-from uuid import UUID
 
 from pydantic import (
     AwareDatetime,
@@ -14,7 +13,7 @@ from pydantic import (
 
 
 class ArrivalSourceReceipt(BaseModel):
-    poll_id: UUID
+    endpoint: str | None = None  # Older reports omit the endpoint.
     sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
     received_at: AwareDatetime
 
@@ -131,7 +130,6 @@ class CMEEnsembleForecast(BaseModel):
     forecast_id: str
     model_version: Literal['argus-dbem-v1'] = 'argus-dbem-v1'
     cme_id: str
-    source_poll_id: UUID
     source_sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
     analysis_sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
     available_at: AwareDatetime
@@ -158,6 +156,13 @@ class CMEEnsembleForecast(BaseModel):
     speed_q90_km_s: FiniteFloat | None = Field(default=None, gt=0)
     earth_distance_at_median_km: FiniteFloat | None = Field(default=None, gt=0)
     potential_interaction_ids: list[str] = Field(default_factory=list)
+
+    @model_validator(mode='before')
+    @classmethod
+    def read_legacy_ensemble(cls, data: object) -> object:
+        if isinstance(data, dict) and 'source_poll_id' in data:
+            return {key: value for key, value in data.items() if key != 'source_poll_id'}
+        return data
 
     @model_validator(mode='after')
     def consistent_ensemble(self):

@@ -19,7 +19,7 @@ NOW = datetime(2026, 10, 13, 12, 5, tzinfo=UTC)
 
 
 def poll(endpoint, rows, received=NOW):
-    return SourcePoll(endpoint=endpoint, poll_id=uuid4(), received_at=received,
+    return SourcePoll(endpoint=endpoint, received_at=received,
         sha256=hashlib.sha256(json.dumps(rows).encode()).hexdigest(),
         request_start=NOW-timedelta(days=30), request_end=NOW+timedelta(days=1), records=rows)
 
@@ -31,7 +31,7 @@ def simulation(ids=('cme1',), arrival='2026-10-14T12:00Z', completed='2026-10-13
 
 
 def source(*polls):
-    # Prophet receives normalized events from Clio, independently of raw provider parsing.
+    # Exercise the forecast independently of raw provider parsing.
     events = []
     for p in polls:
         if p.endpoint == 'WSAEnlilSimulations':
@@ -233,4 +233,5 @@ def test_unchanged_donki_response_freshness_uses_last_successful_check(failed):
     status = forecast(inputs).source_status['CME']
     assert status['state'] == 'available'
     assert status['age_hours'] == .25
-    assert status['poll_id'] == str(snapshot.polls[0].poll_id)
+    assert 'poll_id' not in status
+    assert status['sha256'] == snapshot.polls[0].sha256

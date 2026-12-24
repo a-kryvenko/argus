@@ -14,9 +14,9 @@ arrival forecasts and state the exclusion.
 
 ## Dataflow
 
-Clio stores versioned DONKI/ENLIL receipts, hashes and normalized causal event inputs.
-Prophet freezes inputs and publishes releases. Runtime algorithms and bundled CME
-models live in private `forecast-core`; training/validation live in private notebooks.
+Clio keeps the latest successful JSON response per DONKI endpoint in private S3.
+Prophet verifies each SHA-256, counts records, parses events, merges ENLIL predictions by simulation
+and freezes the resulting inputs for each release. Models live in `forecast-core`.
 
 Clio's `collect enlil` job archives compact NOAA NetCDF L1 profiles
 from `noaa-wsa-enlil-pds.s3.amazonaws.com`, retaining creation, modification and local
@@ -26,9 +26,11 @@ Units: proton-equivalent mass density in cm⁻³; velocity magnitude in km/s.
 
 ## Operation
 
-Migrate Clio before updating Prophet (`20261014_enlil_profile` required).
-Older snapshots without normalized event inputs are rejected; the speed background
-remains available with CME context marked unavailable.
+Deploy Prophet with the matching `forecast-core` and read access to Clio’s private originals. Stop old Clio
+writers before applying `20261223_drop_snapshot_poll_id` and switching the API to schema 5.
+Downgrading to schema 4 generates fresh poll IDs. After downgrade to schema 3, run a successful DONKI poll to restore request metadata
+before rolling back further. `solar_wind_event`, `enlil_arrival` and `donki_poll_status` keep their rows but are no longer updated;
+rolling back past `20261127_split_file_observations` can lose old arrivals.
 
 The approved CME model ships inside the private wheel/Prophet image; changing it
 requires rebuilding Prophet. Optional `data/models/<model>.joblib` overrides must

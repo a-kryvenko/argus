@@ -1,430 +1,37 @@
 {
   "$defs": {
-    "ArrivalSourceReceipt": {
+    "FileReference": {
       "properties": {
-        "poll_id": {
+        "bucket": {
+          "title": "Bucket",
+          "type": "string"
+        },
+        "id": {
           "format": "uuid",
-          "title": "Poll Id",
+          "title": "Id",
           "type": "string"
         },
-        "received_at": {
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "timestamp": {
           "format": "date-time",
-          "title": "Received At",
-          "type": "string"
-        },
-        "sha256": {
-          "pattern": "^[0-9a-f]{64}$",
-          "title": "Sha256",
+          "title": "Timestamp",
           "type": "string"
         }
       },
       "required": [
-        "poll_id",
-        "sha256",
-        "received_at"
+        "id",
+        "timestamp",
+        "bucket",
+        "key"
       ],
-      "title": "ArrivalSourceReceipt",
-      "type": "object"
-    },
-    "EnlilArrivalInput": {
-      "additionalProperties": false,
-      "description": "External model output supplied by Clio, before Prophet's forecast policy.",
-      "properties": {
-        "available_at": {
-          "format": "date-time",
-          "title": "Available At",
-          "type": "string"
-        },
-        "cme_ids": {
-          "items": {
-            "type": "string"
-          },
-          "title": "Cme Ids",
-          "type": "array"
-        },
-        "duration_hours": {
-          "anyOf": [
-            {
-              "exclusiveMinimum": 0,
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Duration Hours"
-        },
-        "earth_arrival_at": {
-          "anyOf": [
-            {
-              "format": "date-time",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Earth Arrival At"
-        },
-        "glancing_blow": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Glancing Blow"
-        },
-        "invalid_reason": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Invalid Reason"
-        },
-        "minor_impact": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Minor Impact"
-        },
-        "model_completed_at": {
-          "format": "date-time",
-          "title": "Model Completed At",
-          "type": "string"
-        },
-        "receipts": {
-          "items": {
-            "$ref": "#/$defs/ArrivalSourceReceipt"
-          },
-          "title": "Receipts",
-          "type": "array"
-        },
-        "simulation_id": {
-          "title": "Simulation Id",
-          "type": "string"
-        },
-        "source_url": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Source Url"
-        }
-      },
-      "required": [
-        "simulation_id",
-        "available_at",
-        "model_completed_at"
-      ],
-      "title": "EnlilArrivalInput",
-      "type": "object"
-    },
-    "PollAttempt": {
-      "additionalProperties": false,
-      "properties": {
-        "error": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Error"
-        },
-        "last_success_at": {
-          "anyOf": [
-            {
-              "format": "date-time",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Last Success At"
-        },
-        "received_at": {
-          "format": "date-time",
-          "title": "Received At",
-          "type": "string"
-        }
-      },
-      "required": [
-        "received_at",
-        "error",
-        "last_success_at"
-      ],
-      "title": "PollAttempt",
-      "type": "object"
-    },
-    "SolarWindEvent": {
-      "additionalProperties": false,
-      "properties": {
-        "arrival_at": {
-          "anyOf": [
-            {
-              "format": "date-time",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Arrival At"
-        },
-        "arrival_method": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Arrival Method"
-        },
-        "arrival_model": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Arrival Model"
-        },
-        "arrival_receipts": {
-          "items": {
-            "$ref": "#/$defs/ArrivalSourceReceipt"
-          },
-          "title": "Arrival Receipts",
-          "type": "array"
-        },
-        "arrival_target": {
-          "anyOf": [
-            {
-              "const": "Earth",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Arrival Target"
-        },
-        "arrival_window_end": {
-          "anyOf": [
-            {
-              "format": "date-time",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Arrival Window End"
-        },
-        "arrival_window_start": {
-          "anyOf": [
-            {
-              "format": "date-time",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Arrival Window Start"
-        },
-        "available_at": {
-          "format": "date-time",
-          "title": "Available At",
-          "type": "string"
-        },
-        "duration_hours": {
-          "anyOf": [
-            {
-              "exclusiveMinimum": 0,
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Duration Hours"
-        },
-        "event_id": {
-          "title": "Event Id",
-          "type": "string"
-        },
-        "glancing_blow": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Glancing Blow"
-        },
-        "initial_speed_km_s": {
-          "anyOf": [
-            {
-              "exclusiveMinimum": 0,
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Initial Speed Km S"
-        },
-        "kind": {
-          "enum": [
-            "cme",
-            "hss",
-            "interplanetary_shock",
-            "solar_wind_disturbance"
-          ],
-          "title": "Kind",
-          "type": "string"
-        },
-        "minor_impact": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Minor Impact"
-        },
-        "model_completed_at": {
-          "anyOf": [
-            {
-              "format": "date-time",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Model Completed At"
-        },
-        "observed_at": {
-          "anyOf": [
-            {
-              "format": "date-time",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Observed At"
-        },
-        "simulation_id": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Simulation Id"
-        },
-        "source": {
-          "enum": [
-            "DONKI",
-            "DONKI/WSA-ENLIL",
-            "ARGUS"
-          ],
-          "title": "Source",
-          "type": "string"
-        },
-        "source_ids": {
-          "items": {
-            "type": "string"
-          },
-          "title": "Source Ids",
-          "type": "array"
-        },
-        "source_url": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Source Url"
-        },
-        "status": {
-          "enum": [
-            "detected",
-            "predicted_hit",
-            "no_predicted_hit",
-            "prediction_elapsed",
-            "observed"
-          ],
-          "title": "Status",
-          "type": "string"
-        }
-      },
-      "required": [
-        "event_id",
-        "kind",
-        "status",
-        "source",
-        "available_at"
-      ],
-      "title": "SolarWindEvent",
+      "title": "FileReference",
       "type": "object"
     },
     "SourcePoll": {
+      "additionalProperties": false,
       "properties": {
         "endpoint": {
           "enum": [
@@ -436,37 +43,12 @@
           "title": "Endpoint",
           "type": "string"
         },
-        "poll_id": {
-          "format": "uuid",
-          "title": "Poll Id",
-          "type": "string"
+        "file": {
+          "$ref": "#/$defs/FileReference"
         },
         "received_at": {
           "format": "date-time",
           "title": "Received At",
-          "type": "string"
-        },
-        "record_count": {
-          "anyOf": [
-            {
-              "minimum": 0,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Record Count"
-        },
-        "request_end": {
-          "format": "date-time",
-          "title": "Request End",
-          "type": "string"
-        },
-        "request_start": {
-          "format": "date-time",
-          "title": "Request Start",
           "type": "string"
         },
         "sha256": {
@@ -477,11 +59,9 @@
       },
       "required": [
         "endpoint",
-        "poll_id",
         "received_at",
         "sha256",
-        "request_start",
-        "request_end"
+        "file"
       ],
       "title": "SourcePoll",
       "type": "object"
@@ -489,35 +69,6 @@
   },
   "additionalProperties": false,
   "properties": {
-    "enlil_arrivals": {
-      "items": {
-        "$ref": "#/$defs/EnlilArrivalInput"
-      },
-      "title": "Enlil Arrivals",
-      "type": "array"
-    },
-    "events": {
-      "items": {
-        "$ref": "#/$defs/SolarWindEvent"
-      },
-      "title": "Events",
-      "type": "array"
-    },
-    "latest_attempts": {
-      "additionalProperties": {
-        "$ref": "#/$defs/PollAttempt"
-      },
-      "propertyNames": {
-        "enum": [
-          "CME",
-          "WSAEnlilSimulations",
-          "HSS",
-          "IPS"
-        ]
-      },
-      "title": "Latest Attempts",
-      "type": "object"
-    },
     "polls": {
       "items": {
         "$ref": "#/$defs/SourcePoll"
@@ -531,7 +82,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": 2,
+      "const": 5,
       "title": "Schema Version",
       "type": "integer"
     }
@@ -539,10 +90,7 @@
   "required": [
     "schema_version",
     "read_at",
-    "polls",
-    "events",
-    "enlil_arrivals",
-    "latest_attempts"
+    "polls"
   ],
   "title": "EventInputsResponse",
   "type": "object"

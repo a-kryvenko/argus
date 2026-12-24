@@ -1,201 +1,167 @@
-import asyncio
 from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from uuid import UUID
 
-import pandas as pd
 import pytest
-from clio.config import ClioObservations
+from clio.backfill.providers import sdo
+from clio.config import ClioObservations, load_observation_config
 from clio.db.models.measurement import Measurement
-from clio.db.models.normalized_observation import NormalizedObservation
-from clio.ingestion import normalize as service
-from clio.ingestion.normalize import (
-    normalize_measurements,
-    upsert_normalized_observations,
-)
-from clio.observationcatalog import NORMALIZED_METRICS
+from clio.db.models.observation import Observation
+from clio.db.models.raw_observation import RawObservation
+from clio.ingestion.cleanup import cleanup
+from clio.ingestion.normalize import WIND_BASIS, refresh_normalized_observations
+from clio.observationcatalog import HOURLY_MODEL_METRICS, RAW_METRICS, RAW_SOURCES
+from clio.ouroboros._storage import save_observations
+from sqlalchemy import insert, select
 
-RETIRED_INDICES = {'s10', 'm10', 'y10'}
-
-
-@pytest.fixture
-def storage(monkeypatch):
-    session = SimpleNamespace(execute=AsyncMock(), commit=AsyncMock())
-    context = AsyncMock()
-    context.__aenter__.return_value = session
-    monkeypatch.setattr(service, "get_db_session", lambda: context)
-    return session, context
+HOUR = datetime(2026, 11, 2, 10, tzinfo=UTC)
+NOW = HOUR + timedelta(hours=1, minutes=5)
+CONFIG = ClioObservations(observations={})
 
 
-def _measurement_rows(timestamp: datetime, offset: float = 0) -> list[dict]:
-    return [
-        {
-            "observed_at": timestamp,
-            "metric": metric,
-            "value": index + offset,
-            "source_product": "swpc.rtsw_plasma" if metric in ('v', 'n', 't') else "swpc.rtsw_mag",
-        }
-        for index, metric in enumerate(NORMALIZED_METRICS)
-    ]
+def sample(minute, value, metric="wind.v", quality="good", source="swpc.rtsw.plasma", received=NOW):
+    return RawObservation(
+        observed_at=HOUR + timedelta(minutes=minute), received_at=received,
+        metric=metric, value=str(value), quality=quality, source=source,
+    )
 
 
-def test_normalize_measurements_builds_hourly_wide_rows() -> None:
-    start = datetime(2026, 8, 30, tzinfo=UTC)
-    measurements = pd.DataFrame([
-        *_measurement_rows(start),
-        *_measurement_rows(start + timedelta(hours=2), offset=2),
+def observations(engine):
+    with engine.connect() as conn:
+        return conn.execute(select(Observation.observed_at, Observation.metric, Observation.value)
+                            .where(Observation.metric != WIND_BASIS)
+                            .order_by(Observation.observed_at, Observation.metric)).all()
+
+
+def wind_bases(engine):
+    with engine.connect() as conn:
+        return conn.scalars(select(Observation.value).where(Observation.metric == WIND_BASIS)).all()
+
+
+@pytest.mark.anyio
+async def test_hourly_means_are_independent_and_replayable(file_database):
+    await save_observations([
+        sample(0, 100), sample(59, 300),
+        sample(5, 400, quality="bad"), sample(6, "NaN"), sample(7, "inf"), sample(8, ""),
+        sample(15, 500, received=NOW + timedelta(hours=1)),
+        sample(60, 700), sample(3, -5, metric="geo.dst"), sample(-1, 0),
     ])
-
-    result = normalize_measurements(measurements)
-
-    assert list(result.columns) == ["observed_at", *NORMALIZED_METRICS, "wind_time_basis"]
-    assert list(result["observed_at"]) == [start, start + timedelta(hours=2)]
-    assert result.bx.tolist() == [0, 2]
-
-
-def test_normalize_measurements_requires_every_metric() -> None:
-    timestamp = datetime(2026, 8, 30, tzinfo=UTC)
-    measurements = pd.DataFrame(_measurement_rows(timestamp))
-    measurements = measurements[measurements["metric"] != "dst"]
-
-    result = normalize_measurements(measurements)
-
-    assert result.empty
-
-
-def test_model_preparation_uses_closed_mean_and_carries_only_previous_indices():
-    start = datetime(2026, 8, 30, tzinfo=UTC)
-    later = start + timedelta(hours=2)
-    rows = _measurement_rows(start)
-    rows += [
-        {**row, 'value': 7.}
-        for row in _measurement_rows(start + timedelta(hours=1))
-        if row['metric'] not in ('kp', 'ap', 'f10_7')
+    report = await refresh_normalized_observations(CONFIG, NOW)
+    assert report.details["processed_hours"] == 2
+    assert observations(file_database) == [
+        (HOUR - timedelta(hours=1), "wind.v", "0.0"),
+        (HOUR, "geo.dst", "-5.0"), (HOUR, "wind.v", "200.0"),
     ]
-    rows += [{'metric': 'v', 'observed_at': start + timedelta(minutes=30), 'value': 404.,
-              'source_product': 'swpc.rtsw_plasma'}]
-    rows += _measurement_rows(later, offset=50.)
-    result = normalize_measurements(pd.DataFrame(rows), now=later + timedelta(minutes=5))
-    assert result.observed_at.tolist() == [start, start + timedelta(hours=1)]
-    assert result.v.tolist() == [203.5, 7.]
-    assert result.kp.tolist() == [6., 6.]
+    await save_observations([sample(0, 160)])
+    await refresh_normalized_observations(CONFIG, NOW)
+    assert observations(file_database)[-1] == (HOUR, "wind.v", "230.0")
+    with file_database.connect() as conn:
+        assert conn.scalar(select(Measurement.id)) is None
 
 
-def test_daily_flux_prefers_configured_source_without_looking_ahead():
-    start = datetime(2026, 8, 30, tzinfo=UTC)
-    rows = [
-        {**row, 'source_product': 'swpc.rtsw_mag'}
-        for hour in (1, 3)
-        for row in _measurement_rows(start + timedelta(hours=hour))
-        if row['metric'] != 'f10_7'
-    ]
-    for source, hour, value in [('backup', 0, 120.), ('primary', 2, 130.),
-                                ('backup', 3, 140.), ('disabled', 3, 150.)]:
-        rows.append({'metric': 'f10_7', 'source_product': source, 'value': value,
-                     'observed_at': start + timedelta(hours=hour)})
-    result = normalize_measurements(pd.DataFrame(rows), priorities={'f10_7': ['primary', 'backup']})
-    assert result.f10_7.tolist() == [120., 130.]
+@pytest.mark.anyio
+async def test_an_hour_uses_only_its_highest_priority_usable_source(file_database):
+    primary, fallback = "usgs.dst.1m", "swpc.dst.1h"
+    await save_observations([
+        sample(0, -20, "geo.dst", source=fallback),
+        sample(10, -30, "geo.dst", source=primary), sample(20, -40, "geo.dst", source=primary),
+    ])
+    await refresh_normalized_observations(CONFIG, NOW)
+    assert observations(file_database) == [(HOUR, "geo.dst", "-35.0")]
+    later = NOW + timedelta(minutes=1)
+    await save_observations([
+        sample(minute, value, "geo.dst", quality="bad", source=primary, received=later)
+        for minute, value in ((10, -30), (20, -40))
+    ])
+    await refresh_normalized_observations(CONFIG, later)
+    assert observations(file_database) == [(HOUR, "geo.dst", "-20.0")]
 
 
-def test_database_models_match_narrow_and_wide_storage_contracts() -> None:
-    assert set(Measurement.__table__.columns.keys()) == {
-        "id",
-        "metric",
-        "value",
-        "observed_at",
-        "source_product",
-        "received_at",
-        "quality",
-        "spacecraft",
-    }
-    assert set(NormalizedObservation.__table__.columns.keys()) == {
-        "observed_at",
-        *NORMALIZED_METRICS,
-        "wind_time_basis",
-    }
+def test_catalog_priorities_follow_the_collection_policy():
+    policies = load_observation_config().observations
+    for definition in RAW_METRICS.values():
+        if definition["id"] in HOURLY_MODEL_METRICS:
+            continue
+        products = [RAW_SOURCES[source] for source in definition["sources"]]
+        live = policies[definition["id"]].sources.live
+        assert products[:len(live)] == live
 
 
-def test_legacy_calibrated_indices_are_not_published_as_observations():
-    start = datetime(2026, 9, 5, tzinfo=UTC)
-    rows = [*_measurement_rows(start), *_measurement_rows(start + timedelta(hours=2))]
-    rows.extend({'metric': name, 'observed_at': start, 'value': 100, 'source_product': 'legacy'}
-                for name in RETIRED_INDICES)
-    result = normalize_measurements(pd.DataFrame(rows))
-    assert len(result) == 2
-    assert RETIRED_INDICES.isdisjoint(result.columns)
-    assert result.loc[:, list(NORMALIZED_METRICS)].notna().all().all()
+@pytest.mark.anyio
+async def test_latest_quality_can_invalidate_and_restore_an_hour(file_database):
+    for minute, quality in enumerate(["good", "bad", "good"]):
+        now = NOW + timedelta(minutes=minute)
+        await save_observations([sample(10, 4, quality=quality, received=now)])
+        await refresh_normalized_observations(CONFIG, now)
+        expected = [] if quality == "bad" else [(HOUR, "wind.v", "4.0")]
+        assert observations(file_database) == expected
+        assert wind_bases(file_database) == ([] if quality == "bad" else ["l1"])
 
 
-def test_solar_only_measurements_do_not_create_core_observations():
-    frame = pd.DataFrame([{
-        "observed_at": datetime(2026, 9, 5, tzinfo=UTC), "metric": "s10", "value": 100, "source_product": "legacy",
-    }])
-    assert normalize_measurements(frame).empty
+@pytest.mark.anyio
+async def test_live_wind_replaces_a_whole_archived_hour(file_database):
+    archived = {WIND_BASIS: "near_earth", "wind.v": "500", "wind.bz": "-9", "geo.dst": "-20"}
+    with file_database.begin() as conn:
+        conn.execute(insert(Observation), [
+            {"observed_at": HOUR, "metric": metric, "value": value} for metric, value in archived.items()
+        ])
+    await save_observations([sample(0, 400)])
+    await refresh_normalized_observations(CONFIG, NOW)
+    assert observations(file_database) == [(HOUR, "geo.dst", "-20"), (HOUR, "wind.v", "400.0")]
+    assert wind_bases(file_database) == ["l1"]
 
 
-def test_refresh_writes_hours_and_returns_count_without_rereading_history(monkeypatch, storage):
-    now = datetime(2026, 9, 5, 2, 45, tzinfo=UTC)
-    hour = now.replace(minute=0) - timedelta(hours=1)
-    stored = pd.DataFrame([*_measurement_rows(hour - timedelta(hours=1)), *_measurement_rows(hour)])
-    load = AsyncMock(return_value=stored)
-    monkeypatch.setattr(service, "load_measurements", load)
-    session, context = storage
-    config = ClioObservations(observations={})
-
-    fetch = Mock(side_effect=AssertionError("refresh must not fetch"))
-    monkeypatch.setattr('requests.sessions.Session.request', fetch)
-    result = asyncio.run(service.refresh_normalized_observations(config, now))
-    load.assert_awaited_once_with(session, now - timedelta(days=62), until=now + timedelta(microseconds=1),
-        source_products=['omni.hourly', 'soho.plasma_hourly', 'ace.plasma_hourly', 'swpc.rtsw_plasma',
-                         'swpc.rtsw_mag', 'swpc.kp_1m', 'usgs.dst3_1m', 'swpc.kp', 'swpc.dst', 'swpc.f107', 'gfz.f107',
-                         'celestrak.f107', 'celestrak.f107_archive'], metrics=NORMALIZED_METRICS)
-    assert result.status == 'complete'
-    assert result.details['processed_hours'] == 2
-    repair, write = session.execute.await_args_list
-    assert repair.args[0].is_delete
-    assert write.args[0].is_insert
-    fetch.assert_not_called()
-    session.commit.assert_awaited_once()
-    context.__aenter__.assert_awaited_once()
-    context.__aexit__.assert_awaited_once()
+@pytest.mark.anyio
+async def test_unusable_live_samples_keep_archived_values(file_database):
+    archived = {WIND_BASIS: "near_earth", "wind.v": "500", "wind.bz": "-9", "geo.dst": "-20"}
+    with file_database.begin() as conn:
+        conn.execute(insert(Observation), [
+            {"observed_at": HOUR, "metric": metric, "value": value} for metric, value in archived.items()
+        ])
+    # The speed was usable before the archive filled this hour; Dst never was.
+    await save_observations([
+        sample(0, 400, received=NOW - timedelta(minutes=1)), sample(0, 400, quality="bad"),
+        sample(0, -30, "geo.dst", quality="bad", source="swpc.dst.1h"),
+    ])
+    await refresh_normalized_observations(CONFIG, NOW)
+    assert observations(file_database) == [
+        (HOUR, "geo.dst", "-20"), (HOUR, "wind.bz", "-9"), (HOUR, "wind.v", "500")]
+    assert wind_bases(file_database) == ["near_earth"]
 
 
-def test_empty_refresh_reports_partial_after_reconciling_invalid_hours(monkeypatch, storage):
-    monkeypatch.setattr(service, 'load_measurements', AsyncMock(return_value=pd.DataFrame(
-        columns=['metric', 'value', 'observed_at', 'source_product'])))
-    session, context = storage
-    config = ClioObservations(observations={})
-    report = asyncio.run(service.refresh_normalized_observations(config))
-    assert report.status == 'partial'
-    assert report.details['processed_hours'] == 0
-    session.execute.assert_awaited_once()
-    assert session.execute.await_args.args[0].is_delete
-    session.commit.assert_awaited_once()
-    context.__aexit__.assert_awaited_once()
+@pytest.mark.anyio
+async def test_hourly_sdo_stores_original_once_and_expires_it(storage, scientific_source):
+    metric = "sdo.aia.171.nrt"
+    await save_observations([sample(0, sdo.observation_url("171", HOUR), metric)])
+    for _ in range(2):
+        await refresh_normalized_observations(CONFIG, NOW)
+    [file] = storage.files()
+    assert observations(storage.engine) == [(HOUR, metric, str(file["id"]))]
+    assert storage.objects[file["bucket"], file["key"]][0] == scientific_source.content
+    scientific_source.download.assert_called_once()
+    await cleanup(CONFIG, NOW + timedelta(days=10))
+    assert storage.files(id=UUID(observations(storage.engine)[0].value))
+    await cleanup(CONFIG, NOW + timedelta(days=61))
+    assert not observations(storage.engine)
+    assert not storage.objects
+    assert not storage.files()
 
 
-def test_normalized_upsert_writes_only_current_model_inputs():
-    frame = pd.DataFrame(_measurement_rows(datetime(2026, 9, 5, tzinfo=UTC)))
-    normalized = normalize_measurements(frame)
-    session = SimpleNamespace(execute=AsyncMock())
-    asyncio.run(upsert_normalized_observations(session, normalized))
-    statement = session.execute.call_args.args[0]
-    parameters = statement.compile().params
-    assert all(f"{name}_m0" in parameters for name in NORMALIZED_METRICS)
-    assert all(f"{name}_m0" not in parameters for name in RETIRED_INDICES)
+@pytest.mark.anyio
+@pytest.mark.parametrize("card", ["QUALITY", "WAVELNTH"])
+async def test_failed_file_does_not_block_numbers_or_publish_a_reference(storage, scientific_source, card):
+    from io import BytesIO
 
+    from astropy.io import fits
 
-def test_model_preparation_uses_configured_retention(monkeypatch, storage):
-    now = datetime(2026, 10, 27, tzinfo=UTC)
-    config = ClioObservations(observations={}, retention={'normalized_days': 8})
-    load = AsyncMock(return_value=pd.DataFrame(columns=['metric', 'value', 'observed_at', 'source_product']))
-    monkeypatch.setattr(service, 'load_measurements', load)
-    assert asyncio.run(service.refresh_normalized_observations(config, now)).status == 'partial'
-    assert load.call_args.args[1] == now - timedelta(days=10)
-    assert 'omni.hourly' in load.call_args.kwargs['source_products']
-
-
-def test_normalization_requires_source_provenance():
-    frame = pd.DataFrame(columns=['metric', 'value', 'observed_at'])
-    with pytest.raises(ValueError, match='source_product'):
-        normalize_measurements(frame)
+    image, metadata, original = scientific_source.download.return_value
+    output = BytesIO()
+    with fits.open(BytesIO(original)) as hdus:
+        hdus[0].header[card] = None
+        hdus.writeto(output)
+    scientific_source.download.return_value = image, metadata, output.getvalue()
+    await save_observations([sample(0, sdo.observation_url("171", HOUR), "sdo.aia.171.nrt"), sample(0, 2)])
+    result = await refresh_normalized_observations(CONFIG, NOW)
+    assert result.status == "partial"
+    assert result.failures[0].target == "sdo.aia.171.nrt"
+    assert observations(storage.engine) == [(HOUR, "wind.v", "2.0")]
+    assert not storage.objects

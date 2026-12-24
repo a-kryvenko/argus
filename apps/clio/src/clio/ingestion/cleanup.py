@@ -4,17 +4,21 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 
 from common.data import datamanager
-from sqlalchemy import and_, delete, or_, select, update
+from sqlalchemy import String, and_, case, cast, delete, or_, select, update
 
 from clio.db.locks import ingestion_lock
 from clio.db.models.file import File
 from clio.db.models.file_observation import FileObservation, FileState
 from clio.db.models.measurement import Measurement
-from clio.db.models.normalized_observation import NormalizedObservation
+from clio.db.models.observation import Observation
+from clio.db.models.raw_observation import RawObservation
 from clio.db.session import get_db_session
+from clio.ingestion.hourly_files import HOURLY_LOCK
 from clio.ingestion.report import Failure, JobReport, JobStatus
 from clio.ingestion.utils.file_observations import file_is_referenced
-from clio.ingestion.utils.products import OBSERVATIONS, PRODUCTS, file_lock
+from clio.ingestion.utils.products import GONG_LANE, OBSERVATIONS, PRODUCTS, SDO_LANE
+from clio.ingestion.utils.slots import floor_slot
+from clio.observationcatalog import FILE_METRICS, RAW_METRICS
 
 logger = logging.getLogger(__name__)
 MAX_FILE_DELETIONS = 1000
@@ -37,13 +41,18 @@ async def cleanup(config, now: datetime) -> JobReport:
         live = await session.execute(delete(Measurement).where(
             Measurement.source_product.in_(products),
             expired))
-        normalized = await session.execute(delete(NormalizedObservation).where(
-            NormalizedObservation.observed_at < now - timedelta(days=config.retention.normalized_days)))
+        cutoff = floor_slot(now, 60) - timedelta(days=config.retention.live_days)
+        longer = {metric: floor_slot(now, 60) - timedelta(days=days) for metric in RAW_METRICS
+                  if (days := config.raw_retention_days(metric)) > config.retention.live_days}
+        if longer:
+            cutoff = case(longer, value=RawObservation.metric, else_=cutoff)
+        await session.execute(delete(RawObservation).where(RawObservation.observed_at < cutoff))
+        normalized = await session.execute(delete(Observation).where(
+            Observation.observed_at < floor_slot(now, 60) - timedelta(days=config.retention.normalized_days)))
         await session.commit()
     
     files = await cleanup_files(config, now)
-    failures = [Failure(observation, f"{report['failed']} file deletions failed")
-                for observation, report in files.items() if report['failed']]
+    failures = [Failure('files', f"{files['failed']} file deletions failed")] if files['failed'] else []
     return JobReport(
         JobStatus.PARTIAL if failures else JobStatus.COMPLETE,
         failures=failures,
@@ -51,12 +60,21 @@ async def cleanup(config, now: datetime) -> JobReport:
     )
 
 
-async def expire_files(observation, cutoff, *, max_files, upload_cutoff):
+async def expire_files(cutoff, *, max_files, upload_cutoff):
     counts = {'expired': 0, 'files_deleted': 0, 'failed': 0}
+    selected = and_(
+        # GOES samples and browse images are no longer collected as files.
+        or_(FileObservation.observation.in_(['goes', *FILE_METRICS]),
+            FileObservation.observation.regexp_match('^aia_[0-9]+_browse$')),
+        ~select(Observation.id).where(
+            Observation.metric == FileObservation.observation,
+            Observation.value == cast(FileObservation.file_id, String),
+        ).exists(),
+    )
     async with get_db_session(keep_connection=False) as session:
         rows = (await session.execute(select(FileObservation.id, FileObservation.file_id, FileObservation.details,
             File.bucket, File.key).join(File, File.id == FileObservation.file_id)
-            .where(FileObservation.observation == observation,
+            .where(selected,
                    or_(FileObservation.state == FileState.DELETING,
                        and_(FileObservation.state == FileState.UPLOADING, File.timestamp < upload_cutoff),
                        and_(FileObservation.state == FileState.READY, FileObservation.observed_at < cutoff)))
@@ -89,22 +107,10 @@ async def expire_files(observation, cutoff, *, max_files, upload_cutoff):
 
 
 async def cleanup_files(config, now, *, max_files=MAX_FILE_DELETIONS):
-    policies = []
-    for observation, policy in config.observations.items():
-        definition = OBSERVATIONS[observation]
-        if definition.kind != 'file':
-            continue
-        locks = {file_lock(source, historical=mode == 'historical')
-                 for source in {*policy.sources.live, *policy.sources.historical}
-                 for mode in PRODUCTS[source].modes}
-        policies.append((observation, policy.retention_days, sorted(locks)))
-    report = {}
-    for observation, days, locks in policies:
-        async with ingestion_lock(*locks) as acquired:
-            if not acquired:
-                report[observation] = {'busy': True, 'expired': 0, 'files_deleted': 0, 'failed': 0}
-                continue
-            report[observation] = await expire_files(
-                observation, now-timedelta(days=days), max_files=max_files, upload_cutoff=now-timedelta(hours=1),
-            )
-    return report
+    async with ingestion_lock(HOURLY_LOCK, GONG_LANE.lock, SDO_LANE.lock) as acquired:
+        if not acquired:
+            return {'busy': True, 'expired': 0, 'files_deleted': 0, 'failed': 0}
+        return await expire_files(
+            now-timedelta(days=config.retention.normalized_days),
+            max_files=max_files, upload_cutoff=now-timedelta(hours=1),
+        )

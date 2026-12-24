@@ -3,12 +3,13 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pandas as pd
 import pytest
-
 from prophet.services.inputs.l1_geomagnetic import (
-    WIND_PRODUCTS, prepare_l1_geomagnetic_indices, prepare_l1_wind_history,
-    read_normalized_indices, read_operational_wind,
+    WIND_PRODUCTS,
+    prepare_l1_geomagnetic_indices,
+    prepare_l1_wind_history,
+    read_normalized_indices,
+    read_operational_wind,
 )
-
 
 AS_OF = datetime(2026, 11, 26, 12, 0, 20, tzinfo=UTC)
 HOUR = timedelta(hours=1)
@@ -16,7 +17,7 @@ MINUTE = timedelta(minutes=1)
 
 
 def series(basis, seconds, points):
-    return dict(time_basis=basis, resolution_seconds=seconds, aggregation='source', points=points)
+    return {'time_basis': basis, 'resolution_seconds': seconds, 'aggregation': 'source', 'points': points}
 
 
 def point(at, value, *, receipt=AS_OF, **details):
@@ -26,12 +27,12 @@ def point(at, value, *, receipt=AS_OF, **details):
 def test_operational_reader_requests_the_four_hour_minute_window():
     end = AS_OF.replace(second=0)
     oldest = end - 4 * HOUR
-    values = dict(v=481.5, n=4.5, bx=-2, by=2, bz=-6, bt=7)
+    values = {'v': 481.5, 'n': 4.5, 'bx': -2, 'by': 2, 'bz': -6, 'bt': 7}
     data = {metric: series('measurement', 60, [
-        point(oldest, values[metric], source_product=source, spacecraft='DSCOVR'),
-        point(end, values[metric], source_product=source, spacecraft='DSCOVR'),
+        point(oldest, values[metric], source_product=source),
+        point(end, values[metric], source_product=source),
     ]) for metric, source in WIND_PRODUCTS.items()}
-    data['v']['points'].insert(0, point(oldest, 720., source_product='omni.hourly', spacecraft='DSCOVR'))
+    data['v']['points'].insert(0, point(oldest, 720., source_product='omni.hourly'))
 
     def respond(request):
         assert request.url.path == '/internal/v1/observations/operational'
@@ -74,24 +75,21 @@ def test_normalized_index_reader_preserves_values_at_aligned_starts():
     assert list(dst.items()) == [(kp_stamp, 0), (dst_stamp, -12.5)]
 
 
-def test_live_l1_solar_wind_uses_only_complete_causal_spacecraft_vectors():
+def test_live_l1_solar_wind_uses_only_complete_causal_vectors():
     end = AS_OF.replace(second=0)
     usable = end - 2 * MINUTE
     late = end - MINUTE
-    mixed = end - 3 * MINUTE
     archive = end - 4 * MINUTE
     flagged = end - 5 * MINUTE
 
-    values = dict(v=481.5, n=4.5, bx=-2, by=2, bz=-6, bt=7)
+    values = {'v': 481.5, 'n': 4.5, 'bx': -2, 'by': 2, 'bz': -6, 'bt': 7}
     data = {}
     for metric, source in WIND_PRODUCTS.items():
-        def sample(at, *, receipt=AS_OF, spacecraft='DSCOVR', product=source, quality=None):
-            return point(at, values[metric], receipt=receipt, source_product=product,
-                         spacecraft=spacecraft, quality=quality)
+        def sample(at, *, receipt=AS_OF, product=source, quality=None, value=values[metric]):
+            return point(at, value, receipt=receipt, source_product=product, quality=quality)
         data[metric] = series('measurement', 60, [
             sample(usable, receipt=AS_OF if metric == 'bz' else end),
             sample(late, receipt=AS_OF + MINUTE if metric == 'bz' else AS_OF),
-            sample(mixed, spacecraft='ACE' if metric == 'v' else 'DSCOVR'),
             sample(archive, product='omni.hourly' if metric == 'bx' else source),
             sample(flagged, quality='flagged' if metric == 'n' else None),
             sample(end),
@@ -99,14 +97,12 @@ def test_live_l1_solar_wind_uses_only_complete_causal_spacecraft_vectors():
     wind = prepare_l1_wind_history(data, AS_OF)
 
     assert len(wind) == 240 and wind.index.max() == late
-    complete = wind[[*WIND_PRODUCTS, 'received_at', 'spacecraft', 'plasma_speed', 'plasma_received_at']].dropna()
+    complete = wind[[*WIND_PRODUCTS, 'received_at', 'plasma_speed', 'plasma_received_at']].dropna()
     assert list(complete.index) == [usable]
-    assert complete.loc[usable].to_dict() == dict(v=481.5, n=4.5, bx=-2., by=2., bz=-6., bt=7.,
-                                                 received_at=AS_OF, spacecraft='dscovr',
-                                                 plasma_speed=481.5, plasma_received_at=end)
-    assert wind.at[mixed, 'mag_bt'] == 7.
-    assert wind.at[mixed, 'mag_bt_spacecraft'] == 'dscovr'
-    assert wind.at[mixed, 'plasma_density'] == 4.5
+    assert complete.loc[usable].to_dict() == {
+        **values, 'received_at': AS_OF, 'plasma_speed': 481.5, 'plasma_received_at': end}
+    assert wind.at[flagged, 'mag_bt'] == 7.
+    assert pd.isna(wind.at[flagged, 'plasma_density'])
     assert pd.isna(wind.at[late, 'mag_bz'])
 
 
@@ -118,15 +114,15 @@ def test_standalone_plasma_speed_keeps_its_own_receipt_clock():
     receipt = end - MINUTE
     data = {metric: series('measurement', 60, []) for metric in WIND_PRODUCTS}
     data['v']['points'] = [
-        point(earlier, 460., receipt=receipt, spacecraft='DSCOVR', source_product=WIND_PRODUCTS['v']),
-        point(late, 420., receipt=AS_OF + MINUTE, spacecraft='DSCOVR', source_product=WIND_PRODUCTS['v']),
-        point(archive, 410., spacecraft='DSCOVR', source_product='omni.hourly'),
-        point(end, 515., spacecraft='DSCOVR', source_product=WIND_PRODUCTS['v']),
+        point(earlier, 460., receipt=receipt, source_product=WIND_PRODUCTS['v']),
+        point(late, 420., receipt=AS_OF + MINUTE, source_product=WIND_PRODUCTS['v']),
+        point(archive, 410., source_product='omni.hourly'),
+        point(end, 515., source_product=WIND_PRODUCTS['v']),
     ]
     wind = prepare_l1_wind_history(data, AS_OF)
 
     assert len(wind) == 240
-    assert wind[list(WIND_PRODUCTS) + ['received_at', 'spacecraft']].isna().all(axis=None)
+    assert wind[list(WIND_PRODUCTS) + ['received_at']].isna().all(axis=None)
     assert wind.plasma_speed.dropna().to_dict() == {earlier: 460.}
     assert wind.plasma_received_at.dropna().to_dict() == {earlier: receipt}
 

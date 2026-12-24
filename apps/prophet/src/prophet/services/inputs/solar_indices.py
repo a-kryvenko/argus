@@ -1,33 +1,52 @@
-"""Prophet derives model inputs exclusively from Clio's recorded originals."""
-import io
+"""Estimate S10, M10 and Y10 from Clio's hourly GOES means."""
 import logging
+from datetime import timedelta
 
 import numpy as np
 import pandas as pd
-
 from common.config import get_config
 from forecast.observation_inputs import SourceMeasurement
 
-from prophet.services.inputs.cache import original
-from prophet.services.inputs.observations import apply_solar_measurements
+from prophet.services.inputs.observations import read_hourly_history
 
 logger = logging.getLogger(__name__)
+HISTORY_DAYS = 35
+BACKGROUND = 'goes_xray_background'
 
 
-def solar_measurements(records, as_of):
+def read_goes_history(client, url, token, as_of):
+    from forecast_core.data_pipelines.solar_indices import REQUIRED_GOES_COLUMNS
+
+    # The first day needs the background of the day before it.
+    start = as_of.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=HISTORY_DAYS + 1)
+    metrics = [name for name in REQUIRED_GOES_COLUMNS if name not in ('timestamp', 'goes_euvs_quality_valid')]
+    return read_hourly_history(client.get, url, token, start, as_of, metrics)
+
+
+def goes_samples(points):
+    """Place each hourly mean at the middle of its hour, with the preceding UTC day's X-ray background."""
+    samples = pd.DataFrame(points)
+    hours = pd.to_datetime(samples.time, utc=True)
+    background = pd.to_numeric(samples[BACKGROUND]).groupby(hours.dt.floor('D')).first()
+    samples[BACKGROUND] = (hours.dt.floor('D') - pd.Timedelta(days=1)).map(background)
+    return samples.assign(timestamp=hours + pd.Timedelta(minutes=30), goes_euvs_quality_valid=True)
+
+
+def solar_measurements(points, as_of):
     """Calibrate source samples here; absence never fabricates an index."""
-    from forecast_core.data_pipelines.solar_indices import load_solar_index_calibrations
-    from forecast_core.data_pipelines.solar_indices import extract_solar_indices
-    from forecast_core.data_pipelines.solar_indices import extract_solar_index_observations
+    from forecast_core.data_pipelines.solar_indices import (
+        extract_solar_index_observations,
+        extract_solar_indices,
+        load_solar_index_calibrations,
+    )
     config = get_config()
     setting = config.models_registry.get('models', {}).get('solar_index_calibration', {})
-    if not setting.get('calibration_path') or not records:
+    if not setting.get('calibration_path') or not points:
         return []
     try:
         calibration = load_solar_index_calibrations(config.workdir / setting['calibration_path'])
-        samples = pd.concat(records, ignore_index=True)
-        samples['timestamp'] = pd.to_datetime(samples.timestamp, utc=True)
-        samples = samples.loc[samples.timestamp.le(as_of)].drop_duplicates('timestamp', keep='last').sort_values('timestamp')
+        samples = goes_samples(points)
+        samples = samples.loc[samples.timestamp.le(as_of)].sort_values('timestamp')
         completed = samples.loc[samples.timestamp.lt(pd.Timestamp(as_of).floor('D'))]
         rows = []
         if not completed.empty:
@@ -45,27 +64,3 @@ def solar_measurements(records, as_of):
     except (OSError, ValueError, KeyError, TypeError, RuntimeError):
         logger.exception('Solar indices unavailable: Prophet calibration failed')
         return []
-
-
-def select_sources(inputs):
-    """Select the latest stored GOES frame per source and day."""
-    refs = sorted(inputs.files, key=lambda r: (r.observed_at, r.file.timestamp))
-    # One most-recently received live frame per day, plus completed-day archives.
-    selected_goes = {}
-    for ref in refs:
-        if ref.observation == 'goes':
-            selected_goes[(ref.source_product, ref.observed_at.date())] = ref
-    return sorted(selected_goes.values(), key=lambda r: r.file.timestamp)
-
-
-def enrich_inputs(inputs):
-    """Keep optional-product failures isolated; model policies enforce coverage."""
-    goes = []
-    for ref in select_sources(inputs):
-        try:
-            content = original(ref)
-            goes.append(pd.read_json(io.StringIO(content.decode()), orient='records').assign(goes_euvs_quality_valid=True))
-        except (OSError, ValueError, KeyError, TypeError, RuntimeError):
-            logger.exception('Cannot prepare %s model inputs from %s', ref.observation, ref.sha256)
-    apply_solar_measurements(inputs, solar_measurements(goes, inputs.as_of) if goes else [])
-    return inputs

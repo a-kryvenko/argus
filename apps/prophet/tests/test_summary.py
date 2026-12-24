@@ -64,7 +64,6 @@ def install_sources(monkeypatch, tmp_path):
     monkeypatch.setattr(charts, 'datetime', Clock)
     monkeypatch.setattr(charts, 'get_config', lambda: SimpleNamespace(data_root=tmp_path))
     monkeypatch.setattr(charts, 'load_config', lambda: SimpleNamespace(summary=SummarySettings(critical_levels=LEVELS)))
-    monkeypatch.setattr(charts, 'read_sdo_images', Mock(return_value={}))
     monkeypatch.setattr(charts, 'read_event_forecast', AsyncMock(return_value=None))
     monkeypatch.setenv('S3_PUBLIC_BASE_URL', 'https://media.example')
     values = {'v': 455., 'n': 5., 't': 100000., 'bx': 1., 'by': 2., 'bz': -12., 'bt': 13., 'kp': 4.3, 'dst': -60., 'ap': 48., 'f10_7': 150.}
@@ -343,22 +342,3 @@ def test_kp_ap_risk_uses_only_current_and_two_three_hour_forecast_points(monkeyp
     kp, ap, _ = result['observations']['geo']['items']
     assert kp['risk_level'] == (4 if included else 1)
     assert ap['risk_level'] == (4 if included else 2)
-
-
-
-@pytest.mark.parametrize('state', ['ready', 'missing', 'invalid', 'unavailable'])
-def test_summary_sdo_links_come_from_clio(monkeypatch, state):
-    monkeypatch.setenv('OBSERVATIONS_URL', 'http://clio')
-    monkeypatch.setenv('OBSERVATIONS_SERVICE_TOKEN', 'test-token')
-    image = {'channel': '193', 'asset_id': '2026103012_193_'+'a'*64,
-        'extra': 42, 'urls': {'webp.512': 'https://media.example/193.webp'}}
-    data = {'images': [image]} if state == 'ready' else {'images': []} if state == 'missing' else {'images': [{}]}
-    def handle(request):
-        assert request.url.path == '/internal/v1/observations/sdo'
-        assert request.headers['Authorization'] == 'Bearer test-token'
-        return charts.httpx.Response(503 if state == 'unavailable' else 200, json={'success': True, 'data': data})
-    client = charts.httpx.Client(transport=charts.httpx.MockTransport(handle))
-    monkeypatch.setattr(charts.httpx, 'Client', lambda **kwargs: client)
-    result = charts.read_sdo_images()
-    expected = {'193': {'asset_id': image['asset_id'], 'urls': image['urls']}} if state == 'ready' else {}
-    assert result == expected

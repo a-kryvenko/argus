@@ -27,7 +27,6 @@ async def test_cme_arrival_and_speed_snapshot_release_roundtrip(recorder_setup, 
     import csv
     import io
     import json
-    from uuid import uuid4
 
     from forecast.event_inputs import EventInputs, SolarWindEvent, SourcePoll
     from forecast.solar_wind_events import SolarWindEventForecast
@@ -37,14 +36,14 @@ async def test_cme_arrival_and_speed_snapshot_release_roundtrip(recorder_setup, 
     rows = [{'activityID': 'cme1', 'startTime': '2026-10-13T00:00Z', 'cmeAnalyses': [{
         'isMostAccurate': True, 'featureCode': 'LE', 'time21_5': '2026-10-13T03:00Z', 'speed': 900,
         'latitude': 0, 'longitude': 5, 'halfAngle': 45, 'submissionTime': '2026-10-13T04:00Z'}]}]
-    poll = SourcePoll(endpoint='CME', poll_id=uuid4(), received_at=now,
+    poll = SourcePoll(endpoint='CME', received_at=now,
         sha256=hashlib.sha256(json.dumps(rows).encode()).hexdigest(), request_start=now-timedelta(days=30),
         request_end=now, records=rows)
     arrival = now + timedelta(hours=24)
     simulations = [{'cmeInputs': [{'CMEID': 'cme1'}], 'link': 'enlil-run1',
         'modelCompletionTime': (now-timedelta(hours=1)).isoformat(),
         'estimatedShockArrivalTime': arrival.isoformat()}]
-    enlil_poll = SourcePoll(endpoint='WSAEnlilSimulations', poll_id=uuid4(), received_at=now,
+    enlil_poll = SourcePoll(endpoint='WSAEnlilSimulations', received_at=now,
         sha256=hashlib.sha256(json.dumps(simulations).encode()).hexdigest(),
         request_start=now-timedelta(days=30), request_end=now, records=simulations)
     inputs = ForecastInputs(as_of=now, read_at=now, observations=Observation(points=[]),
@@ -72,7 +71,9 @@ async def test_cme_arrival_and_speed_snapshot_release_roundtrip(recorder_setup, 
     assert report.model_version == 'solar-wind-events-v4'
     assert report.cme_ensembles == [] and report.hss_forecasts == []
     assert report.source_status['DBEM']['state'] == 'disabled'
-    assert report.source_status['CME']['poll_id'] == str(poll.poll_id)
+    assert 'poll_id' not in row['report_json']
+    assert report.source_status['CME']['sha256'] == poll.sha256
+    assert datetime.fromisoformat(report.source_status['CME']['received_at']) == now
     assert report.source_status['WSAEnlilSimulations']['sha256'] == enlil_poll.sha256
     assert report.events[0].event_id == 'cme1'
     assert report.events[0].status == 'predicted_hit'

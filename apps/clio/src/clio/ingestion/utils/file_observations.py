@@ -8,12 +8,12 @@ from pathlib import Path
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from common.data import datamanager
-from sqlalchemy import DateTime, cast, exists, or_, select, update
+from sqlalchemy import exists, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from clio.db.models.file import File
 from clio.db.models.file_observation import FileObservation, FileState
-from clio.db.models.solar_wind_events import DonkiPoll
+from clio.db.models.raw_snapshot import RawSnapshot
 from clio.db.session import get_db_session
 
 
@@ -21,7 +21,7 @@ def file_is_referenced(file_id, *, excluding_observation=None):
     observations = select(FileObservation.id).where(FileObservation.file_id == file_id)
     if excluding_observation is not None:
         observations = observations.where(FileObservation.id != excluding_observation)
-    polls = select(DonkiPoll.endpoint).where(DonkiPoll.file_id == file_id)
+    polls = select(RawSnapshot.source).where(RawSnapshot.file_id == file_id)
     return or_(exists(observations), exists(polls))
 
 
@@ -112,19 +112,3 @@ async def find(observation, *, start=None, end=None, source_product=None, bucket
     async with get_db_session(keep_connection=False) as session:
         rows = (await session.execute(statement)).mappings().all()
     return [file_record(row) for row in rows]
-
-
-async def latest_sdo_time(observation: str, sources: list[str], now: datetime, *, browse: bool) -> datetime | None:
-    stamp = FileObservation.observed_at
-    if browse:
-        stamp = cast(FileObservation.details['source_updated_at'].as_string(), DateTime(timezone=True))
-    statement = (select(stamp)
-                 .where(FileObservation.observation == observation, FileObservation.source_product.in_(sources),
-                        FileObservation.state == FileState.READY, stamp <= now)
-                 .order_by(FileObservation.observed_at.desc(), stamp.desc()).limit(1))
-    if browse:
-        statement = statement.join(File, File.id == FileObservation.file_id).where(
-            File.bucket == datamanager.bucket_name('public'),
-        )
-    async with get_db_session(keep_connection=False) as session:
-        return await session.scalar(statement)

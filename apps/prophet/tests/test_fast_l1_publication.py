@@ -113,7 +113,7 @@ def test_fast_l1_poll_calculates_all_products_from_clio(monkeypatch):
         for metric, product in WIND_PRODUCTS.items():
             wind[metric]['points'].append({
                 'observed_at': observed_at.isoformat(), 'received_at': (observed_at + timedelta(minutes=1)).isoformat(),
-                'source_product': product, 'spacecraft': 'DSCOVR', 'value': values[metric],
+                'source_product': product, 'value': values[metric],
             })
 
     class Clock(datetime):

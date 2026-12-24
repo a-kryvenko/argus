@@ -6,8 +6,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from apscheduler.events import EVENT_JOB_EXECUTED
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.date import DateTrigger
 from clio.ingestion.report import JobReport
 from clio.scheduler import warmup, worker
 from common import scheduler as shared_scheduler
@@ -16,14 +16,6 @@ from common import scheduler as shared_scheduler
 @pytest.fixture
 def state_path(tmp_path):
     return tmp_path / "worker-state.json"
-
-
-@pytest.fixture(autouse=True)
-def donki_job(monkeypatch):
-    job = AsyncMock(return_value=JobReport())
-    monkeypatch.setattr(worker, "run_donki", job)
-    monkeypatch.setattr(worker, "restore_donki", AsyncMock(return_value=JobReport()))
-    return job
 
 
 def test_worker_requires_heartbeat_file(monkeypatch):
@@ -64,77 +56,54 @@ def test_warmup_threshold(monkeypatch, seconds, pending, expected):
     assert warmup.needs_warmup(None)
 
 
-def test_cold_start_collects_while_archive_is_blocked(monkeypatch, state_path, donki_job):
+def test_cold_start_collects_while_archive_is_blocked(monkeypatch, state_path):
     async def check():
         collecting = asyncio.Event()
         backfilling = asyncio.Event()
-        completed = asyncio.Event()
-        release_archive = asyncio.Event()
-        archived = asyncio.Event()
+        release = asyncio.Event()
         signals = {}
 
-        async def backfill():
+        async def backfill(config, *, now):
             assert shared_scheduler.ready(state_path, require_started=True)
             backfilling.set()
-            await release_archive.wait()
-            archived.set()
+            await release.wait()
             return JobReport()
 
-        async def collect(metrics):
-            assert metrics == ["v"]
+        async def collect(stop):
             collecting.set()
-            return JobReport()
+            await stop.wait()
 
-        def report(event):
-            if event.job_id == 'collect:v':
-                assert event.code == EVENT_JOB_EXECUTED
-                completed.set()
-
-        monkeypatch.setattr(worker, "run_backfill", backfill)
-        monkeypatch.setattr(worker, "run_collect", collect)
-        monkeypatch.setattr(worker, "collecting_schedules", lambda config: [(["v"], 1)])
-        monkeypatch.setattr(worker, "on_job_finished", report)
+        normalize = AsyncMock(return_value=JobReport())
+        monkeypatch.setattr("clio.backfill.main.backfill", backfill)
+        monkeypatch.setattr("clio.scheduler.jobs.run_normalize", normalize)
+        monkeypatch.setattr(worker, "run_ouroboros", collect)
         loop = asyncio.get_running_loop()
         monkeypatch.setattr(loop, "add_signal_handler", lambda sig, callback: signals.update({sig: callback}))
 
         task = asyncio.create_task(worker.main(state_path))
-        await asyncio.wait_for(asyncio.gather(collecting.wait(), backfilling.wait(), completed.wait()), timeout=2)
-        assert shared_scheduler.ready(state_path, require_started=True)
+        await asyncio.wait_for(asyncio.gather(collecting.wait(), backfilling.wait()), timeout=2)
         assert warmup.read_state(state_path)["warmup_pending"]
-        assert donki_job.await_count == 1
+        normalize.assert_not_awaited()
         signals[signal.SIGTERM]()
         await asyncio.sleep(0)
         assert not task.done()
-        release_archive.set()
+        release.set()
         await asyncio.wait_for(task, timeout=2)
-        assert archived.is_set()
+        normalize.assert_awaited_once()
         assert not shared_scheduler.ready(state_path, require_started=True)
-        assert warmup.read_state(state_path)["jobs"]["collect:v"]["status"] == "complete"
+        assert not warmup.read_state(state_path)["warmup_pending"]
 
     asyncio.run(check())
 
 
-@pytest.mark.parametrize("warmup_required", [True, False])
-def test_scheduler_sets_initial_run_time_and_recurrence(warmup_required):
-    async def check():
-        scheduler = AsyncIOScheduler(timezone=UTC)
-        config = worker.load_observation_config()
-        before = datetime.now(UTC)
-        worker.configure_jobs(scheduler, config, warmup_required=warmup_required)
-        scheduler.start(paused=True)
-        try:
-            assert len(scheduler.get_jobs()) == len(worker.collecting_schedules(config)) + 5
-            for job in (scheduler.get_job("backfill"), scheduler.get_job("donki")):
-                if warmup_required:
-                    assert before <= job.next_run_time <= datetime.now(UTC)
-                else:
-                    assert job.next_run_time > datetime.now(UTC)
-            assert scheduler.get_job("donki").trigger.interval.total_seconds() == config.solar_wind_events.poll_minutes * 60
-        finally:
-            scheduler.shutdown()
-            await asyncio.sleep(0)
-
-    asyncio.run(check())
+@pytest.mark.parametrize("required", [True, False])
+def test_recurring_jobs(required):
+    scheduler = AsyncIOScheduler(timezone=UTC)
+    worker.configure_jobs(scheduler, warmup_required=required)
+    jobs = {job.id: job for job in scheduler.get_jobs()}
+    if required:
+        assert isinstance(jobs.pop("warmup").trigger, DateTrigger)
+    assert set(jobs) == {"normalize", "cleanup"}
 
 
 def test_healthcheck_rejects_recent_heartbeat_before_scheduler_started(state_path):
@@ -166,8 +135,10 @@ def test_heartbeat_write_failure_stops_worker(monkeypatch, state_path):
 
     async def check():
         monkeypatch.setattr(asyncio.get_running_loop(), "add_signal_handler", lambda *args: None)
-        with pytest.raises(OSError, match="heartbeat write failed"):
+        with pytest.raises(ExceptionGroup) as error:
             await asyncio.wait_for(worker.main(state_path), timeout=2)
+        assert isinstance(error.value.exceptions[0], OSError)
+        assert str(error.value.exceptions[0]) == "heartbeat write failed"
         assert len(asyncio.all_tasks()) == 1
 
     asyncio.run(check())

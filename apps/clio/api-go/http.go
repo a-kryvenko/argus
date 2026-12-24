@@ -22,13 +22,11 @@ type observationReader interface {
 	history(ctx context.Context, metrics []string, start, end time.Time) ([]map[string]any, error)
 	files(ctx context.Context, observation string, start, end time.Time) ([]observationFile, error)
 	latestFiles(ctx context.Context, observations []string) ([]observationFile, error)
-	sdoImages(ctx context.Context, publicBase string) ([]sdoImage, error)
 	eventInputs(ctx context.Context, now time.Time) (eventInputs, error)
 }
 
 type api struct {
-	db         observationReader
-	publicBase string
+	db observationReader
 }
 
 type apiError struct {
@@ -42,8 +40,8 @@ type apiResponse struct {
 	Error   *apiError `json:"error"`
 }
 
-func newHandler(db observationReader, token, publicBase string) http.Handler {
-	handler := api{db: db, publicBase: strings.TrimRight(publicBase, "/")}
+func newHandler(db observationReader, token string) http.Handler {
+	handler := api{db: db}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health/ready", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
@@ -59,7 +57,6 @@ func newHandler(db observationReader, token, publicBase string) http.Handler {
 	mux.HandleFunc("GET /internal/v1/observations/operational", requireToken(token, handler.operational))
 	mux.HandleFunc("GET /internal/v1/observations/history", requireToken(token, handler.history))
 	mux.HandleFunc("GET /internal/v1/files", requireToken(token, handler.files))
-	mux.HandleFunc("GET /internal/v1/observations/sdo", requireToken(token, handler.sdo))
 	mux.HandleFunc("GET /internal/v1/observations/solar-wind-events/inputs", requireToken(token, handler.events))
 	return mux
 }
@@ -112,11 +109,12 @@ func (q *queryValidation) valid(w http.ResponseWriter) bool {
 	return false
 }
 
-func selectedMetrics(w http.ResponseWriter, query url.Values, supported []string) []string {
+func selectedMetrics(w http.ResponseWriter, query url.Values, defaults []string, onRequest ...string) []string {
 	values := query["metrics"]
 	if len(values) == 0 {
-		return supported
+		return defaults
 	}
+	supported := append(slices.Clone(defaults), onRequest...)
 	var selected []string
 	for _, value := range strings.Split(values[len(values)-1], ",") {
 		metric := strings.TrimSpace(value)

@@ -2,88 +2,34 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
-	"slices"
 	"time"
 
 	"github.com/a-kryvenko/argus/apps/clio/src/clio/observationcatalog"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
-var corruptEvents = errors.New("Normalized DONKI observations are unavailable or corrupt")
-var donkiEndpoints = observationcatalog.DonkiEndpoints()
+var corruptEvents = errors.New("DONKI snapshots are unavailable or corrupt")
+var donkiSources = observationcatalog.DonkiSources()
+
+const donkiSnapshots = `
+    SELECT d.endpoint, s.received_at, s.checksum, s.file_id
+    FROM clio.raw_snapshots s
+    JOIN jsonb_each_text($1::jsonb) AS d(endpoint, source) ON d.source = s.source
+`
 
 type eventInputs struct {
-	SchemaVersion  int                    `json:"schema_version"`
-	ReadAt         apiTime                `json:"read_at"`
-	Polls          []sourcePoll           `json:"polls"`
-	Events         []solarWindEvent       `json:"events"`
-	EnlilArrivals  []enlilArrival         `json:"enlil_arrivals"`
-	LatestAttempts map[string]pollAttempt `json:"latest_attempts"`
+	SchemaVersion int          `json:"schema_version"`
+	ReadAt        apiTime      `json:"read_at"`
+	Polls         []sourcePoll `json:"polls"`
 }
 
 type sourcePoll struct {
-	Endpoint     string      `json:"endpoint"`
-	ReceivedAt   apiTime     `json:"received_at"`
-	SHA256       string      `json:"sha256"`
-	PollID       pgtype.UUID `json:"poll_id"`
-	RequestStart apiTime     `json:"request_start"`
-	RequestEnd   apiTime     `json:"request_end"`
-	RecordCount  int         `json:"record_count"`
-}
-
-type pollAttempt struct {
-	ReceivedAt    apiTime  `json:"received_at"`
-	Error         *string  `json:"error"`
-	LastSuccessAt *apiTime `json:"last_success_at"`
-}
-
-type arrivalReceipt struct {
-	PollID     pgtype.UUID `json:"poll_id"`
-	SHA256     string      `json:"sha256"`
-	ReceivedAt *apiTime    `json:"received_at"`
-}
-
-type solarWindEvent struct {
-	EventID            *string          `json:"event_id"`
-	Kind               string           `json:"kind"`
-	Status             string           `json:"status"`
-	Source             string           `json:"source"`
-	SourceIDs          []string         `json:"source_ids"`
-	SourceURL          *string          `json:"source_url"`
-	AvailableAt        *apiTime         `json:"available_at"`
-	ObservedAt         *apiTime         `json:"observed_at"`
-	ModelCompletedAt   *apiTime         `json:"model_completed_at"`
-	ArrivalAt          *apiTime         `json:"arrival_at"`
-	ArrivalTarget      *string          `json:"arrival_target"`
-	DurationHours      *float64         `json:"duration_hours"`
-	GlancingBlow       *bool            `json:"glancing_blow"`
-	MinorImpact        *bool            `json:"minor_impact"`
-	SimulationID       *string          `json:"simulation_id"`
-	InitialSpeedKmS    *float64         `json:"initial_speed_km_s"`
-	ArrivalModel       *string          `json:"arrival_model"`
-	ArrivalMethod      *string          `json:"arrival_method"`
-	ArrivalReceipts    []arrivalReceipt `json:"arrival_receipts"`
-	ArrivalWindowStart *apiTime         `json:"arrival_window_start"`
-	ArrivalWindowEnd   *apiTime         `json:"arrival_window_end"`
-}
-
-type enlilArrival struct {
-	SimulationID     *string          `json:"simulation_id"`
-	CMEIDs           []string         `json:"cme_ids"`
-	AvailableAt      *apiTime         `json:"available_at"`
-	ModelCompletedAt *apiTime         `json:"model_completed_at"`
-	EarthArrivalAt   *apiTime         `json:"earth_arrival_at"`
-	SourceURL        *string          `json:"source_url"`
-	DurationHours    *float64         `json:"duration_hours"`
-	GlancingBlow     *bool            `json:"glancing_blow"`
-	MinorImpact      *bool            `json:"minor_impact"`
-	Receipts         []arrivalReceipt `json:"receipts"`
-	InvalidReason    *string          `json:"invalid_reason"`
+	File       fileReference `json:"file"`
+	Endpoint   string        `json:"endpoint"`
+	ReceivedAt apiTime       `json:"received_at"`
+	SHA256     string        `json:"sha256"`
 }
 
 func (api api) events(w http.ResponseWriter, r *http.Request) {
@@ -97,170 +43,30 @@ func (api api) events(w http.ResponseWriter, r *http.Request) {
 }
 
 func (db postgres) eventInputs(ctx context.Context, now time.Time) (eventInputs, error) {
-	tx, err := db.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	inputs := eventInputs{SchemaVersion: 5, ReadAt: apiTime{now}}
+	rows, err := db.pool.Query(ctx, `
+        SELECT endpoint, received_at, checksum,
+               f.id::text, f.timestamp, f.bucket, f.key
+        FROM (`+donkiSnapshots+`) s JOIN clio.files f ON f.id = s.file_id
+        ORDER BY endpoint
+    `, donkiSources)
 	if err != nil {
-		return eventInputs{}, err
+		return inputs, err
 	}
-	defer func() {
-		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		_ = tx.Rollback(cleanup)
-	}()
-	if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = '30s'"); err != nil {
-		return eventInputs{}, err
-	}
-
-	inputs := eventInputs{SchemaVersion: 2, ReadAt: apiTime{now}}
-	inputs.Polls, err = readPolls(ctx, tx)
-	if err != nil {
-		return eventInputs{}, err
-	}
-	inputs.LatestAttempts, err = readPollAttempts(ctx, tx, inputs.Polls)
-	if err != nil {
-		return eventInputs{}, err
-	}
-	const eventsQuery = `SELECT data FROM clio.solar_wind_event ORDER BY observed_at, event_id`
-	inputs.Events, err = readEventRows(ctx, tx, eventsQuery, parseSolarWindEvent)
-	if err != nil {
-		return eventInputs{}, err
-	}
-	const arrivalsQuery = `SELECT data FROM clio.enlil_arrival ORDER BY simulation_id`
-	inputs.EnlilArrivals, err = readEventRows(ctx, tx, arrivalsQuery, parseEnlilArrival)
-	return inputs, err
-}
-
-func readPollAttempts(ctx context.Context, tx pgx.Tx, polls []sourcePoll) (map[string]pollAttempt, error) {
-	attempts := make(map[string]pollAttempt, len(donkiEndpoints))
-	successes := make(map[string]time.Time, len(polls))
-	for _, poll := range polls {
-		successes[poll.Endpoint] = poll.ReceivedAt.Time
-		stamp := poll.ReceivedAt
-		attempts[poll.Endpoint] = pollAttempt{ReceivedAt: stamp, LastSuccessAt: &stamp}
-	}
-	rows, err := tx.Query(ctx, `
-		SELECT endpoint, attempted_at, error FROM clio.donki_poll_status
-		WHERE endpoint = ANY($1::varchar[])
-	`, donkiEndpoints)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var endpoint string
-		var timestamp time.Time
-		var failure *string
-		if err := rows.Scan(&endpoint, &timestamp, &failure); err != nil {
-			return nil, err
-		}
-		if timestamp.Before(successes[endpoint]) {
-			continue
-		}
-		attempt := attempts[endpoint]
-		attempt.ReceivedAt = apiTime{timestamp.UTC()}
-		attempt.Error = failure
-		attempts[endpoint] = attempt
-	}
-	return attempts, rows.Err()
-}
-
-func readPolls(ctx context.Context, tx pgx.Tx) ([]sourcePoll, error) {
-	rows, err := tx.Query(ctx, `
-		SELECT endpoint, received_at, sha256, poll_id, request_start, request_end, record_count
-		FROM clio.donki_poll
-		ORDER BY endpoint
-	`)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (sourcePoll, error) {
+	inputs.Polls, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (sourcePoll, error) {
 		var poll sourcePoll
 		if err := row.Scan(&poll.Endpoint, &poll.ReceivedAt.Time, &poll.SHA256,
-			&poll.PollID, &poll.RequestStart.Time, &poll.RequestEnd.Time, &poll.RecordCount); err != nil {
+			&poll.File.ID, &poll.File.Timestamp.Time, &poll.File.Bucket, &poll.File.Key); err != nil {
 			return poll, err
 		}
 		poll.ReceivedAt.Time = poll.ReceivedAt.UTC()
-		poll.RequestStart.Time = poll.RequestStart.UTC()
-		poll.RequestEnd.Time = poll.RequestEnd.UTC()
-		if !slices.Contains(donkiEndpoints, poll.Endpoint) || !sha256Pattern.MatchString(poll.SHA256) ||
-			!poll.PollID.Valid || poll.RecordCount < 0 {
+		if !sha256Pattern.MatchString(poll.SHA256) ||
+			poll.File.Bucket == "" || poll.File.Key == "" {
 			return poll, corruptEvents
 		}
 		return poll, nil
 	})
-}
-
-func readEventRows[T any](ctx context.Context, tx pgx.Tx, query string, parse func([]byte) (T, error)) ([]T, error) {
-	rows, err := tx.Query(ctx, query)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (T, error) {
-		var data []byte
-		if err := row.Scan(&data); err != nil {
-			var zero T
-			return zero, err
-		}
-		return parse(data)
-	})
-}
-
-func parseSolarWindEvent(data []byte) (solarWindEvent, error) {
-	event := solarWindEvent{SourceIDs: []string{}, ArrivalReceipts: []arrivalReceipt{}}
-	if err := json.Unmarshal(data, &event); err != nil {
-		return event, fmt.Errorf("%w: %v", corruptEvents, err)
-	}
-	if event.EventID == nil || event.AvailableAt == nil || event.SourceIDs == nil || !validReceipts(event.ArrivalReceipts) {
-		return event, corruptEvents
-	}
-	switch event.Kind {
-	case "cme", "hss", "interplanetary_shock", "solar_wind_disturbance":
-	default:
-		return event, corruptEvents
-	}
-	switch event.Status {
-	case "detected", "predicted_hit", "no_predicted_hit", "prediction_elapsed", "observed":
-	default:
-		return event, corruptEvents
-	}
-	switch event.Source {
-	case "DONKI", "DONKI/WSA-ENLIL", "ARGUS":
-	default:
-		return event, corruptEvents
-	}
-	if (event.ArrivalTarget != nil && *event.ArrivalTarget != "Earth") ||
-		(event.DurationHours != nil && *event.DurationHours <= 0) ||
-		(event.InitialSpeedKmS != nil && *event.InitialSpeedKmS <= 0) {
-		return event, corruptEvents
-	}
-	start, end := event.ArrivalWindowStart, event.ArrivalWindowEnd
-	if (start != nil || end != nil) &&
-		(start == nil || end == nil || event.ArrivalAt == nil || event.ArrivalAt.Before(start.Time) || event.ArrivalAt.After(end.Time)) {
-		return event, corruptEvents
-	}
-	return event, nil
-}
-
-func parseEnlilArrival(data []byte) (enlilArrival, error) {
-	arrival := enlilArrival{CMEIDs: []string{}, Receipts: []arrivalReceipt{}}
-	if err := json.Unmarshal(data, &arrival); err != nil {
-		return arrival, fmt.Errorf("%w: %v", corruptEvents, err)
-	}
-	if arrival.SimulationID == nil || arrival.AvailableAt == nil || arrival.ModelCompletedAt == nil ||
-		arrival.CMEIDs == nil || !validReceipts(arrival.Receipts) ||
-		(arrival.DurationHours != nil && *arrival.DurationHours <= 0) {
-		return arrival, corruptEvents
-	}
-	return arrival, nil
-}
-
-func validReceipts(receipts []arrivalReceipt) bool {
-	if receipts == nil {
-		return false
-	}
-	for _, receipt := range receipts {
-		if !receipt.PollID.Valid || !sha256Pattern.MatchString(receipt.SHA256) || receipt.ReceivedAt == nil {
-			return false
-		}
-	}
-	return true
+	return inputs, err
 }

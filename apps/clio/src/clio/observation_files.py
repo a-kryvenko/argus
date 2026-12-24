@@ -10,6 +10,5 @@ class RawObservationFile(BaseModel):
     sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
     source_product: str
     file: FileReference
-    source_updated_at: AwareDatetime | None = None
 
 

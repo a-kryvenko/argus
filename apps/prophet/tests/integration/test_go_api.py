@@ -238,11 +238,13 @@ def test_verification_reads_clio_normalized_hourly_values(recorder_database, mon
     _, urls, config = recorder_database
     observed_at = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) - timedelta(hours=2)
     with psycopg.connect(urls['clio']) as db, db.cursor() as cursor:
-        cursor.execute('''INSERT INTO clio.measurement (metric, observed_at, value, source_product)
-            VALUES ('v', %s, 900, 'swpc.rtsw_plasma')''', (observed_at,))
-        cursor.execute('''INSERT INTO clio.normalized_observation
-            (observed_at,bx,by,bz,v,n,t,kp,dst,ap,f10_7,wind_time_basis)
-            VALUES (%s,3,2,-8,530,5,120000,5.33,-22,56,130,'l1')''', (observed_at,))
+        cursor.execute('''INSERT INTO clio.raw_observations (metric, observed_at, received_at, value, source, quality)
+            VALUES ('wind.v', %s, %s, '900', 'swpc.rtsw.plasma', 'good')''', (observed_at, observed_at))
+        cursor.executemany('INSERT INTO clio.observations (observed_at, metric, value) VALUES (%s, %s, %s)', [
+            (observed_at, metric, value) for metric, value in {
+                'wind.basis': 'l1', 'wind.bx': '3', 'wind.by': '2', 'wind.bz': '-8', 'wind.v': '530', 'wind.n': '5',
+                'wind.t': '120000', 'geo.kp': '5.33', 'geo.dst': '-22', 'geo.ap': '56', 'solar.f107': '130',
+            }.items()])
     token = 'test-observations-token'
     monkeypatch.setenv('OBSERVATIONS_SERVICE_TOKEN', token)
     environment = {**os.environ, **database_environment(urls), 'ARGUS_WORKDIR': str(config.workdir),

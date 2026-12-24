@@ -37,8 +37,7 @@ def test_each_dashboard_request_reads_current_service_status(monkeypatch, foreca
     def respond(request):
         path = request.url.path
         requests.append((request.url.host, path, request.headers['Authorization']))
-        now = datetime.now(UTC)
-        stamp = now.isoformat()
+        stamp = datetime.now(UTC).isoformat()
         if path == latest:
             assert not request.url.params
             samples = {metric: {'observed_at': stamp, 'received_at': stamp, 'value': 1}
@@ -46,12 +45,8 @@ def test_each_dashboard_request_reads_current_service_status(monkeypatch, foreca
             return httpx.Response(200, json={'success': True, 'data': {'samples': samples}})
         if path == files:
             assert request.url.params == httpx.QueryParams({'observation': ','.join(file_metrics)})
-            rows = []
-            for metric in file_metrics:
-                row = {'observation': metric, 'observed_at': stamp, 'file': {'timestamp': stamp}}
-                if metric.endswith('_browse'):
-                    row.update(observed_at=(now - timedelta(days=1)).isoformat(), source_updated_at=stamp)
-                rows.append(row)
+            rows = [{'observation': metric, 'observed_at': stamp, 'file': {'timestamp': stamp}}
+                    for metric in file_metrics]
             return httpx.Response(200, json={'success': True, 'data': rows})
         return httpx.Response(503 if forecast_unavailable else 200,
             json={'products': [forecast_payload(p) for p in ('new-product', 'dst')]})
@@ -129,7 +124,7 @@ def test_malformed_observation_only_marks_affected_metric_unavailable(monkeypatc
 
 def test_file_diagnostic_degrades_without_losing_numeric_samples(monkeypatch):
     config = {'dashboard': {'observations': {'v': {'freshness_minutes': 10},
-                                       'aia_171_browse': {'kind': 'file', 'freshness_minutes': 120}}}}
+                                       'aia_171_nrt': {'kind': 'file', 'freshness_minutes': 120}}}}
     monkeypatch.setattr(monitoring, 'get_config', lambda: SimpleNamespace(project_config=config))
     monkeypatch.setenv('OBSERVATIONS_URL', 'http://clio')
     monkeypatch.setenv('OBSERVATIONS_SERVICE_TOKEN', 'test-token')
@@ -149,7 +144,7 @@ def test_file_diagnostic_degrades_without_losing_numeric_samples(monkeypatch):
     status = asyncio.run(run())
     assert status['status'] == 'degraded'
     assert {point['metric']: point['status'] for point in status['measurements']} == {
-        'v': 'fresh', 'aia_171_browse': 'unavailable',
+        'v': 'fresh', 'aia_171_nrt': 'unavailable',
     }
 
 

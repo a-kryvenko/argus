@@ -16,7 +16,7 @@ def migrate_clio(python, environment):
 
 @contextmanager
 def clio_server(directory, environment):
-    with go_http_server(directory, {'S3_PUBLIC_BUCKET': 'argus-public', **environment}, CLIO_ROOT / 'api-go', 'clio-api',
+    with go_http_server(directory, environment, CLIO_ROOT / 'api-go', 'clio-api',
                         'CLIO_HTTP_ADDR', 'Clio listening on ') as url:
         yield url
 

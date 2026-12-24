@@ -5,25 +5,22 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { LoaderCircle, Play, X } from 'lucide-react';
 import styles from './sdo.module.css';
 
-type ImageAsset = { asset_id: string; urls: Record<string, string> };
-type SolarImage = ImageAsset & { channel: string };
-const expectedChannelCount = 9;
-const small = [128, 256, 512];
+type SolarImage = { channel: string; version: string };
+const channels = ['094', '131', '171', '193', '211', '304', '335', '1600', '1700'];
+const small = [256, 512];
 const large = [1024, 2048, 4096];
-const url = (image: SolarImage, size: number, format: string) => {
-  const entity = format === 'jpg' && size === 4096 ? 'jpg.original' : `${format}.${size}`;
-  return image.urls[entity];
-};
+const nasaCode = (image: SolarImage) => image.channel.padStart(4, '0');
+// NASA replaces these files in place; the version makes an open page load the new ones.
+const nasaImage = (image: SolarImage, size: number) =>
+  `https://sdo.gsfc.nasa.gov/assets/img/latest/latest_${size}_${nasaCode(image)}.jpg?v=${encodeURIComponent(image.version)}`;
 
 function Picture({ image, full = false, onUnavailable }: { image: SolarImage; full?: boolean; onUnavailable?: () => void }) {
   const [failed, setFailed] = useState(false);
   if (failed) return <span className={styles.missing}>Image unavailable</span>;
   const sizes = full ? large : small;
   const display = full ? '(max-aspect-ratio: 1/1) calc(100vw - 24px), calc(100dvh - 80px)' : '(max-width: 1000px) 96px, 140px';
-  const srcSet = (format: string) => sizes.map(size => `${url(image, size, format)} ${size}w`).join(', ');
   return <picture className={styles.picture}>
-    <source type="image/webp" srcSet={srcSet('webp')} sizes={display} />
-    <img src={url(image, full ? 1024 : 256, 'jpg')} srcSet={srcSet('jpg')} sizes={display}
+    <img src={nasaImage(image, sizes[0])} srcSet={sizes.map(size => `${nasaImage(image, size)} ${size}w`).join(', ')} sizes={display}
       width={full ? 4096 : 256} height={full ? 4096 : 256} decoding="async"
       alt={`Sun in SDO AIA ${image.channel} Å`} onError={() => { setFailed(true); onUnavailable?.(); }} />
   </picture>;
@@ -36,7 +33,7 @@ function Movie({ image }: { image: SolarImage }) {
   const [hasPlayed, setHasPlayed] = useState(false);
   const [needsPlay, setNeedsPlay] = useState(false);
   const [videoError, setVideoError] = useState(false);
-  const code = image.channel.padStart(4, '0');
+  const code = nasaCode(image);
   const fail = () => { setVideoError(true); setLoading(false); setNeedsPlay(false); };
   const play = async (video: HTMLVideoElement) => {
     started.current = true;
@@ -56,7 +53,7 @@ function Movie({ image }: { image: SolarImage }) {
       onPlaying={() => { started.current = true; setHasPlayed(true); setLoading(false); setNeedsPlay(false); }}
       onWaiting={() => setLoading(true)}
       onPause={() => setLoading(false)}
-      poster={url(image, 1024, 'jpg')} aria-label={`SDO AIA ${image.channel} Å: latest 48 hours`}>
+      poster={nasaImage(image, 1024)} aria-label={`SDO AIA ${image.channel} Å: latest 48 hours`}>
       <source src={`https://sdo.gsfc.nasa.gov/assets/img/latest/mpeg/latest_1024_${code}.mp4`} type="video/mp4" onError={fail} />
     </video>
     {loading && !hasPlayed && <div className={styles.movieStatus} role="status"><LoaderCircle className={styles.spinner} size={24} aria-hidden="true" />Loading video…</div>}
@@ -77,28 +74,23 @@ function Viewer({ image }: { image: SolarImage }) {
       </div>
     </div>
     <div className={styles.viewerBody}>
-      {playing ? <Movie image={image} /> : <Picture key={image.asset_id} image={image} full />}
+      {playing ? <Movie image={image} /> : <Picture key={image.channel} image={image} full />}
     </div>
   </>;
 }
 
-export default function SDOChannels({ assets, onViewerOpenChange }: { assets: Record<string, ImageAsset>; onViewerOpenChange: (open: boolean) => void }) {
+export default function SDOChannels({ version, onViewerOpenChange }: { version: string; onViewerOpenChange: (open: boolean) => void }) {
   const [selected, setSelected] = useState<SolarImage | null>(null);
-  const [unavailable, setUnavailable] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
   const opener = useRef<HTMLButtonElement | null>(null);
-  const channels = Object.keys(assets).sort((a, b) => Number(a) - Number(b));
-  if (channels.length !== expectedChannelCount) return null;
-  const images = channels.flatMap(channel => {
-    const asset = assets[channel];
-    return asset?.urls['jpg.256'] && asset.urls['webp.256'] ? [{ channel, ...asset }] : [];
-  });
-  if (images.length !== channels.length || images.some(image => image.asset_id === unavailable)) return null;
+  if (unavailable) return null;
+  const images = channels.map(channel => ({ channel, version }));
   return <section className={styles.section} aria-label="SDO AIA">
     <div className={styles.strip} role="group" aria-label="SDO AIA channels">
       {images.map(image => {
         return <button key={image.channel} className={styles.channel} aria-label={`Open AIA ${image.channel} Å`}
           onClick={event => { opener.current = event.currentTarget; setSelected(image); onViewerOpenChange(true); }}>
-          <span className={styles.thumbnail}><Picture key={image.asset_id} image={image} onUnavailable={() => setUnavailable(image.asset_id)} />
+          <span className={styles.thumbnail}><Picture image={image} onUnavailable={() => setUnavailable(true)} />
             <span className={styles.channelName} aria-hidden="true">{image.channel} Å</span>
           </span>
         </button>;

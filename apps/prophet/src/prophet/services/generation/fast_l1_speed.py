@@ -16,8 +16,7 @@ class FastL1SpeedForecaster:
         first_issue = max(crossing + MINUTE, wind.at[crossing, 'received_at'])
         targets = pd.date_range(first_issue.floor('h') + HOUR, periods=3, freq=HOUR)
         window = wind.loc[cutoff - 4 * MINUTE:cutoff]
-        ready = (window.plasma_received_at.le(issue_time) & window.plasma_speed.between(100, 2500)
-                 & window.plasma_speed_spacecraft.eq(wind.at[crossing, 'spacecraft']))
+        ready = window.plasma_received_at.le(issue_time) & window.plasma_speed.between(100, 2500)
         speed = window.loc[ready, 'plasma_speed']
         if len(speed) < 4:
             return None

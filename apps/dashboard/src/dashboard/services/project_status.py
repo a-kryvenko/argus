@@ -88,8 +88,8 @@ async def _file_observations(client: httpx.AsyncClient, metrics: list[str]) -> d
         metric = item.get('observation')
         if metric not in metrics:
             continue
-        observed_at = item.get('source_updated_at' if metric.endswith('_browse') else 'observed_at')
-        observations[metric] = {'observed_at': observed_at, 'received_at': item['file'].get('timestamp'), 'usable': True}
+        observations[metric] = {'observed_at': item.get('observed_at'), 'received_at': item['file'].get('timestamp'),
+                                'usable': True}
     return observations
 
 

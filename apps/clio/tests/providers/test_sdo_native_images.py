@@ -3,7 +3,11 @@ from datetime import UTC, datetime, timedelta
 import numpy as np
 import pytest
 from astropy.io import fits
-from clio.providers.sdo import fits_observed_at, observation_url, read_native_fits
+from clio.backfill.providers.sdo import (
+    fits_observed_at,
+    observation_url,
+    read_native_fits,
+)
 
 SLOT = datetime(2026, 9, 30, 6, tzinfo=UTC)
 
@@ -66,23 +70,3 @@ def test_fits_flags_are_checked_before_returning_pixels(tmp_path, channel, flags
     else:
         with pytest.raises(ValueError, match='quality flags'):
             read_native_fits(path, channel, slot=SLOT, now=SLOT + timedelta(minutes=1))
-
-
-@pytest.mark.parametrize('limit, accepted', [(16, True), (3, False)])
-def test_browse_download_is_bounded_and_preserves_source_time(monkeypatch, tmp_path, limit, accepted):
-    from unittest.mock import MagicMock
-
-    from clio.providers import sdo
-    response = MagicMock()
-    response.__enter__.return_value = response
-    response.iter_content.return_value = [b'jpeg']
-    response.headers = {'last-modified': 'Wed, 30 Sep 2026 06:00:00 GMT'}
-    monkeypatch.setattr(sdo.requests, 'get', response)
-    response.return_value = response
-    monkeypatch.setattr(sdo, 'MAX_BROWSE_BYTES', limit)
-    if accepted:
-        assert sdo.download_browse_file('193', tmp_path/'image.jpg') == SLOT
-        assert (tmp_path/'image.jpg').read_bytes() == b'jpeg'
-    else:
-        with pytest.raises(ValueError, match='size/time limit'):
-            sdo.download_browse_file('193', tmp_path/'image.jpg')

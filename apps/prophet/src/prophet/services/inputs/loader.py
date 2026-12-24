@@ -2,23 +2,21 @@
 import asyncio
 import logging
 import os
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import httpx
-from forecast.event_inputs import EventInputs
 from forecast.inputs import ForecastInputs
 from forecast.observation import Observation
 
 from prophet.services.generation.products import PRODUCTS
+from prophet.services.inputs.donki import read_events
 from prophet.services.inputs.observations import (
     apply_solar_measurements,
-    clio_timestamp,
     normalized_hourly,
     prepare_geomagnetic_history,
     read_normalized_history,
     read_observations,
     read_published_means,
-    read_resource,
     stored_observations,
 )
 
@@ -48,19 +46,13 @@ def read_source(source, as_of, *, inputs=None):
         if source == 'published_means':
             return read_published_means(client, url, token)
         if source == 'events':
-            response = client.get(url.rstrip('/') + '/internal/v1/observations/solar-wind-events/inputs',
-                                  headers={'Authorization': f'Bearer {token}'})
-            response.raise_for_status()
-            return EventInputs.model_validate(response.json(), extra='ignore')
+            return read_events(client, url, token)
         if source == 'goes':
-            from prophet.services.inputs.solar_indices import enrich_inputs
-            files = read_resource(client.get, url, token, '/internal/v1/files', observation='goes',
-                                  start=clio_timestamp(as_of-timedelta(days=35)),
-                                  end=clio_timestamp(as_of+timedelta(microseconds=1)))
-            snapshot = ForecastInputs(as_of=as_of, read_at=datetime.now(UTC), observations=Observation(points=[]),
-                                      files=files)
-            enrich_inputs(snapshot)
-            return snapshot.files, snapshot.measurements
+            from prophet.services.inputs.solar_indices import (
+                read_goes_history,
+                solar_measurements,
+            )
+            return solar_measurements(read_goes_history(client, url, token, as_of), as_of)
     raise ValueError(f'Unknown input source: {source}')
 
 
@@ -104,8 +96,7 @@ async def load_product_inputs(product, as_of, cache, *, executor, timeout_second
             if source in spec.required_inputs:
                 inputs.read_at = result.read_at
         elif source == 'goes':
-            inputs.files, calibrated = result
-            apply_solar_measurements(inputs, calibrated)
+            apply_solar_measurements(inputs, result)
         elif source == 'published_means':
             inputs.measurements.extend(result)
         elif source == 'proswin_cache':

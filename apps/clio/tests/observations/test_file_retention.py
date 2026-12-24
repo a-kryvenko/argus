@@ -4,12 +4,12 @@ from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 
 import pytest
+from clio.cleanup import cleanup_files
 from clio.config import load_observation_config
 from clio.db.locks import ingestion_lock
 from clio.db.models.observation import Observation
-from clio.ingestion.cleanup import cleanup_files
-from clio.ingestion.utils.file_observations import find, save
-from clio.ingestion.utils.products import file_lock
+from clio.files.storage import find, save
+from clio.products import file_lock
 from sqlalchemy import insert
 
 NOW = datetime(2026, 11, 3, 12, tzinfo=UTC)

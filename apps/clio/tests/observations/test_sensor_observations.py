@@ -2,13 +2,13 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
-from clio.backfill.providers import sdo
+from clio.cleanup import cleanup
 from clio.config import ClioObservations, load_observation_config
 from clio.db.models.measurement import Measurement
 from clio.db.models.observation import Observation
 from clio.db.models.raw_observation import RawObservation
-from clio.ingestion.cleanup import cleanup
-from clio.ingestion.normalize import WIND_BASIS, refresh_normalized_observations
+from clio.files import sdo
+from clio.normalization.normalize import WIND_BASIS, refresh_normalized_observations
 from clio.observationcatalog import HOURLY_MODEL_METRICS, RAW_METRICS, RAW_SOURCES
 from clio.ouroboros._storage import save_observations
 from sqlalchemy import insert, select

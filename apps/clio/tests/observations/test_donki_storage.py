@@ -6,8 +6,12 @@ import pytest
 from clio.db.models.file import File
 from clio.db.models.file_observation import FileObservation
 from clio.db.models.raw_snapshot import RawSnapshot
-from clio.ingestion.extras import donki
-from clio.ingestion.utils.file_observations import save
+from clio.files.storage import save
+from clio.observationcatalog import DONKI_SOURCES
+from clio.ouroboros._legacy_donki import restore_legacy_polls
+from clio.ouroboros._storage import save_snapshot
+from clio.ouroboros.scouts import Snapshot
+from common.data import datamanager
 from sqlalchemy import func, select
 
 NOW = datetime(2026, 11, 3, 12, tzinfo=UTC)
@@ -15,8 +19,8 @@ METADATA = {'request_start': NOW-timedelta(days=30), 'request_end': NOW+timedelt
 
 
 async def record(endpoint, rows, *, minute=0):
-    return (await donki.record_poll(endpoint, raw=json.dumps(rows).encode(),
-        observed_at=NOW+timedelta(minutes=minute)))
+    await save_snapshot(Snapshot(DONKI_SOURCES[endpoint], NOW+timedelta(minutes=minute),
+        json.dumps(rows).encode(), 'application/json'))
 
 
 def counts(storage):
@@ -56,14 +60,6 @@ async def test_original_file_is_registered_by_the_poll_only(storage):
     assert storage.files()[0]['id'] == poll['file_id']
 
 
-@pytest.mark.parametrize('raw', [b'broken json', b'{}', b'[NaN]'])
-@pytest.mark.anyio
-async def test_invalid_download_is_rejected_before_upload(storage, raw):
-    with pytest.raises(ValueError):
-        (await donki.record_poll('CME', raw=raw))
-    assert not storage.objects and counts(storage) == (0, 0, 0)
-
-
 @pytest.mark.anyio
 async def test_unchanged_original_is_available_from_its_file_reference(storage):
     await record('CME', [cme()])
@@ -94,7 +90,7 @@ async def test_upload_failure_rolls_back_snapshot_and_success_time(storage, monk
     (await record('CME', [cme(), cme('cme2')]))
     def fail(*args, **kwargs):
         raise OSError('S3 unavailable')
-    monkeypatch.setattr(donki.datamanager, 'put_immutable_file', fail)
+    monkeypatch.setattr(datamanager,'put_immutable_file', fail)
     with pytest.raises(OSError):
         (await record('CME', [cme(speed=1000)], minute=1))
     inputs = stored_inputs(storage)
@@ -125,7 +121,7 @@ async def test_legacy_snapshots_are_imported_once_and_removed_without_touching_o
     (await save(profile, observation='enlil', observed_at=NOW, source_product='noaa.enlil',
         details={'payload': {'points': [{'speed_km_s': 900}]}}))
     unrelated = (await save(profile, observation='gong', observed_at=NOW, source_product='gong.archive'))
-    assert (await donki.restore_legacy_polls()).status == 'complete'
+    assert (await restore_legacy_polls()).status == 'complete'
     (await record('HSS', [], minute=2))
     inputs = stored_inputs(storage)
     assert inputs['nasa.donki.cme']['received_at'] == NOW+timedelta(minutes=1)
@@ -144,22 +140,21 @@ async def test_corrupt_legacy_original_rolls_back_import_and_keeps_existing_rece
     location = 'argus-private', receipt['file']['key']
     storage.objects[location] = (b'[]', *storage.objects[location][1:])
     with pytest.raises(ValueError, match='checksum'):
-        (await donki.restore_legacy_polls())
+        (await restore_legacy_polls())
     assert counts(storage) == (0, 1, 1) and len(storage.objects) == 1
     # A fresh successful response for that endpoint can recover without its old original.
     (await record('CME', [cme(speed=1000)], minute=1))
-    assert (await donki.restore_legacy_polls()).status == 'complete'
+    assert (await restore_legacy_polls()).status == 'complete'
     assert counts(storage) == (1, 0, 1)
 
 
 @pytest.mark.anyio
 async def test_same_response_refreshes_only_received_at(storage):
-    raw = b'[{"activityID":"cme1","startTime":"2026-11-03T12:01Z"}]'
-    await donki.record_poll("CME", raw=raw, observed_at=NOW)
+    await record("CME", [cme()])
     before = stored_inputs(storage)
 
     later = NOW + timedelta(minutes=5)
-    await donki.record_poll("CME", raw=raw, observed_at=later)
+    await record("CME", [cme()], minute=5)
     after = stored_inputs(storage)
     poll = after["nasa.donki.cme"]
     assert poll["changed_at"] == NOW

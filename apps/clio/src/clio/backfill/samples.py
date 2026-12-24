@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from clio.ingestion.utils.products import OBSERVATIONS
+from clio.products import OBSERVATIONS
 
 
 def clean_records(frame, start, end, metrics):

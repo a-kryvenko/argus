@@ -14,10 +14,10 @@ from clio.db.locks import ingestion_lock
 from clio.db.models.observation import Observation
 from clio.db.models.raw_observation import RawObservation
 from clio.db.session import get_db_session
-from clio.ingestion.hourly_files import FILE_METRICS, HOURLY_LOCK, hourly_file_ids
-from clio.ingestion.report import JobReport, JobStatus
-from clio.ingestion.utils.slots import floor_slot
-from clio.observationcatalog import RAW_METRICS, source_rank
+from clio.normalization.hourly_files import HOURLY_LOCK, hourly_file_ids
+from clio.observationcatalog import FILE_METRICS, RAW_METRICS, source_rank
+from clio.report import JobReport, JobStatus
+from clio.slots import floor_slot
 
 WIND_METRICS = frozenset(metric for metric in RAW_METRICS if metric.startswith("wind."))
 WIND_BASIS = "wind.basis"

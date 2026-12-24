@@ -3,11 +3,12 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock
 
 import pytest
+from clio.backfill.file_batch import collect_file_slots
 from clio.db.locks import ingestion_lock
-from clio.ingestion.file_batch import Candidate, FileContent, collect_file_slots
-from clio.ingestion.report import JobStatus
-from clio.ingestion.utils.file_observations import find, save
-from clio.ingestion.utils.products import file_lock
+from clio.files.publish import Candidate, FileContent
+from clio.files.storage import find, save
+from clio.products import file_lock
+from clio.report import JobStatus
 
 
 @pytest.mark.anyio

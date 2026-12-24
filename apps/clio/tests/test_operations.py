@@ -4,11 +4,11 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from clio import cleanup as cleanup_operation
 from clio.backfill import main as backfill_operation
+from clio.backfill.file_batch import FileReport
 from clio.config import load_observation_config
-from clio.ingestion import cleanup as cleanup_operation
-from clio.ingestion.file_batch import FileReport
-from clio.ingestion.report import Failure, JobReport, JobStatus
+from clio.report import Failure, JobReport, JobStatus
 
 
 def session_factory(monkeypatch, module):
@@ -45,7 +45,7 @@ def test_backfill_reports_goes_archive_alongside_observations(monkeypatch):
 
 
 def test_mixed_backfill_commits_numeric_success_and_reports_file_failure(monkeypatch):
-    from clio.ingestion import collect_files as collection
+    from clio.backfill import files as collection
     session_factory(monkeypatch, backfill_operation)
     from clio.config import ClioObservations, load_observation_config
     policies = load_observation_config().observations
@@ -62,21 +62,16 @@ def test_mixed_backfill_commits_numeric_success_and_reports_file_failure(monkeyp
 
 
 def test_backfill_dispatches_configured_sdo_observations(monkeypatch):
+    from clio.backfill import files as collection
     from clio.config import ClioObservations, load_observation_config
-    from clio.ingestion import collect_files
-    from clio.ingestion.extras import donki
-    config = ClioObservations(observations={'aia_171_nrt': load_observation_config().observations['aia_171_nrt']},
-                              solar_wind_events={'enabled': True})
+    config = ClioObservations(observations={'aia_171_nrt': load_observation_config().observations['aia_171_nrt']})
     monkeypatch.setattr(backfill_operation, 'get_db_session', Mock(side_effect=AssertionError('numeric storage')))
-    donki_collect = AsyncMock()
-    monkeypatch.setattr(donki, 'collect', donki_collect)
     dispatch = AsyncMock(return_value=FileReport(received=1))
-    monkeypatch.setattr(collect_files, 'collect_observation', dispatch)
+    monkeypatch.setattr(collection, 'collect_observation', dispatch)
     now = datetime(2026, 10, 4, tzinfo=UTC)
     result = asyncio.run(backfill_operation.backfill(config, now=now))
     assert result.details['files']['aia_171_nrt']['received'] == 1
     dispatch.assert_awaited_once_with(config, 'aia_171_nrt', now=now)
-    donki_collect.assert_not_awaited()
 
 
 def test_cleanup_expires_numeric_data_and_runs_file_retention(monkeypatch):
@@ -103,9 +98,9 @@ def test_cleanup_expires_numeric_data_and_runs_file_retention(monkeypatch):
 
 @pytest.mark.parametrize('status', ['partial', 'busy'])
 def test_file_collection_uses_configured_source_and_preserves_outcome(monkeypatch, status):
+    from clio.backfill import gong
+    from clio.backfill.files import collect_files
     from clio.config import ClioObservations, load_observation_config
-    from clio.ingestion.collect_files import collect_files
-    from clio.ingestion.extras import gong
     config = ClioObservations(observations={'gong': load_observation_config().observations['gong']})
     report = FileReport(JobStatus(status), failed=int(status == 'partial'))
     collect = AsyncMock(return_value=report)

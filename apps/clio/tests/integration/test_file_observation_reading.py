@@ -8,7 +8,7 @@ import pytest
 @pytest.mark.parametrize('metric, observation', [('gong.zqs', 'gong'), ('sdo.aia.171.nrt', 'aia_171_nrt')])
 async def test_file_catalog_reads_metadata_without_object_downloads(file_api, file_database, tmp_path, metric, observation):
     from clio.db.models.observation import Observation
-    from clio.ingestion.utils.file_observations import save
+    from clio.files.storage import save
     from sqlalchemy import insert
 
     observed_at = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)

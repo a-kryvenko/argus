@@ -7,14 +7,14 @@ import pandas as pd
 from requests import RequestException
 
 from clio.backfill.providers._contract import archive_downloads
+from clio.backfill.samples import clean_records
 from clio.backfill.storage import load_stored, store
 from clio.config import ClioObservations
-from clio.ingestion.normalize import load_live_wind_hours
-from clio.ingestion.report import Attempt, Failure, JobReport, JobStatus
-from clio.ingestion.utils.products import OBSERVATIONS, PRODUCTS
-from clio.ingestion.utils.samples import clean_records
-from clio.ingestion.utils.slots import slots
+from clio.normalization.normalize import load_live_wind_hours
 from clio.observationcatalog import METRICS
+from clio.products import OBSERVATIONS, PRODUCTS
+from clio.report import Attempt, Failure, JobReport, JobStatus
+from clio.slots import slots
 
 logger = logging.getLogger(__name__)
 

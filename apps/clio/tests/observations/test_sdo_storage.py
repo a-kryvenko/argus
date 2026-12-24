@@ -2,11 +2,11 @@ from datetime import timedelta
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from clio.backfill.providers import sdo as provider
 from clio.config import ClioObservations
 from clio.db.models.raw_observation import RawObservation
-from clio.ingestion.normalize import refresh_normalized_observations
-from clio.ingestion.utils.file_observations import find
+from clio.files import sdo as provider
+from clio.files.storage import find
+from clio.normalization.normalize import refresh_normalized_observations
 from clio.ouroboros._storage import save_observations
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -64,7 +64,7 @@ async def test_failed_storage_cleans_tmp_and_next_attempt_downloads_again(storag
         if failure == 'upload':
             patch.setattr(storage.client, 'put_object', Mock(side_effect=OSError('S3 unavailable')))
         else:
-            patch.setattr('clio.ingestion.file_batch.save',
+            patch.setattr('clio.files.publish.save',
                           AsyncMock(side_effect=SQLAlchemyError('database unavailable')))
         assert await normalize(scientific_source) == 'partial'
     assert not (await find('sdo.aia.171.nrt')) and not storage.objects

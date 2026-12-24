@@ -3,10 +3,10 @@ from itertools import pairwise
 from unittest.mock import AsyncMock
 
 import pytest
+from clio.backfill import sdo
 from clio.config import ClioObservations, load_observation_config
-from clio.ingestion.extras import sdo
-from clio.ingestion.file_batch import FileContent
-from clio.ingestion.utils.products import DONKI_LOCK, PRODUCTS, file_lock
+from clio.files.publish import FileContent
+from clio.products import DONKI_LOCK, PRODUCTS, file_lock
 from pydantic import ValidationError
 
 
@@ -78,7 +78,7 @@ async def test_nrt_sampling_uses_configured_interval(storage, monkeypatch):
         return FileContent(candidate.slot)
 
     collect = AsyncMock(side_effect=write)
-    monkeypatch.setattr(sdo, 'download', collect)
+    monkeypatch.setattr(sdo, 'download_sdo', collect)
     now = datetime(2026, 11, 2, 10, 30, tzinfo=UTC)
     report = (await sdo.collect(config.observations['aia_171_nrt'], channel='171',
         source='aia.nrt_171', now=now))

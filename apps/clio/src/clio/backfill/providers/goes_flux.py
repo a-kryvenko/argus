@@ -9,7 +9,7 @@ from clio.backfill.providers._contract import (
     sample,
     samples_frame,
 )
-from clio.ingestion.utils.products import GOES_PROTONS, GOES_XRS, PRODUCTS
+from clio.products import GOES_PROTONS, GOES_XRS, PRODUCTS
 
 BASE_URL = 'https://services.swpc.noaa.gov/json/goes'
 PROTON_BANDS = {'>=10 MeV': 'proton_10mev', '>=100 MeV': 'proton_100mev'}

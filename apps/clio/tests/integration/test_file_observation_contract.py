@@ -23,7 +23,7 @@ def assert_retired_donki_rows(connection):
 @pytest.mark.anyio
 async def test_deployed_schema_preserves_receipts_and_accepts_current_collection(database, clio_database, object_store, tmp_path):
     _, urls, environment = database
-    from clio.ingestion.utils.file_observations import find, save
+    from clio.files.storage import find, save
 
     engine = sa.create_engine(make_url(urls['clio']).set(drivername='postgresql+psycopg'),
                               connect_args={'options': '-csearch_path=clio,public'})
@@ -144,7 +144,8 @@ async def test_deployed_schema_preserves_receipts_and_accepts_current_collection
         saved = (await save(path, observation='aia_171_nrt', observed_at=now, source_product='aia.nrt_171'))
         assert saved['id'] in {row['id'] for row in (await find('aia_171_nrt'))}
 
-        from clio.ingestion.extras.donki import record_poll
+        from clio.ouroboros._storage import save_snapshot
+        from clio.ouroboros.scouts import Snapshot
         raw = json.dumps([{'activityID': 'cme1', 'startTime': now.isoformat()}]).encode()
         with engine.connect() as connection:
             assert connection.scalar(sa.text('SELECT version_num FROM clio.alembic_version')) == scripts.get_current_head()
@@ -155,7 +156,7 @@ async def test_deployed_schema_preserves_receipts_and_accepts_current_collection
             assert connection.execute(sa.text("""SELECT file_id, checksum
                 FROM clio.raw_snapshots WHERE source='nasa.donki.cme'""")).one() == (file_ids[4], 'a'*64)
         for minute in range(2):
-            await record_poll('CME', raw=raw, observed_at=now+timedelta(minutes=minute))
+            await save_snapshot(Snapshot('nasa.donki.cme', now+timedelta(minutes=minute), raw, 'application/json'))
             with engine.connect() as connection:
                 assert connection.scalar(sa.text(
                     "SELECT received_at FROM clio.raw_snapshots WHERE source='nasa.donki.cme'"

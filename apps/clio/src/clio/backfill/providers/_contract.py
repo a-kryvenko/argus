@@ -6,7 +6,7 @@ from datetime import datetime
 from functools import cache
 
 import pandas as pd
-from clio.ingestion.utils.products import OBSERVATIONS
+from clio.products import OBSERVATIONS
 
 SAMPLE_COLUMNS = ['metric', 'observed_at', 'value', 'quality', 'spacecraft']
 _downloads = ContextVar('archive_downloads', default=None)

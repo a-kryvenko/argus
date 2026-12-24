@@ -6,30 +6,30 @@ from sqlalchemy import select
 
 from clio.db.models.file_observation import FileObservation, FileState
 from clio.db.session import get_db_session
-from clio.ingestion.extras import gong, sdo
-from clio.ingestion.file_batch import SOURCE_ERRORS, Candidate, publish_candidate
-from clio.ingestion.report import Failure
+from clio.files.downloads import CHANNELS, download_gong, download_sdo
+from clio.files.publish import SOURCE_ERRORS, Candidate, publish_candidate
 from clio.observationcatalog import FILE_METRICS
+from clio.report import Failure
 
 HOURLY_LOCK = 730240
 
 
 async def _file_id(row, hour: datetime, now: datetime, retained: dict) -> str | None:
     if row.metric == "gong.zqs":
-        from clio.backfill.providers.gong import LIVE_URL, observation_time
+        from clio.files.gong import LIVE_URL, observation_time
 
         if not row.value.startswith(LIVE_URL) or observation_time(row.value) != row.observed_at:
             raise ValueError("Unexpected GONG URL")
         candidate = Candidate(hour, (row.observed_at, row.value))
-        download = gong.download
+        download = download_gong
     else:
-        from clio.backfill.providers.sdo import observation_url
+        from clio.files.sdo import observation_url
 
-        channel = sdo.CHANNELS[row.metric]
+        channel = CHANNELS[row.metric]
         if row.value != observation_url(channel, hour):
             raise ValueError("Unexpected SDO URL")
         candidate = Candidate(hour, (channel, lambda: now))
-        download = sdo.download
+        download = download_sdo
     existing = retained.get((row.metric, row.value))
     if existing:
         return existing

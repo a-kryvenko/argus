@@ -1,29 +1,22 @@
-"""Collect DONKI originals and import legacy file references."""
+"""Import legacy DONKI file references as snapshots."""
 import asyncio
 import hashlib
-import logging
-from datetime import UTC, datetime
 
-from botocore.exceptions import BotoCoreError, ClientError
 from common.data import datamanager
 from sqlalchemy import delete, func, select
-from sqlalchemy.exc import SQLAlchemyError
 
 from clio.db.locks import ingestion_lock
 from clio.db.models.file import File
 from clio.db.models.file_observation import FileObservation, FileState
 from clio.db.models.raw_snapshot import RawSnapshot
 from clio.db.session import get_db_session
-from clio.ingestion.report import Attempt, Failure, JobReport, JobStatus
-from clio.ingestion.utils.file_observations import file_is_referenced
-from clio.ingestion.utils.products import DONKI_LOCK
+from clio.files.storage import file_is_referenced
 from clio.observationcatalog import DONKI_ENDPOINTS, DONKI_SOURCES
 from clio.ouroboros._storage import LOCK as SNAPSHOT_LOCK
-from clio.ouroboros._storage import save_snapshot
-from clio.ouroboros.scouts import Snapshot
 from clio.ouroboros.scouts import _donki as donki
+from clio.products import DONKI_LOCK
+from clio.report import JobReport, JobStatus
 
-logger = logging.getLogger(__name__)
 OBSERVATIONS = ['donki.' + name for name in DONKI_ENDPOINTS]
 
 
@@ -81,32 +74,3 @@ async def prune_legacy(connection):
     file_ids = (await connection.execute(delete(FileObservation).where(retired)
         .returning(FileObservation.file_id))).scalars().all()
     await delete_unreferenced_files(connection, file_ids)
-
-
-async def record_poll(endpoint, *, raw, observed_at=None):
-    donki.decode(raw)
-    snapshot = Snapshot(
-        source=DONKI_SOURCES[endpoint], content=raw, content_type="application/json",
-        received_at=observed_at or datetime.now(UTC),
-    )
-    await save_snapshot(snapshot)
-
-
-async def collect(policy, *, now=None) -> JobReport:
-    async with ingestion_lock(DONKI_LOCK) as acquired:
-        if not acquired:
-            return JobReport(JobStatus.BUSY)
-        now = now or datetime.now(UTC)
-        failures, attempts = [], []
-        for endpoint in DONKI_ENDPOINTS:
-            try:
-                snapshot = await asyncio.to_thread(donki.fetch_snapshot, endpoint, policy.lookback_days, now)
-                await save_snapshot(snapshot)
-            except (OSError, ValueError, BotoCoreError, ClientError, SQLAlchemyError) as exc:
-                error = type(exc).__name__
-                failures.append(Failure(endpoint, error))
-                attempts.append(Attempt(endpoint, (endpoint,), error))
-                logger.warning('DONKI %s failed: %s', endpoint, error)
-            else:
-                attempts.append(Attempt(endpoint, (endpoint,)))
-        return JobReport(JobStatus.PARTIAL if failures else JobStatus.COMPLETE, failures, attempts)

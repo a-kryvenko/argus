@@ -13,12 +13,12 @@ from clio.db.models.measurement import Measurement
 from clio.db.models.observation import Observation
 from clio.db.models.raw_observation import RawObservation
 from clio.db.session import get_db_session
-from clio.ingestion.hourly_files import HOURLY_LOCK
-from clio.ingestion.report import Failure, JobReport, JobStatus
-from clio.ingestion.utils.file_observations import file_is_referenced
-from clio.ingestion.utils.products import GONG_LANE, OBSERVATIONS, PRODUCTS, SDO_LANE
-from clio.ingestion.utils.slots import floor_slot
+from clio.files.storage import file_is_referenced
+from clio.normalization.hourly_files import HOURLY_LOCK
 from clio.observationcatalog import FILE_METRICS, RAW_METRICS
+from clio.products import GONG_LANE, OBSERVATIONS, PRODUCTS, SDO_LANE
+from clio.report import Failure, JobReport, JobStatus
+from clio.slots import floor_slot
 
 logger = logging.getLogger(__name__)
 MAX_FILE_DELETIONS = 1000

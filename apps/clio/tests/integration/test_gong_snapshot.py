@@ -14,9 +14,9 @@ from sqlalchemy import select
 
 
 def test_gong_collection_writes_s3_reference_and_retains_existing_snapshot(file_database,monkeypatch):
-    from clio.backfill.providers import gong as provider
+    from clio.backfill import gong
     from clio.config import load_observation_config
-    from clio.ingestion.extras import gong
+    from clio.files import gong as provider
     now = datetime.now(UTC).replace(minute=30,second=0,microsecond=0)
     observed = now.replace(minute=0) - timedelta(hours=1)
     monkeypatch.setattr(provider,'candidates',Mock(return_value=pd.DataFrame([{'timestamp': observed,'gong_url': 'https://example.test/gong.fits'}])) )

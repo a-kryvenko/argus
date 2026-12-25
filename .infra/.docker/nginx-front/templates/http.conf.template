@@ -15,7 +15,7 @@ map $uri $argus_surface {
     default page;
     ~^/(api/v1/)?health/ health;
     ~^/api/ api;
-    ~^/(?:_next/static/|favicon\.ico$|robots\.txt$) static;
+    ~^/(?:_next/static/|favicon\.ico$|robots\.txt$|sw\.js$|manifest\.webmanifest$) static;
 }
 
 map $argus_request_path $argus_probe {

@@ -1,5 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import ServiceWorkerRegistration from "@/components/ServiceWorkerRegistration";
+import { THEME_COLOR } from "@/lib/themeColor";
 import "./globals.css";
 
 const font = localFont({
@@ -35,6 +37,8 @@ export const metadata: Metadata = {
   description: "Solar wind observations, geomagnetic indices and forecasts.",
 };
 
+export const viewport: Viewport = { themeColor: THEME_COLOR };
+
 export default function RootLayout({
   children,
 }: {
@@ -42,7 +46,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className={`${font.className} ${font.variable} ${mono.variable}`}>{children}</body>
+      <body className={`${font.className} ${font.variable} ${mono.variable}`}>
+        {children}
+        <ServiceWorkerRegistration />
+      </body>
     </html>
   );
 }

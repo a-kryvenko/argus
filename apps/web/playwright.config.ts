@@ -12,6 +12,8 @@ export default defineConfig({
   use: {
     baseURL: "http://localhost:3100",
     viewport: { width: 1440, height: 1000 },
+    // page.route does not see requests handled by a service worker; pwa.spec.ts opts in.
+    serviceWorkers: "block",
     launchOptions: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
       ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE }
       : {},

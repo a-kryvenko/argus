@@ -5,8 +5,10 @@ import threading
 import time
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from forecast.inputs import ForecastInputs
 from forecast.observation import Observation
+from prophet.execution import ShutdownRequested, execute, supervise
 from prophet.services.proswin import queue
 
 
@@ -58,6 +60,40 @@ def test_timeout_reaps_child_before_reply(tmp_path, monkeypatch):
     queue.run_job(tmp_path)
     assert children[0].poll() is not None
     assert json.loads((tmp_path/'result.json').read_text())['status'] == 'timeout'
+
+
+def test_stopping_the_request_cancels_the_running_model(tmp_path, monkeypatch):
+    # The environment also reaches the spawned request process.
+    monkeypatch.setenv('PROPHET_PROSWIN_CACHE', str(tmp_path))
+    now = datetime.now(UTC)
+    inputs = ForecastInputs(as_of=now, read_at=now, observations=Observation(points=[]))
+    real = subprocess.Popen
+    children = []
+
+    def consumer(stopped):
+        def launch(*args, **kwargs):
+            children.append(real([sys.executable, '-c', 'import time; time.sleep(60)'], **kwargs))
+            stopped.set()
+            return children[0]
+
+        monkeypatch.setattr(queue.subprocess, 'Popen', launch)
+        give_up = time.monotonic() + 30
+        while not children and time.monotonic() < give_up:
+            queue.run_pending_jobs(tmp_path)
+            time.sleep(.05)
+
+    with supervise() as stopped:
+        thread = threading.Thread(target=consumer, args=(stopped,))
+        thread.start()
+        with pytest.raises(ShutdownRequested):
+            execute(queue.prepare, inputs, 20)
+        thread.join(timeout=5)
+        cancelled = not thread.is_alive()
+        thread.join()
+    assert cancelled, 'The model must stop long before the request deadline'
+    assert children[0].poll() is not None
+    job, = (tmp_path / 'jobs').iterdir()
+    assert json.loads((job / 'result.json').read_text())['status'] == 'timeout'
 
 
 def test_queue_consumer_imports_without_neural_dependencies():

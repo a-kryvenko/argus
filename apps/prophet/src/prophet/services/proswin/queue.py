@@ -31,8 +31,16 @@ def prepare(inputs, timeout=TIMEOUT):
     source.update(observations={'points': []}, files=[], measurements=[],
                   solar_wind_hourly=None, density_observations=[])
     atomic_write(job / 'inputs.json', json.dumps(source).encode())
-    atomic_write(job / 'request.json', json.dumps({'deadline': deadline.isoformat()}).encode())
+
+    def cancel_and_terminate(signum, _frame):
+        # Default termination skips finally, leaving the job running until its deadline.
+        atomic_write(job / 'cancelled', b'')
+        signal.signal(signum, signal.SIG_DFL)
+        os.kill(os.getpid(), signum)
+
+    previous = signal.signal(signal.SIGTERM, cancel_and_terminate)
     try:
+        atomic_write(job / 'request.json', json.dumps({'deadline': deadline.isoformat()}).encode())
         while datetime.now(UTC) < deadline + timedelta(seconds=5):
             if (job / 'result.json').exists():
                 result = json.loads((job / 'result.json').read_text())
@@ -48,6 +56,7 @@ def prepare(inputs, timeout=TIMEOUT):
         return inputs
     finally:
         atomic_write(job / 'cancelled', b'')
+        signal.signal(signal.SIGTERM, previous)
 
 
 def reply(job: Path, status: str, predictions: list | None = None) -> None:

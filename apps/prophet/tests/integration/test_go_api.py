@@ -16,17 +16,18 @@ from forecast.inputs import ForecastInputs
 from forecast.observation import Observation
 from prophet.db.locks import transaction
 from prophet.schemas.forecast_release import PRODUCT_ARTIFACTS, ForecastRelease
-from prophet.schemas.forecast_status import ForecastsStatus
 from prophet.schemas.forecast_verification import ForecastVerification
 from prophet.services import verification
 from prophet.services.releases.artifact_objects import ArtifactObjectReadError
 from prophet.services.releases.publication import read_release
 from prophet.services.releases.recording import RunRecorder
+from prophet.services.verification_summary import publish_verification_summary
 from sqlalchemy import bindparam, text
 from sqlalchemy.dialects.postgresql import JSONB
 
 from tests.support.database import ROOT
 
+from .status import ForecastsStatus
 from .storage import (
     forecast_s3,
     recorder_database,
@@ -187,8 +188,8 @@ async def test_go_read_contract_and_prepared_rolling_verification(recorder_setup
                 response = await go.get(prefix + suffix, headers=headers)
                 assert ForecastRelease.model_validate(response.json()) == await read_release(product, release_id)
 
-            await verification.publish_monthly_accuracy(now=now, deadline=monotonic() + 30)
-            await verification.publish_monthly_accuracy(now=now - timedelta(minutes=1), deadline=monotonic() + 30)
+            await publish_verification_summary(now=now, deadline=monotonic() + 30)
+            await publish_verification_summary(now=now - timedelta(minutes=1), deadline=monotonic() + 30)
             report = ForecastVerification.model_validate((await go.get(verification_path, headers=headers)).json())
             assert report.end == now
             assert report.groups[0].by_lead_hour[0].continuous['mae'] == 2

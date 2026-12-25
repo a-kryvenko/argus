@@ -2,12 +2,10 @@
 import asyncio
 import json
 import logging
-import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-import httpx
 import pandas as pd
 from common.config import get_config
 from forecast.predictions import FAST_BS_COLUMNS, PREDICTION_COLUMNS
@@ -29,6 +27,7 @@ from prophet.services.generation.fast_l1_model import (
 )
 from prophet.services.generation.fast_l1_speed import FastL1SpeedForecaster
 from prophet.services.generation.models import load_model
+from prophet.services.inputs.clio import clio_client
 from prophet.services.inputs.l1_geomagnetic import (
     read_normalized_indices,
     read_operational_wind,
@@ -157,15 +156,11 @@ class FastL1Update:
                 logger.info('Prophet published fast L1 %s release %s', product, publication.release_id)
 
     def _calculate_from_clio(self, runtime) -> list[PendingUpdate]:
-        url, token = os.getenv('OBSERVATIONS_URL'), os.getenv('OBSERVATIONS_SERVICE_TOKEN')
-        if not url or not token:
-            raise RuntimeError('OBSERVATIONS_URL and OBSERVATIONS_SERVICE_TOKEN are required')
         issue_time = datetime.now(UTC)
-        with httpx.Client(timeout=httpx.Timeout(10, connect=3), follow_redirects=False,
-                          trust_env=False) as client:
-            wind = read_operational_wind(client, url, token, issue_time)
+        with clio_client(timeout=10, connect=3) as client:
+            wind = read_operational_wind(client, issue_time)
             return self.calculate(runtime, issue_time, wind,
-                                  lambda: read_normalized_indices(client, url, token, issue_time))
+                                  lambda: read_normalized_indices(client, issue_time))
 
     async def poll(self) -> None:
         try:

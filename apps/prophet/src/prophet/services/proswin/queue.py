@@ -1,21 +1,23 @@
 """Filesystem request/reply queue. The idle consumer imports no model libraries."""
-from datetime import UTC, datetime, timedelta
 import fcntl
 import json
 import logging
 import os
-from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
 import time
 import uuid
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
+from prophet.services.files import atomic_write
 from prophet.services.proswin.cache import cache_root
-from prophet.services.inputs.cache import atomic_write
 
 logger = logging.getLogger(__name__)
 TIMEOUT = 240
+JOB_RETENTION_SECONDS = 2 * 86400
 
 
 def prepare(inputs, timeout=TIMEOUT):
@@ -23,16 +25,18 @@ def prepare(inputs, timeout=TIMEOUT):
     job = cache_root() / 'jobs' / uuid.uuid4().hex
     job.mkdir(parents=True)
     deadline = datetime.now(UTC) + timedelta(seconds=timeout)
-    source = inputs.model_dump(mode='json', exclude={'proswin_predictions', 'proswin_ready_at', 'proswin_job',
-                                                    'solar_wind_events', 'coronal_holes', 'hss_input_status'})
-    source.update(observations={'points': []}, files=[], measurements=[], solar_wind_hourly=None, density_observations=[])
-    atomic_write(job/'inputs.json', json.dumps(source).encode())
-    atomic_write(job/'request.json', json.dumps({'deadline': deadline.isoformat()}).encode())
+    source = inputs.model_dump(mode='json', exclude={
+        'proswin_predictions', 'proswin_ready_at', 'proswin_job',
+        'solar_wind_events', 'coronal_holes', 'hss_input_status'})
+    source.update(observations={'points': []}, files=[], measurements=[],
+                  solar_wind_hourly=None, density_observations=[])
+    atomic_write(job / 'inputs.json', json.dumps(source).encode())
+    atomic_write(job / 'request.json', json.dumps({'deadline': deadline.isoformat()}).encode())
     try:
         while datetime.now(UTC) < deadline + timedelta(seconds=5):
-            if (job/'result.json').exists():
-                result = json.loads((job/'result.json').read_text())
-                inputs.proswin_job = {'id': job.name, **{k:v for k,v in result.items() if k != 'predictions'}}
+            if (job / 'result.json').exists():
+                result = json.loads((job / 'result.json').read_text())
+                inputs.proswin_job = {'id': job.name, **{k: v for k, v in result.items() if k != 'predictions'}}
                 if result['status'] == 'succeeded':
                     from forecast.inputs import ProswinPrediction
                     inputs.proswin_predictions = [ProswinPrediction.model_validate(r) for r in result['predictions']]
@@ -43,23 +47,31 @@ def prepare(inputs, timeout=TIMEOUT):
         logger.warning('PROSWIN request timed out; using pre-existing causal cache / DLinear')
         return inputs
     finally:
-        atomic_write(job/'cancelled', b'')
+        atomic_write(job / 'cancelled', b'')
 
 
-def run_job(job):
-    request = json.loads((job/'request.json').read_text())
-    remaining = (datetime.fromisoformat(request['deadline']) - datetime.now(UTC)).total_seconds()
-    if remaining <= 0 or (job/'cancelled').exists():
-        atomic_write(job/'result.json', json.dumps({'status': 'expired',
-            'finished_at': datetime.now(UTC).isoformat(), 'predictions': []}).encode())
+def reply(job: Path, status: str, predictions: list | None = None) -> None:
+    atomic_write(job / 'result.json', json.dumps({
+        'status': status, 'finished_at': datetime.now(UTC).isoformat(), 'predictions': predictions or [],
+    }).encode())
+
+
+def run_job(job: Path) -> None:
+    deadline = datetime.fromisoformat(json.loads((job / 'request.json').read_text())['deadline'])
+
+    def expired():
+        return (job / 'cancelled').exists() or datetime.now(UTC) >= deadline
+
+    if expired():
+        reply(job, 'expired')
         return
     logger.info('PROSWIN job %s starting', job.name)
-    process = subprocess.Popen([sys.executable, '-m', 'prophet.services.proswin.worker',
-                                '--job', str(job)], start_new_session=True)
+    process = subprocess.Popen([sys.executable, '-m', 'prophet.services.proswin.worker', '--job', str(job)],
+                               start_new_session=True)
     status = 'failed'
     try:
         while process.poll() is None:
-            if (job/'cancelled').exists() or datetime.now(UTC) >= datetime.fromisoformat(request['deadline']):
+            if expired():
                 status = 'timeout'
                 break
             time.sleep(.2)
@@ -72,34 +84,38 @@ def run_job(job):
             except ProcessLookupError:
                 pass
         process.wait()  # Publish completion only after the neural process is gone.
-    result = {'status': status, 'finished_at': datetime.now(UTC).isoformat(), 'predictions': []}
-    if status == 'succeeded':
-        result['predictions'] = json.loads((job/'predictions.json').read_text())
-    atomic_write(job/'result.json', json.dumps(result).encode())
+    reply(job, status, json.loads((job / 'predictions.json').read_text()) if status == 'succeeded' else None)
     logger.info('PROSWIN job %s %s; model process exited', job.name, status)
+
+
+def run_pending_jobs(root: Path) -> None:
+    for request in sorted((root / 'jobs').glob('*/request.json')):
+        job = request.parent
+        if (job / 'result.json').exists() or (job / 'cancelled').exists():
+            continue
+        try:
+            run_job(job)
+        except Exception:
+            logger.exception('PROSWIN request failed: %s', job.name)
+            reply(job, 'failed')
+
+
+def remove_old_jobs(root: Path) -> None:
+    cutoff = time.time() - JOB_RETENTION_SECONDS
+    for request in (root / 'jobs').glob('*/request.json'):
+        if request.stat().st_mtime < cutoff:
+            shutil.rmtree(request.parent)
 
 
 def main():
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(message)s')
-    root = cache_root(); root.mkdir(parents=True, exist_ok=True)
-    with (root/'queue.lock').open('a') as lock:
+    root = cache_root()
+    root.mkdir(parents=True, exist_ok=True)
+    with (root / 'queue.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         while True:
-            for request in sorted((root/'jobs').glob('*/request.json')):
-                job = request.parent
-                if (job/'result.json').exists() or (job/'cancelled').exists():
-                    continue
-                try:
-                    run_job(job)
-                except Exception:
-                    logger.exception('PROSWIN request failed: %s', job.name)
-                    atomic_write(job/'result.json', json.dumps({'status': 'failed',
-                        'finished_at': datetime.now(UTC).isoformat(), 'predictions': []}).encode())
-            cutoff = time.time() - 2*86400
-            for request in (root/'jobs').glob('*/request.json'):
-                if request.stat().st_mtime < cutoff:
-                    import shutil
-                    shutil.rmtree(request.parent)
+            run_pending_jobs(root)
+            remove_old_jobs(root)
             time.sleep(.5)
 
 

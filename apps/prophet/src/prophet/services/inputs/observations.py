@@ -1,5 +1,4 @@
-"""Forecast-owned history windows over Clio's compact numeric and file resources."""
-from collections.abc import Callable, Iterable
+"""Forecast-owned history windows over Clio's hourly values."""
 from datetime import UTC, datetime, timedelta
 from math import isfinite
 
@@ -7,6 +6,8 @@ import httpx
 from forecast.inputs import GeomagneticHistory
 from forecast.observation import Observation
 from forecast.observation_inputs import ObservationInputs, SourceMeasurement
+
+from prophet.services.inputs.clio import read_hourly_history, read_latest_samples
 
 HISTORY_DAYS = 60
 DRIVER_HISTORY_DAYS = 35
@@ -17,52 +18,9 @@ GEOMAGNETIC_METRICS = ('by', 'bz', 'v', 'n', 'kp', 'dst', 'f10_7')
 RECURRENCE_START = timedelta(days=29)
 
 
-def read_resource(request, url, token, path, **params):
-    response = request(url.rstrip('/') + path, params=params, headers={'Authorization': f'Bearer {token}'})
-    response.raise_for_status()
-    payload = response.json()
-    if not isinstance(payload, dict) or payload.get('success') is not True or payload.get('data') is None:
-        raise ValueError('Observation service returned an unsuccessful response')
-    return payload['data']
-
-
-def clio_timestamp(value: datetime) -> str:
-    if value.utcoffset() is None:
-        raise ValueError('Clio query timestamps require a timezone')
-    return value.astimezone(UTC).isoformat().removesuffix('+00:00') + 'Z'
-
-
-def read_latest_samples(request: Callable[..., httpx.Response], url: str, token: str,
-                        metrics: Iterable[str]) -> dict[str, dict]:
-    data = read_resource(request, url, token, '/internal/v1/observations/latest', metrics=','.join(metrics))
-    if not isinstance(data, dict) or not isinstance(data.get('samples'), dict):
-        raise TypeError('Expected latest observation samples')
-    return data['samples']
-
-
-def read_hourly_history(request: Callable[..., httpx.Response], url: str, token: str,
-                        start: datetime, end: datetime, metrics: Iterable[str]) -> list[dict]:
-    metrics = tuple(metrics)
-    data = read_resource(request, url, token, '/internal/v1/observations/history',
-                         metrics=','.join(metrics), **{'from': clio_timestamp(start), 'to': clio_timestamp(end)})
-    if not isinstance(data, dict) or data.get('interval') != '1h' or not isinstance(data.get('points'), list):
-        raise ValueError('Expected Clio hourly observation history')
-    for point in data['points']:
-        if not isinstance(point, dict) or not isinstance(point.get('time'), str):
-            raise TypeError('Expected a timestamp for each hourly observation')
-        if datetime.fromisoformat(point['time']).utcoffset() is None:
-            raise ValueError('Hourly observations require a timezone')
-        for metric in metrics:
-            value = point.get(metric)
-            if value is not None and type(value) not in (int, float):
-                raise TypeError(f'Expected a numeric observation for {metric}')
-    return data['points']
-
-
-def read_normalized_history(client: httpx.Client, url: str, token: str,
-                            as_of: datetime) -> tuple[datetime, list[dict]]:
+def read_normalized_history(client: httpx.Client, as_of: datetime) -> tuple[datetime, list[dict]]:
     end = _hour(as_of)
-    rows = read_hourly_history(client.get, url, token, end - RECURRENCE_START, end, MODEL_INPUT_METRICS)
+    rows = read_hourly_history(client, end - RECURRENCE_START, end, MODEL_INPUT_METRICS)
     if not rows:
         raise ValueError('No stored normalized hours in the requested history range')
     return datetime.now(UTC), rows
@@ -81,11 +39,9 @@ def normalized_hourly(rows: list[dict]) -> dict:
         for metric in WIND}}
 
 
-def read_observations(client: httpx.Client, url: str, token: str, as_of: datetime, *,
-                       request: Callable[..., httpx.Response] | None = None) -> ObservationInputs:
+def read_observations(client: httpx.Client, as_of: datetime) -> ObservationInputs:
     read_at = datetime.now(UTC)
-    rows = read_hourly_history(request or client.get, url, token,
-                               as_of - timedelta(days=HISTORY_DAYS), as_of + timedelta(microseconds=1),
+    rows = read_hourly_history(client, as_of - timedelta(days=HISTORY_DAYS), as_of + timedelta(microseconds=1),
                                MODEL_INPUT_METRICS)
     observations = stored_observations(rows)
     driver_start = as_of - timedelta(days=DRIVER_HISTORY_DAYS)
@@ -100,9 +56,9 @@ def read_observations(client: httpx.Client, url: str, token: str, as_of: datetim
         measurements=indices, speed_observations=speed, density_observations=density)
 
 
-def read_published_means(client: httpx.Client, url: str, token: str) -> list[SourceMeasurement]:
+def read_published_means(client: httpx.Client) -> list[SourceMeasurement]:
     """Read Clio's latest published solar means."""
-    samples = read_latest_samples(client.get, url, token, MEANS)
+    samples = read_latest_samples(client, MEANS)
     means = []
     for metric in MEANS:
         sample = samples.get(metric)

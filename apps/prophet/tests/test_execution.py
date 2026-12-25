@@ -1,12 +1,13 @@
 """Process lifetime and database ownership, including abnormal model exits."""
+import asyncio
 import multiprocessing
 import os
+import signal
 import threading
 import time
 
 import pytest
-
-from prophet.execution import execute, supervise, before_dispatch, ShutdownRequested
+from prophet.execution import ShutdownRequested, before_dispatch, execute, supervise
 
 
 def test_spawn_does_not_inherit_writer_and_is_reaped():
@@ -34,40 +35,22 @@ def test_timeout_terminates_and_reaps_process():
     assert {child.pid for child in multiprocessing.active_children()} == before
 
 
-def test_shutdown_drains_active_process_and_prevents_next_dispatch():
-    with supervise(grace_seconds=5) as control:
-        timer = threading.Timer(0.2, control.stop)
+def test_termination_interrupts_calculation_thread_and_prevents_next_dispatch():
+    async def calculate():
+        await asyncio.to_thread(execute, time.sleep, 30)
+
+    before = {child.pid for child in multiprocessing.active_children()}
+    started = time.monotonic()
+    with supervise():
+        timer = threading.Timer(0.5, os.kill, (os.getpid(), signal.SIGTERM))
         timer.start()
         try:
-            assert execute(time.sleep, 0.5) is None
+            with pytest.raises(ShutdownRequested):
+                asyncio.run(calculate())
             with pytest.raises(ShutdownRequested):
                 before_dispatch()
         finally:
             timer.join()
-
-
-def test_shutdown_deadline_terminates_active_process():
-    before = {child.pid for child in multiprocessing.active_children()}
-    with supervise(grace_seconds=0.1) as control:
-        timer = threading.Timer(0.2, control.stop)
-        timer.start()
-        try:
-            with pytest.raises(ShutdownRequested, match='deadline'):
-                execute(time.sleep, 30)
-        finally:
-            timer.join()
+    assert time.monotonic()-started < 5
     assert {child.pid for child in multiprocessing.active_children()} == before
-
-
-def test_explicit_control_cancels_executor_thread_process():
-    from concurrent.futures import ThreadPoolExecutor
-    from prophet.execution import ExecutionControl
-    before = {child.pid for child in multiprocessing.active_children()}
-    control = ExecutionControl()
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        future = pool.submit(execute, time.sleep, 30, control=control)
-        time.sleep(0.2)
-        control.cancel()
-        with pytest.raises(ShutdownRequested):
-            future.result(timeout=5)
-    assert {child.pid for child in multiprocessing.active_children()} == before
+    before_dispatch()

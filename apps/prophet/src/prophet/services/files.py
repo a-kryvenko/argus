@@ -1,10 +1,10 @@
-"""Write atomic model working files."""
+"""Replace working files atomically."""
 import os
 import tempfile
 from pathlib import Path
 
 
-def atomic_write(path, content):
+def atomic_write(path: Path, content: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(dir=path.parent, prefix=path.name + '.')
     try:

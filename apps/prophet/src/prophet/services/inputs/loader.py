@@ -1,14 +1,14 @@
 """Prepare and reuse each input source independently within a generation cycle."""
 import asyncio
 import logging
-import os
 from datetime import UTC, datetime
 
-import httpx
 from forecast.inputs import ForecastInputs
 from forecast.observation import Observation
 
+from prophet.execution import execute
 from prophet.services.generation.products import PRODUCTS
+from prophet.services.inputs.clio import clio_client
 from prophet.services.inputs.donki import read_events
 from prophet.services.inputs.observations import (
     apply_solar_measurements,
@@ -33,30 +33,26 @@ def read_source(source, as_of, *, inputs=None):
         prepared = prepare(inputs)
         return prepared.proswin_predictions, prepared.proswin_ready_at, prepared.proswin_job
 
-    url, token = os.getenv('OBSERVATIONS_URL'), os.getenv('OBSERVATIONS_SERVICE_TOKEN')
-    if not url or not token:
-        raise RuntimeError('OBSERVATIONS_URL and OBSERVATIONS_SERVICE_TOKEN are required')
-    timeout = 60 if source == 'events' else 180
-    with httpx.Client(timeout=httpx.Timeout(timeout, connect=10), follow_redirects=False,
-                      trust_env=False) as client:
+    with clio_client(timeout=60 if source == 'events' else 180) as client:
         if source == 'hourly':
-            return read_observations(client, url, token, as_of)
+            return read_observations(client, as_of)
         if source == 'normalized_hourly':
-            return read_normalized_history(client, url, token, as_of)
+            return read_normalized_history(client, as_of)
         if source == 'published_means':
-            return read_published_means(client, url, token)
+            return read_published_means(client)
         if source == 'events':
-            return read_events(client, url, token)
+            return read_events(client)
         if source == 'goes':
             from prophet.services.inputs.solar_indices import (
                 read_goes_history,
                 solar_measurements,
             )
-            return solar_measurements(read_goes_history(client, url, token, as_of), as_of)
+            return solar_measurements(read_goes_history(client, as_of), as_of)
     raise ValueError(f'Unknown input source: {source}')
 
 
-async def load_product_inputs(product, as_of, cache, *, executor, timeout_seconds):
+async def load_product_inputs(product: str, as_of: datetime, cache: dict, *, timeout_seconds: float) -> ForecastInputs:
+    """Assemble product inputs; successful source reads are shared through cache."""
     spec = PRODUCTS[product]
     inputs = ForecastInputs(as_of=as_of, read_at=datetime.now(UTC), observations=Observation(points=[]))
     for source in (*spec.required_inputs, *spec.optional_inputs):
@@ -66,16 +62,14 @@ async def load_product_inputs(product, as_of, cache, *, executor, timeout_second
             try:
                 options = {'inputs': inputs} if source == 'proswin_queue' else {}
                 cache[source] = await asyncio.to_thread(
-                    executor, read_source, source, as_of, timeout_seconds=timeout_seconds, **options,
+                    execute, read_source, source, as_of, timeout_seconds=timeout_seconds, **options,
                 )
-            except Exception as exc:  # noqa: BLE001 - optional sources must not stop other inputs.
-                cache[source] = exc
+            except Exception as exc:
+                if source in spec.required_inputs:
+                    raise RuntimeError(f'{source} input unavailable: {exc}') from exc
+                logger.warning('%s optional input %s unavailable: %s', product, source, exc)
+                continue
         result = cache[source]
-        if isinstance(result, Exception):
-            if source in spec.required_inputs:
-                raise RuntimeError(f'{source} input unavailable: {result}') from result
-            logger.warning('%s optional input %s unavailable: %s', product, source, result)
-            continue
         if source == 'hourly':
             inputs.read_at = result.read_at
             inputs.observations = result.observations.model_copy(deep=True)

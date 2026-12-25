@@ -15,8 +15,6 @@ from forecast.observation import Observation
 from forecast.solar_wind_events import SolarWindEventForecast
 from prophet.services import summary, verification
 from prophet.services.generation import cycle
-from prophet.services.generation.service import GenerationFailed
-from prophet.services.inputs import loader
 from prophet.services.releases.publication import read_release
 from prophet.services.releases.recording import RunRecorder
 
@@ -93,23 +91,24 @@ async def test_existing_object_must_match_upload(recorder_setup, forecast_s3, mo
         forecast_s3.delete_object(Bucket='argus-private', Key=key)
 
 
-async def test_s3_upload_failure_records_a_failed_run_without_an_artifact(recorder_setup, forecast_s3, monkeypatch):
-    dsn, passwords, config, writer = recorder_setup
+async def test_s3_upload_failure_records_a_failed_run_without_an_artifact(recorder_database, monkeypatch):
+    dsn, passwords, config = recorder_database
     monkeypatch.setenv('ARGUS_WORKDIR', str(config.workdir))
     config.models_registry = {'models': {}}
+    config.project_config = {}
     monkeypatch.setattr(common_config, 'get_config', lambda: config)
     now = datetime.now(UTC)
     inputs = ForecastInputs(as_of=now, read_at=now, observations=Observation(points=[]))
-    monkeypatch.setattr(loader, 'load_product_inputs', AsyncMock(return_value=inputs))
-    monkeypatch.setattr(cycle, 'calculate_product', lambda _: list(product_artifacts()))
+    monkeypatch.setattr(cycle, 'load_product_inputs', AsyncMock(return_value=inputs))
+    monkeypatch.setattr(cycle, 'calculate_serialized', lambda _: list(product_artifacts()))
     monkeypatch.setattr(cycle, 'execute', lambda calculate, request, **_: calculate(request))
 
     # The read-only identity receives a real SeaweedFS rejection on PutObject.
     with monkeypatch.context() as reader:
         reader.setattr(datamanager, 's3_client', None)
         try:
-            with pytest.raises(GenerationFailed) as caught:
-                await cycle.generate('dst', writer=writer)
+            with pytest.raises(cycle.GenerationFailed) as caught:
+                await cycle.generate('dst')
         finally:
             if datamanager.s3_client is not None:
                 datamanager.s3_client.close()

@@ -4,12 +4,8 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pandas as pd
 
-from prophet.services.inputs.observations import (
-    _kp_start,
-    _usable_value,
-    read_hourly_history,
-    read_resource,
-)
+from prophet.services.inputs.clio import read_hourly_history, read_resource
+from prophet.services.inputs.observations import _kp_start, _usable_value
 
 MINUTE = timedelta(minutes=1)
 WIND_HISTORY = timedelta(hours=4)
@@ -24,27 +20,23 @@ STANDALONE_WIND = {
     'bt': ('mag_bt', 'mag_bt_received_at'),
     'bz': ('mag_bz', 'mag_bz_received_at'),
 }
-INDEXES = {
-    'kp': (10800, timedelta(hours=4)),
-    'dst': (3600, timedelta(hours=2)),
-}
+INDICES = ('kp', 'dst')
 
 
-def read_operational_wind(client: httpx.Client, url: str, token: str, as_of: datetime) -> pd.DataFrame:
+def read_operational_wind(client: httpx.Client, as_of: datetime) -> pd.DataFrame:
     """Fetch four hours of closed minute measurements from Clio."""
     # Clio measures age from request time, including the current partial minute.
-    payload = read_resource(client.get, url, token, '/internal/v1/observations/operational',
+    payload = read_resource(client, '/internal/v1/observations/operational',
                             metrics=','.join(WIND_PRODUCTS), max_age_minutes=WIND_HISTORY // MINUTE + 1)
     return prepare_l1_wind_history(payload, as_of)
 
 
-def read_normalized_indices(client: httpx.Client, url: str, token: str,
-                            as_of: datetime) -> tuple[pd.Series, pd.Series]:
+def read_normalized_indices(client: httpx.Client, as_of: datetime) -> tuple[pd.Series, pd.Series]:
     """Read normalized values at the interval starts used by the forecast."""
     end = _cutoff(as_of)
     start = end - INDEX_HISTORY
-    rows = read_hourly_history(client.get, url, token, start, end, INDEXES)
-    values: dict[str, dict[datetime, float]] = {metric: {} for metric in INDEXES}
+    rows = read_hourly_history(client, start, end, INDICES)
+    values: dict[str, dict[datetime, float]] = {metric: {} for metric in INDICES}
     for row in rows:
         at = _utc(row.get('time'))
         if at is None or not start <= at < end or at.minute or at.second or at.microsecond:
@@ -77,22 +69,22 @@ def _cutoff(as_of):
     return as_of.astimezone(UTC)
 
 
-def _contract(payload, metric, basis, seconds):
+def _minute_points(payload, metric):
     series = payload.get(metric, {})
     if (series.get('time_basis'), series.get('aggregation'), series.get('resolution_seconds')) != (
-        basis, 'source', seconds,
+        'measurement', 'source', 60,
     ):
         raise ValueError(f'Expected native Clio series for {metric}')
     return series['points']
 
 
-def _known_points(points, start, cutoff, delay):
+def _known_points(points, start, cutoff):
     for point in points:
         if not isinstance(point, dict) or not _usable_value(point):
             continue
         at = _utc(point.get('observed_at'))
         receipt = _utc(point.get('received_at'))
-        if at is not None and receipt is not None and start <= at <= receipt <= cutoff and at + delay <= cutoff:
+        if at is not None and receipt is not None and start <= at <= receipt <= cutoff and at + MINUTE <= cutoff:
             yield at, receipt, point
 
 
@@ -106,12 +98,6 @@ def _usable_wind(metric, value):
     return abs(value) < 400
 
 
-def _usable_index(metric, start, value):
-    if metric == 'kp':
-        return _kp_start(start) and 0 <= value <= 9
-    return not (start.minute or start.second or start.microsecond) and -2000 <= value <= 1000
-
-
 def prepare_l1_wind_history(payload: dict, as_of: datetime) -> pd.DataFrame:
     """Keep closed L1 vectors plus standalone samples for the rapid forecasts."""
     cutoff = _cutoff(as_of)
@@ -120,8 +106,7 @@ def prepare_l1_wind_history(payload: dict, as_of: datetime) -> pd.DataFrame:
     clock = pd.date_range(start, end, inclusive='left', freq='min', name='l1_time')
     rows = []
     for metric, product in WIND_PRODUCTS.items():
-        points = _contract(payload, metric, 'measurement', 60)
-        for at, receipt, point in _known_points(points, start, cutoff, MINUTE):
+        for at, receipt, point in _known_points(_minute_points(payload, metric), start, cutoff):
             value = point['value']
             # Hourly archive rows can share a timestamp with a native L1 sample.
             if (at.second or at.microsecond or point.get('source_product') != product
@@ -141,18 +126,3 @@ def prepare_l1_wind_history(payload: dict, as_of: datetime) -> pd.DataFrame:
         wind[value] = native['value'].astype(float)
         wind[receipt] = native['received_at']
     return wind
-
-
-def prepare_l1_geomagnetic_indices(payload: dict, as_of: datetime) -> tuple[pd.Series, pd.Series]:
-    """Keep received Kp and Dst at the interval starts used by training."""
-    cutoff = _cutoff(as_of)
-    start = cutoff - INDEX_HISTORY
-    history = {}
-    for metric, (seconds, delay) in INDEXES.items():
-        points = _contract(payload, metric, 'source_interval_start', seconds)
-        known = {
-            at: point['value'] for at, _, point in _known_points(points, start, cutoff, delay)
-            if _usable_index(metric, at, point['value'])
-        }
-        history[metric] = _index_series(known, metric)
-    return history['kp'], history['dst']

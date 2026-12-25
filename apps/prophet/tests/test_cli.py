@@ -29,21 +29,18 @@ def test_artifact_cleanup_cli_defaults_to_preview(monkeypatch):
     assert args.artifacts and not args.apply
 
 
-@pytest.mark.parametrize('product', ['solar-wind-speed', 'hmf'])
+@pytest.mark.parametrize('product', ['solar-wind-speed', 'hmf', 'regular'])
 def test_generation_generates_selected_product(monkeypatch, product):
-    from contextlib import nullcontext
     from unittest.mock import AsyncMock
 
     from common import runtime
     from prophet import cli
-    from prophet.db import locks as worker
     from prophet.services.generation import cycle
     generate = AsyncMock()
     monkeypatch.setattr(cycle, 'generate', generate)
-    monkeypatch.setattr(worker, 'generation_lock', nullcontext)
     monkeypatch.setattr(runtime, 'run_command', lambda run: run())
     cli.main(['generation', product])
-    generate.assert_called_once_with(product, writer=None)
+    generate.assert_called_once_with(product)
 
 
 @pytest.mark.parametrize('failure', [None, RuntimeError('failed'), SystemExit(130)])

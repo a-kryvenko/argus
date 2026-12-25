@@ -1,13 +1,14 @@
 import asyncio
 from contextlib import asynccontextmanager, nullcontext
 from datetime import UTC, datetime, timedelta
+from time import monotonic
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, call
 from zoneinfo import ZoneInfo
 
 import pytest
 from prophet.config import ProphetConfig, load_config
-from prophet.services import verification
+from prophet.services import verification, verification_summary
 
 
 @pytest.mark.parametrize(('minute', 'days'), [(59, 6), (60, 5)])
@@ -26,7 +27,7 @@ def test_maturity_uses_elapsed_hours_across_dst_transitions(utc):
 
 @pytest.mark.anyio
 @pytest.mark.parametrize('days', [14, 30])
-async def test_verification_and_summaries_use_configured_window(monkeypatch, days):
+async def test_verification_uses_configured_window(monkeypatch, days):
     from common import config
 
     monkeypatch.setattr(config, 'get_config', lambda: SimpleNamespace(
@@ -34,7 +35,6 @@ async def test_verification_and_summaries_use_configured_window(monkeypatch, day
     assert load_config().verification_days == days
     rows = Mock()
     rows.all.return_value = []
-    rows.mappings.return_value.all.return_value = []
     session = Mock(execute=AsyncMock(return_value=rows))
     session.begin.return_value = nullcontext()
     monkeypatch.setattr(verification, 'get_db_session', lambda: nullcontext(session))
@@ -46,12 +46,28 @@ async def test_verification_and_summaries_use_configured_window(monkeypatch, day
     assert result['status'] == 'up_to_date'
     assert session.execute.call_args.args[1]['start'] == start
 
-    report = await verification.verification_report('dst')
-    assert report['days'] == days
 
-    summary = await verification.monthly_accuracy('dst', now=now)
-    assert summary.start == start
-    assert session.execute.call_args.args[1]['start'] == start - timedelta(hours=96)
+@pytest.mark.anyio
+@pytest.mark.parametrize('days', [14, 30])
+async def test_summary_reads_releases_whose_published_hours_enter_the_window(monkeypatch, days):
+    from common.db import session as common_session
+
+    rows = Mock()
+    rows.mappings.return_value.all.return_value = []
+    session = Mock(execute=AsyncMock(return_value=rows))
+    session.begin.side_effect = nullcontext
+    monkeypatch.setattr(common_session, 'dispose_engine', AsyncMock())
+    monkeypatch.setattr(verification_summary, 'get_db_session', lambda: nullcontext(session))
+    monkeypatch.setattr(verification_summary, 'load_config', lambda: ProphetConfig(verification_days=days))
+    monkeypatch.setattr(verification_summary, 'execute', lambda target, *args, timeout_seconds: target(*args))
+    now = datetime(2026, 10, 27, tzinfo=UTC)
+
+    count = await verification_summary.publish_verification_summary(now=now, deadline=monotonic() + 30)
+
+    queries = [item.args[1] for item in session.execute.call_args_list
+               if len(item.args) > 1 and isinstance(item.args[1], dict)]
+    assert len(queries) == count > 0
+    assert {query['start'] for query in queries} == {now - timedelta(days=days, hours=96)}
 
 
 @pytest.mark.anyio
@@ -76,9 +92,7 @@ async def test_verification_budget_includes_file_lock_and_releases_writer_locks(
     monkeypatch.setattr(verification, 'verify', verify)
     monkeypatch.setattr(locks, 'writer_lock', writer_lock)
     monkeypatch.setattr(config, 'get_config', lambda: SimpleNamespace(data_root=tmp_path))
-    monkeypatch.setattr('prophet.config.load_config', lambda: SimpleNamespace(
-        shutdown_grace_seconds=1, verification_timeout_seconds=0.05,
-    ))
+    monkeypatch.setattr('prophet.config.load_config', lambda: SimpleNamespace(verification_timeout_seconds=0.05))
     with heavy_task(tmp_path), pytest.raises(TimeoutError):
         await command.run(SimpleNamespace(product='dst'))
 
@@ -111,9 +125,7 @@ async def test_verification_timeout_leaves_time_to_release_writer(monkeypatch, e
 
     monkeypatch.setattr(locks, 'verification_lock', writer_lock)
     monkeypatch.setattr(verification, 'verify', verify)
-    monkeypatch.setattr('prophet.config.load_config', lambda: SimpleNamespace(
-        shutdown_grace_seconds=1, verification_timeout_seconds=0.05,
-    ))
+    monkeypatch.setattr('prophet.config.load_config', lambda: SimpleNamespace(verification_timeout_seconds=0.05))
     args = SimpleNamespace(product='dst')
     if expires:
         with pytest.raises(TimeoutError, match='Forecast verification for dst exceeded 0.05s') as error:

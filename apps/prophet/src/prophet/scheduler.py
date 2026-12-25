@@ -12,7 +12,6 @@ from apscheduler.triggers.cron import CronTrigger
 from common.scheduler import WorkerScheduler
 
 from prophet.config import load_config
-from prophet.services.generation.products import PRODUCTS
 
 logger = logging.getLogger(__name__)
 
@@ -29,13 +28,12 @@ def register_jobs(worker):
         worker.add_job(run, CronTrigger(minute=minute, hour=hour, timezone=worker.scheduler.timezone),
                        id=job_id, args=(job_id, command))
 
-    for product in PRODUCTS:
-        schedule(f'generation:{product}', ('generation', product),
-                 minute='*/5' if product == 'solar-wind-events' else 10)
+    schedule('generation:solar-wind-events', ('generation', 'solar-wind-events'), minute='*/5')
+    schedule('generation:regular', ('generation', 'regular'), minute=10)
     worker.add_job(update_fast_l1, CronTrigger(second=20, timezone=worker.scheduler.timezone), id='fast-l1')
     schedule('summary', ('summary',), minute='*/5')
     schedule('verification', ('verification', 'all'), minute=30, hour=1)
-    worker.add_job(run_command, CronTrigger(minute='*/5', timezone=worker.scheduler.timezone),
+    worker.add_job(run_command, CronTrigger(minute=40, timezone=worker.scheduler.timezone),
                    id='verification-summary', args=('verification-summary', ('verification-summary',), worker.stop),
                    next_run_time=datetime.now(UTC))
     schedule('cleanup', ('cleanup', '--apply'), minute=45)
@@ -64,7 +62,7 @@ async def run_command(job_id, command, stop):
     stopping = asyncio.create_task(stop.wait())
     try:
         done, _ = await asyncio.wait((completed, stopping), return_when=asyncio.FIRST_COMPLETED)
-        if stopping in done and not completed.done() and command[0] in ('generation', 'verification', 'verification-summary'):
+        if stopping in done and not completed.done():
             try:
                 process.terminate()
             except ProcessLookupError:

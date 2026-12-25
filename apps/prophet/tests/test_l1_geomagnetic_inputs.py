@@ -5,7 +5,6 @@ import pandas as pd
 import pytest
 from prophet.services.inputs.l1_geomagnetic import (
     WIND_PRODUCTS,
-    prepare_l1_geomagnetic_indices,
     prepare_l1_wind_history,
     read_normalized_indices,
     read_operational_wind,
@@ -36,12 +35,11 @@ def test_operational_reader_requests_the_four_hour_minute_window():
 
     def respond(request):
         assert request.url.path == '/internal/v1/observations/operational'
-        assert request.headers['authorization'] == 'Bearer test-token'
         assert dict(request.url.params) == {'metrics': ','.join(WIND_PRODUCTS), 'max_age_minutes': '241'}
         return httpx.Response(200, json={'success': True, 'data': data})
 
-    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
-        wind = read_operational_wind(client, 'http://clio/', 'test-token', AS_OF)
+    with httpx.Client(base_url='http://clio/', transport=httpx.MockTransport(respond)) as client:
+        wind = read_operational_wind(client, AS_OF)
 
     assert len(wind) == 240
     assert wind.index[0] == oldest and wind.index[-1] == end - MINUTE
@@ -62,14 +60,13 @@ def test_normalized_index_reader_preserves_values_at_aligned_starts():
 
     def respond(request):
         assert request.url.path == '/internal/v1/observations/history'
-        assert request.headers['authorization'] == 'Bearer test-token'
         assert dict(request.url.params) == {
             'metrics': 'kp,dst', 'from': '2026-11-25T18:00:20Z', 'to': '2026-11-26T12:00:20Z',
         }
         return httpx.Response(200, json={'success': True, 'data': {'interval': '1h', 'points': rows}})
 
-    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
-        kp, dst = read_normalized_indices(client, 'http://clio/', 'test-token', AS_OF)
+    with httpx.Client(base_url='http://clio/', transport=httpx.MockTransport(respond)) as client:
+        kp, dst = read_normalized_indices(client, AS_OF)
 
     assert list(kp.items()) == [(kp_stamp - 3 * HOUR, 2.33), (kp_stamp, 3.67)]
     assert list(dst.items()) == [(kp_stamp, 0), (dst_stamp, -12.5)]
@@ -125,32 +122,6 @@ def test_standalone_plasma_speed_keeps_its_own_receipt_clock():
     assert wind[list(WIND_PRODUCTS) + ['received_at']].isna().all(axis=None)
     assert wind.plasma_speed.dropna().to_dict() == {earlier: 460.}
     assert wind.plasma_received_at.dropna().to_dict() == {earlier: receipt}
-
-
-def test_fast_geomagnetic_indices_use_native_clocks_and_both_receipt_delays():
-    end = AS_OF.replace(second=0)
-    kp_stamp = end - 6 * HOUR
-    dst_stamp = end - 3 * HOUR
-
-    data = {
-        'kp': series('source_interval_start', 10800, [
-            point(kp_stamp - 3 * HOUR, 4.67, receipt=AS_OF + MINUTE),
-            point(kp_stamp, 3.67),
-            point(kp_stamp + MINUTE, 5),
-            point(kp_stamp + 3 * HOUR, 7),
-        ]),
-        'dst': series('source_interval_start', 3600, [
-            point(dst_stamp - HOUR, -10.5, quality='flagged'),
-            point(dst_stamp, -12.5),
-            point(dst_stamp + MINUTE, -43),
-            point(dst_stamp + HOUR, -54, receipt=AS_OF + MINUTE),
-            point(dst_stamp + 2 * HOUR, -90),
-        ]),
-    }
-    kp, dst = prepare_l1_geomagnetic_indices(data, AS_OF)
-
-    assert kp.to_dict() == {kp_stamp: 3.67}
-    assert dst.to_dict() == {dst_stamp: -12.5}
 
 
 def test_missing_observations_return_the_regular_empty_wind_clock():

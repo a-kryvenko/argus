@@ -139,7 +139,7 @@ def test_fast_l1_poll_calculates_all_products_from_clio(monkeypatch):
     root = Path(__file__).resolve().parents[3]
     runtime = SimpleNamespace(workdir=root, models_registry=yaml.safe_load((root / 'configs/models_registry.yaml').read_text()))
     client = httpx.Client
-    monkeypatch.setattr(fast_l1.httpx, 'Client', lambda **kwargs: client(transport=httpx.MockTransport(serve), **kwargs))
+    monkeypatch.setattr(httpx, 'Client', lambda **kwargs: client(transport=httpx.MockTransport(serve), **kwargs))
     monkeypatch.setattr(fast_l1, 'datetime', Clock)
     monkeypatch.setattr(fast_l1, 'get_config', lambda: runtime)
     monkeypatch.setenv('OBSERVATIONS_URL', 'http://clio')

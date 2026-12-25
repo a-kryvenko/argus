@@ -21,7 +21,12 @@ from prophet.services.releases.artifact_objects import (
     decompress_artifact,
     read_artifact_object,
 )
-from prophet.services.releases.queries import LATEST_RELEASES
+
+# Equal issue times are ordered by the generation that started last.
+LATEST_RELEASE = '''SELECT r.*,f.started_at
+    FROM forecast_release r JOIN forecast_run f ON f.id=r.run_id
+    WHERE r.product=:product
+    ORDER BY r.issue_time DESC,f.started_at DESC,r.published_at DESC,r.id DESC LIMIT 1'''
 
 
 class ReleaseNotFound(LookupError):
@@ -59,9 +64,7 @@ async def publish_run(session, run_id):
     names = RELEASE_ARTIFACTS[product]
     if not set(names).issubset(times):
         raise ValueError(f'Incomplete artifacts for {product}')
-    query = await session.execute(text(f'''SELECT r.issue_time, f.started_at, r.run_id
-        FROM ({LATEST_RELEASES}) r
-        JOIN forecast_run f ON f.id=r.run_id WHERE r.product=:product'''), {'product': product})
+    query = await session.execute(text(LATEST_RELEASE), {'product': product})
     current = query.mappings().first()
     if current and current['run_id'] == run_id:
         return ForecastPublication(status='kept_current', reason='already_published')
@@ -96,8 +99,7 @@ async def read_release(product, release_id=None):
     async with get_db_session() as session, session.begin():
         await session.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
         if release_id is None:
-            query = await session.execute(text(f'''SELECT r.* FROM ({LATEST_RELEASES}) r
-                WHERE r.product=:product'''), {'product': product})
+            query = await session.execute(text(LATEST_RELEASE), {'product': product})
         else:
             query = await session.execute(text('SELECT * FROM forecast_release WHERE product=:product AND id=:release_id'), {'product': product, 'release_id': release_id})
         row = query.mappings().first()

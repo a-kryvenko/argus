@@ -53,25 +53,23 @@ type attemptArtifact struct {
 
 const statusQuery = `
 WITH catalog AS (
-	SELECT entry->>'name' AS name, entry->>'historical_name' AS historical_name,
+	SELECT entry->>'name' AS product, entry->>'historical_name' AS historical_name,
 	       entry->'artifacts' AS artifacts, ordinal
 	FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS products(entry, ordinal)
-), current_releases AS (
-	SELECT r.product, r.id AS release_id, r.run_id, r.issue_time, r.published_at,
-	       f.started_at, f.provenance->'input_diagnostics' AS input_diagnostics
-	FROM (` + latestReleases + `) r
-	JOIN prophet.forecast_run f ON f.id = r.run_id
 )
-SELECT p.name, to_jsonb(current_release) - 'product', to_jsonb(attempt),
-       COALESCE(artifacts.data, '[]'::jsonb)
+SELECT p.product,
+       CASE WHEN r.id IS NOT NULL THEN jsonb_build_object(
+           'release_id', r.id, 'run_id', r.run_id, 'issue_time', r.issue_time, 'published_at', r.published_at,
+           'started_at', r.started_at, 'input_diagnostics', r.provenance->'input_diagnostics') END,
+       to_jsonb(attempt), COALESCE(artifacts.data, '[]'::jsonb)
 FROM catalog p
-LEFT JOIN current_releases current_release ON current_release.product = p.name
+LEFT JOIN ` + latestRelease + ` ON true
 LEFT JOIN LATERAL (
 	SELECT f.id AS run_id, f.status, f.started_at, f.finished_at, f.error,
 	       f.provenance->'input_diagnostics' AS input_diagnostics,
 	       f.provenance->'publication' AS publication
 	FROM prophet.forecast_run f
-	WHERE f.product IN ('all', p.name, p.historical_name)
+	WHERE f.product IN ('all', p.product, p.historical_name)
 	ORDER BY f.started_at DESC, f.id DESC
 	LIMIT 1
 ) attempt ON true

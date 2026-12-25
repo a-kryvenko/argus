@@ -44,6 +44,7 @@ Usage: ./argus <command>
   prophet generation [PRODUCT]
     - Generate forecast. Available products:
       all
+      regular (all except solar-wind-events)
       solar-wind-events
       solar-wind-speed
       solar-wind-density

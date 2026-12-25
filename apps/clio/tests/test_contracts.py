@@ -1,7 +1,15 @@
 import json
+from pathlib import Path
 
 from clio import contracts
+from clio.observationcatalog import METRICS
 from jsonschema import Draft202012Validator
+
+VARIABLES = Path(__file__).resolve().parents[3] / 'packages/common/variables.json'
+
+
+def test_public_metrics_have_shared_definitions():
+    assert METRICS.keys() <= json.loads(VARIABLES.read_text(encoding='utf-8')).keys()
 
 
 def test_generated_contracts_are_current():

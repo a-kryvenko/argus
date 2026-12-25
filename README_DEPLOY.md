@@ -40,6 +40,7 @@ Open [Argus](http://argus.local). SeaweedFS creates `argus-private` and
 ./dev check --explain
 ./dev check
 ./dev check --base origin/master
+./dev build schema   # After editing packages/common/variables.json or Clio response models
 ```
 
 ## Production setup
@@ -68,7 +69,7 @@ both private packages and the main repository. For a version bump, configure
 the SSH alias `argus` for the production host, `uuidgen` and rsync with `--mkpath`.
 
 ```bash
-./dev deploy                              # Tests, diagrams and image builds
+./dev deploy                              # Schemas, tests, diagrams and image builds
 ./dev deploy -m "message"                 # Also commit and push
 ./dev deploy patch -m "message"           # Also upload data and push a v* tag
 ./dev deploy minor -m "message" --maintenance

@@ -35,9 +35,9 @@ export default function ObservationSummary({ snapshot }: { snapshot: LiveSnapsho
               const reading = component === 'bz' ? { point, usable } : bt;
               const delta = snapshot.data?.changes_1h?.[component];
               return <span key={component} className={styles.pairedReading}>
-                <span className={styles.pairedLabel}>{component === 'bz' ? 'Bz' : 'Bt'}, nT</span>
-                <span className={styles.metricValue}>{formatMeasurement(reading.point?.value, 'nT')}</span>
-                <span className={styles.pairedChange} title={reading.usable ? trend(delta, 'nT') : 'Change unavailable'}>
+                <span className={styles.pairedLabel}>{component === 'bz' ? 'Bz' : 'Bt'}, {unit}</span>
+                <span className={styles.metricValue}>{formatMeasurement(reading.point?.value, unit)}</span>
+                <span className={styles.pairedChange} title={reading.usable ? trend(delta, unit) : 'Change unavailable'}>
                   {reading.usable && delta != null ? `${delta > 0 ? '+' : ''}${number(delta, 2)}` : '—'} <span>/ 1h</span>
                 </span>
               </span>;

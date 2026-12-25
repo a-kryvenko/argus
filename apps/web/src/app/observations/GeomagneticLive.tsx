@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { intervalBounds, indexDefinitions, type IndexHistory, type IndexMetric, type IndexSample } from './geomagnetic';
-import { metricColors, number, stamp } from './observations';
+import { intervalBounds, type IndexHistory, type IndexMetric, type IndexSample } from './geomagnetic';
+import { definition, metricColors, number, stamp } from './observations';
 import type { QueryResult } from './useLiveQuery';
 import { axisTick, chartColor } from '@/components/chartTheme';
 import styles from './page.module.css';
@@ -22,7 +22,7 @@ function IntervalChart({ metric, history }: {
     return () => observer.disconnect();
   }, []);
   const series = history.series[metric];
-  const { label, unit } = indexDefinitions[metric];
+  const { label, unit } = definition(metric);
   const start = Date.parse(history.from), end = Date.parse(history.to);
   const values = series.points.filter(p => p.value != null && p.quality !== 'flagged').map(p => p.value as number);
   const low = metric === 'kp' ? 0 : Math.min(0, ...values) - 10;

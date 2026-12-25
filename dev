@@ -20,6 +20,7 @@ Usage: ./dev <command>
     demo - Rebuild presentations for all demo events
     images - Build docker images
     docs - Build architecture docs
+    schema [--check] - Generate variable definitions and Clio response schemas
 
   report sources [--port PORT | --output HTML]
     - Generate visual report for observations fetching configuration and update live sources in README.md
@@ -64,6 +65,10 @@ case "${1:-help}" in
         ;;
       docs)
         exec "$root/tools/architecture/build-architecture" "$@"
+        ;;
+      schema)
+        "$root/tools/schema/build-variables" "$@"
+        exec uv run --locked --project "$root/apps/clio" python -m clio.contracts "$@"
         ;;
       *) fail "Unknown build target" ;;
     esac;

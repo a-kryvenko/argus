@@ -1,13 +1,11 @@
-import { windUnits, windCoordinates, type Metric } from './solarWind';
-import { indexDefinitions, type IndexMetric } from './geomagnetic';
+import type { Metric } from './solarWind';
+import type { IndexMetric } from './geomagnetic';
 import type { LiveSnapshot } from './useLiveQuery';
 import { chartColor } from '@/components/chartTheme';
+import { variables } from '@/lib/variables';
 
 export type Selection = Metric | IndexMetric | 'f10_7';
-export const windLabels: Record<Metric, string> = {
-  v: 'Solar wind speed', n: 'Proton density', bz: 'Bz', bt: 'Total field Bt',
-  bx: 'Bx', by: 'By', t: 'Proton temperature',
-};
+const shortLabels: Partial<Record<Selection, string>> = { bt: 'Total field Bt', kp: 'Kp', f10_7: 'F10.7' };
 // Bz and Bt share a chart, so they take distinct series colors.
 const [blue, gold, teal, violet, coral] = chartColor.series;
 export const metricColors: Record<Selection, string> = {
@@ -17,10 +15,9 @@ export const metricColors: Record<Selection, string> = {
 export const selections: Selection[] = ['v', 'n', 'bz', 'bt', 'kp', 'dst', 'bx', 'by', 't', 'f10_7'];
 export function isWind(metric: Selection): metric is Metric { return metric !== 'kp' && metric !== 'dst' && metric !== 'f10_7'; }
 export function definition(metric: Selection) {
-  if (metric === 'f10_7') return { label: 'F10.7', unit: 'sfu', frame: undefined };
-  return isWind(metric)
-    ? { label: windLabels[metric], unit: windUnits[metric], frame: windCoordinates[metric] }
-    : { ...indexDefinitions[metric], frame: undefined };
+  const { label, unit, frame } = variables[metric];
+  // Kp is dimensionless, so readings are shown without "index".
+  return { label: shortLabels[metric] ?? label, unit: metric === 'kp' ? '' : unit, frame };
 }
 export function number(value: number | null | undefined, digits = 1) {
   return value == null || !Number.isFinite(value) ? '—' : value.toLocaleString('en-US', { maximumFractionDigits: digits });

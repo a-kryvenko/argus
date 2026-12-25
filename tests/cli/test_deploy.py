@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-CHECKS = ['dev test', 'dev build docs', 'dev build images']
+CHECKS = ['dev build schema', 'dev test', 'dev build docs', 'dev build images']
 
 
 @pytest.fixture

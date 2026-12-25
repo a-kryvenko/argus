@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -119,6 +120,18 @@ func TestGeneratedOpenAPIContract(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestForecastDescriptionUsesSharedUnits(t *testing.T) {
+	rows := regexp.MustCompile(`\| (\w+) \(([^)]+)\) \|`).FindAllStringSubmatch(forecastDescription, -1)
+	if len(rows) == 0 {
+		t.Fatal("forecast description has no variables")
+	}
+	for _, row := range rows {
+		if row[1] != "Variable" && variables[row[1]].Unit != row[2] {
+			t.Errorf("%s is described in %q, want %q", row[1], row[2], variables[row[1]].Unit)
+		}
 	}
 }
 

@@ -17,6 +17,11 @@ DIAGRAM_INPUTS = {
     "tools/architecture/build-architecture", "tools/architecture/architecture-tools.json",
     ".github/workflows/architecture-docs.yml", "dev",
 }
+VARIABLE_FILES = {
+    "packages/common/variables.json", "tools/schema/build-variables", "apps/api/variables.go",
+    "apps/prophet/api-go/internal/publicforecast/variables.go", "apps/prophet/src/prophet/variables.py",
+    "apps/web/src/lib/variables.ts",
+}
 
 
 def git(*args: str) -> bytes:
@@ -63,6 +68,7 @@ def check_plan(paths: set[str]) -> tuple[list[Check], set[str]]:
 
     add("Root Python lock", sorted(paths & {"pyproject.toml", "uv.lock"}),
         ("uv", "lock", "--check", "--project", "."))
+    add("Variable definitions", sorted(paths & VARIABLE_FILES), ("tools/schema/build-variables", "--check"))
     clio_schemas = [
         path for path in paths if path.startswith(("apps/clio/contracts/", "apps/clio/src/clio/"))
     ]

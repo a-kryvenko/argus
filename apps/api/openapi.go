@@ -221,10 +221,10 @@ var forecastDescription = "Available targets: " + strings.Join(forecastTargets, 
 | hmf | bt (nT) | Probability of value ≥ 5, 10, 15 | 48 |
 | hmf | bs (nT) | Probability of value ≥ 5, 10, 15 | 48 |
 | solar-radiation | f10_7 (sfu) | Quantiles q10, q50, q90 | 48 |
-| solar-radiation | s10 (index) | Quantiles q10, q50, q90 | 48 |
-| solar-radiation | m10 (index) | Quantiles q10, q50, q90 | 48 |
-| solar-radiation | y10 (index) | Quantiles q10, q50, q90 | 48 |
-| solar-wind-density | n (cm^-3) | Quantiles q10, q50, q90 | 96 |
+| solar-radiation | s10 (sfu) | Quantiles q10, q50, q90 | 48 |
+| solar-radiation | m10 (sfu) | Quantiles q10, q50, q90 | 48 |
+| solar-radiation | y10 (sfu) | Quantiles q10, q50, q90 | 48 |
+| solar-wind-density | n (cm⁻³) | Quantiles q10, q50, q90 | 96 |
 | solar-wind-speed | v (km/s) | Quantiles q10, q50, q90 | 96 |
 | solar-wind-speed | v (km/s) | Probability of value ≥ 450, 500, 600 | 96 |
 | solar-wind-temperature | t (K) | Quantiles q10, q50, q90 | 96 |

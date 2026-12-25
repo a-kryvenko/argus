@@ -2,6 +2,7 @@
 import { Fragment } from 'react';
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { axisTimeParts, formatForecastTime, formatMeasurement, quantileData } from '../forecast/format';
+import { variables } from '../lib/variables';
 import { axisTick, chartColor, CHART_FONT_SIZE } from './chartTheme';
 import styles from './forecast.module.css';
 
@@ -11,7 +12,7 @@ const [forecastColor, impactColor, earlyColor, lateColor, l1Color] = chartColor.
 type CMEValues = { l1Point?: number; cmeNominal?: number | null; cmeEarly?: number | null; cmeLate?: number | null; cmeRange?: [number, number] | null };
 type QuantileRow = ReturnType<typeof quantileData>[number] & CMEValues & { timestamp: number; band: [number, number] | null; actual?: number | null };
 
-export default function WindChart({ data, title = 'Solar wind speed', unit = 'km/s', selectedTime, onSelectTime, now, eventTime, comparison = false, scenarios = false, integrated = false }: {
+export default function WindChart({ data, title = variables.v.label, unit = variables.v.unit, selectedTime, onSelectTime, now, eventTime, comparison = false, scenarios = false, integrated = false }: {
   data: Array<ReturnType<typeof quantileData>[number] & CMEValues & { actual?: number | null }>; now?: number; eventTime?: number; comparison?: boolean; scenarios?: boolean; integrated?: boolean; title?: string; unit?: string; selectedTime?: string; onSelectTime?: (time: string) => void;
 }) {
   const number = (value: number | null | undefined) => formatMeasurement(value, unit);

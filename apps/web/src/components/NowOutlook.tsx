@@ -5,6 +5,7 @@ import { formatMeasurement, formatProbability, formatShortTime } from '@/forecas
 import { nextCmeArrival, peakChance, peakMedian, type CmeArrival } from '@/forecast/outlook';
 import type { StatusTone } from '@/forecast/spaceWeatherScale';
 import type { Forecast } from '@/forecast/types';
+import { variables } from '@/lib/variables';
 import styles from './overview.module.css';
 
 /** A release as the page holds it: no data and no error means it is still loading. */
@@ -41,7 +42,7 @@ export default function NowOutlook({ geomagnetic, wind, events, eventsNote, href
         note={storm ? `Highest ${formatShortTime(storm.time)} · next ${geomagnetic.data!.horizon_hours} h` : pending(geomagnetic)}>
         <Link className={styles.more} href={href('/forecasts/geomagnetic-activity')}>Geomagnetic forecast<ArrowRight size={14} aria-hidden="true" /></Link>
       </StatTile>
-      <StatTile label="Solar wind peak" value={windPeak ? formatMeasurement(windPeak.value, 'km/s') : '—'} unit={windPeak ? 'km/s most likely' : undefined}
+      <StatTile label="Solar wind peak" value={windPeak ? formatMeasurement(windPeak.value, variables.v.unit) : '—'} unit={windPeak ? `${variables.v.unit} most likely` : undefined}
         tone={windPeak && windPeak.value >= 500 ? 'watch' : 'ok'}
         note={windPeak ? `${formatShortTime(windPeak.time)}${fastChance ? ` · ${formatProbability(fastChance.probability)} chance of ≥ 500 km/s` : ''}` : pending(wind)}>
         <Link className={styles.more} href={href('/forecasts/solar-wind-speed')}>Solar wind forecast<ArrowRight size={14} aria-hidden="true" /></Link>

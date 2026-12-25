@@ -20,7 +20,7 @@ func TestPublishedPredictionValuesAndUnits(t *testing.T) {
 		median               float64
 	}{
 		{"solar-wind-speed", "v", "km/s", 421},
-		{"solar-wind-density", "n", "cm^-3", 3.7},
+		{"solar-wind-density", "n", "cm⁻³", 3.7},
 		{"solar-wind-temperature", "t", "K", 100000},
 	} {
 		t.Run(tc.target, func(t *testing.T) {
@@ -56,6 +56,20 @@ func TestPublishedPredictionValuesAndUnits(t *testing.T) {
 	}
 }
 
+func TestIndexForecastsPublishSharedUnits(t *testing.T) {
+	for target, units := range map[string]map[string]string{
+		"solar-radiation":      {"f10_7": "sfu", "s10": "sfu", "m10": "sfu", "y10": "sfu"},
+		"geomagnetic-activity": {"kp": "index", "ap": "index"},
+	} {
+		for name, unit := range units {
+			meta := publicforecast.Metadata(publicforecast.Products[target], []string{name})
+			if got := meta.Variables[name].Unit; got != unit {
+				t.Errorf("%s %s unit = %q, want %q", target, name, got, unit)
+			}
+		}
+	}
+}
+
 func TestSouthwardForecastOutlastsTotalField(t *testing.T) {
 	issue := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	row := func(metric string, lead int) forecastRow {
@@ -75,7 +89,9 @@ func TestSouthwardForecastOutlastsTotalField(t *testing.T) {
 }
 
 func TestMetricReportsLimitBothSeriesToPublishedHorizon(t *testing.T) {
-	for _, target := range []string{"solar-wind-speed", "solar-wind-density", "solar-wind-temperature"} {
+	for target, unit := range map[string]string{
+		"solar-wind-speed": "km/s", "solar-wind-density": "cm⁻³", "solar-wind-temperature": "K",
+	} {
 		product := publicforecast.Products[target]
 		variable := product.Variables[0]
 		for _, quantiles := range []string{"[]", "[0.1,0.5,0.9]"} {
@@ -94,7 +110,7 @@ func TestMetricReportsLimitBothSeriesToPublishedHorizon(t *testing.T) {
 			v := data.Variables[variable.Name]
 			rows := v.Continuous.ByLeadHour
 			if len(rows) != 1 || *rows[0].LeadHours != 96 || rows[0].Values["mae"] != 12.5 ||
-				data.Meta.Variables[variable.Name].Unit != variable.Unit || data.Evaluation.Sample != "test" {
+				data.Meta.Variables[variable.Name].Unit != unit || data.Evaluation.Sample != "test" {
 				t.Fatalf("wrong metrics for %s: %+v", target, data)
 			}
 			if quantiles == "[]" {

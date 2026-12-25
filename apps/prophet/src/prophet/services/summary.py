@@ -24,6 +24,7 @@ from prophet.services.releases.artifact_objects import ArtifactObjectReadError
 from prophet.services.releases.publication import ReleaseNotFound, read_release
 from prophet.services.solar_indices import read_solar_indices
 from prophet.services.summary_charts import render_charts, timestamp
+from prophet.variables import VARIABLE_UNITS
 
 logger = logging.getLogger(__name__)
 PREFIX = 'forecasts/summary'
@@ -32,12 +33,13 @@ PRODUCTS = ('solar-wind-speed', 'solar-wind-density', 'solar-wind-temperature',
 
 
 GROUPS = {
-    'plasma': ('Plasma', (('v', 'v', 'km/s'), ('n', 'n', 'cm⁻³'), ('t', 't', 'K'))),
-    'geo': ('Geomagnetic', (('kp', 'Kp', ''), ('ap', 'Ap', ''), ('dst', 'Dst', 'nT'))),
-    'hmf': ('HMF', tuple((m, m.capitalize(), 'nT') for m in ('bt', 'bx', 'by', 'bz'))),
-    'radio': ('Radio', tuple((m, label, 'sfu') for m, label in (
-        ('f10_7', 'F10.7'), ('s10', 'S10'), ('m10', 'M10'), ('y10', 'Y10')))),
+    'plasma': ('Plasma', (('v', 'v'), ('n', 'n'), ('t', 't'))),
+    'geo': ('Geomagnetic', (('kp', 'Kp'), ('ap', 'Ap'), ('dst', 'Dst'))),
+    'hmf': ('HMF', tuple((m, m.capitalize()) for m in ('bt', 'bx', 'by', 'bz'))),
+    'radio': ('Radio', (('f10_7', 'F10.7'), ('s10', 'S10'), ('m10', 'M10'), ('y10', 'Y10'))),
 }
+# The summary is displayed as is, so dimensionless Kp and ap have no unit text.
+UNITS = {**VARIABLE_UNITS, 'kp': '', 'ap': ''}
 
 
 def sample(time, value, now, *, quality=None):
@@ -49,7 +51,7 @@ def sample(time, value, now, *, quality=None):
 
 def read_observations(now):
     """Use Clio's numeric interface without importing public API presentation code."""
-    metrics = tuple(metric for _, variables in GROUPS.values() for metric, _, _ in variables)
+    metrics = tuple(metric for _, variables in GROUPS.values() for metric, _ in variables)
     history_metrics = tuple(metric for metric in metrics if metric not in ('s10', 'm10', 'y10'))
     with clio_client(timeout=30, connect=5) as client:
         latest = read_latest_samples(client, metrics)
@@ -131,11 +133,11 @@ async def build_summary():
     groups = {}
     for group, (title, metrics) in GROUPS.items():
         items = []
-        for metric, label, unit in metrics:
+        for metric, label in metrics:
             point = current.get(metric)
             items.append({'title': label,
                 'risk_level': risk_level(point, outlooks.get(metric, []), config.critical_levels.get(metric, [])),
-                'value': point['value'] if point else None, 'measurements': unit,
+                'value': point['value'] if point else None, 'measurements': UNITS[metric],
                 'observed_at': point['time'].isoformat() if point else None, 'image_url': None})
         groups[group] = {'title': title, 'items': items, 'risk_level': max(item['risk_level'] for item in items)}
     return {'generated_at': now.isoformat(), 'observations': groups,
@@ -161,7 +163,7 @@ async def publish_summary():
         await asyncio.to_thread(_put_chart, key, content)
         links[metric] = base+'/'+key
     for group, (_, metrics) in GROUPS.items():
-        for item, (metric, _, _) in zip(data['observations'][group]['items'], metrics):
+        for item, (metric, _) in zip(data['observations'][group]['items'], metrics):
             item['image_url'] = links.get(metric)
     atomic_write(get_config().data_root/'prophet/summary/latest.json',
                  json.dumps(data, allow_nan=False).encode())

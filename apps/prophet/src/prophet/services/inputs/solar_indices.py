@@ -7,20 +7,20 @@ import pandas as pd
 from common.config import get_config
 from forecast.observation_inputs import SourceMeasurement
 
-from prophet.services.inputs.observations import read_hourly_history
+from prophet.services.inputs.clio import read_hourly_history
 
 logger = logging.getLogger(__name__)
 HISTORY_DAYS = 35
 BACKGROUND = 'goes_xray_background'
 
 
-def read_goes_history(client, url, token, as_of):
+def read_goes_history(client, as_of):
     from forecast_core.data_pipelines.solar_indices import REQUIRED_GOES_COLUMNS
 
     # The first day needs the background of the day before it.
     start = as_of.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=HISTORY_DAYS + 1)
     metrics = [name for name in REQUIRED_GOES_COLUMNS if name not in ('timestamp', 'goes_euvs_quality_valid')]
-    return read_hourly_history(client.get, url, token, start, as_of, metrics)
+    return read_hourly_history(client, start, as_of, metrics)
 
 
 def goes_samples(points):

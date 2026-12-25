@@ -130,7 +130,15 @@ func subscribeToPublications(ctx context.Context, dsn string, wake chan<- struct
 }
 
 func (db postgres) latestReleaseIDs(ctx context.Context) (map[string]string, error) {
-	rows, err := db.pool.Query(ctx, `SELECT product, id::text FROM (`+latestReleases+`) releases`)
+	var products []string
+	for _, item := range publicforecast.Releases {
+		products = append(products, item.Name)
+	}
+	for _, spec := range fastForecastSpecs {
+		products = append(products, spec.product)
+	}
+	rows, err := db.pool.Query(ctx, `SELECT r.product, r.id::text
+		FROM unnest($1::text[]) AS p(product) CROSS JOIN `+latestRelease, products)
 	if err != nil {
 		return nil, err
 	}
@@ -259,7 +267,7 @@ func prepareForecast(source release) (preparedForecast, error) {
 			return result, errors.New("expected one solar-wind event report")
 		}
 		raw := []byte(rows[0]["report_json"])
-		var report publicforecast.SolarWindEventForecast
+		var report publicforecast.EventReport
 		if json.Unmarshal(raw, &report) != nil || report.SchemaVersion != 1 || report.Product != eventsProduct ||
 			!report.IssueTime.Equal(result.issueTime) || report.SourceStatus == nil || report.Events == nil ||
 			report.L1Detections == nil || !slices.Contains([]string{

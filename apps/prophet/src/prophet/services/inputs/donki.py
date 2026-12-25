@@ -18,7 +18,7 @@ class Snapshot(SourcePoll):
 
 
 class SnapshotList(BaseModel):
-    schema_version: Literal[3, 4, 5]
+    schema_version: Literal[5]
     read_at: AwareDatetime
     polls: list[Snapshot]
 
@@ -30,23 +30,15 @@ def _load_poll(snapshot: Snapshot) -> SourcePoll:
     records = json.loads(content)
     if not isinstance(records, list):
         raise ValueError("Expected DONKI records as a list")  # noqa: TRY004 - malformed JSON payload
-    if snapshot.record_count is not None and len(records) != snapshot.record_count:
-        raise ValueError("Invalid DONKI record count")
     return SourcePoll(**snapshot.model_dump(exclude={"file", "record_count"}),
                       record_count=len(records), records=records)
 
 
-def read_events(client: httpx.Client, url: str, token: str) -> EventInputs:
-    path = url.rstrip("/") + "/internal/v1/observations/solar-wind-events/inputs"
-
+def read_events(client: httpx.Client) -> EventInputs:
     def read_snapshots() -> EventInputs:
-        response = client.get(path, headers={"Authorization": f"Bearer {token}"})
+        response = client.get("/internal/v1/observations/solar-wind-events/inputs")
         response.raise_for_status()
-        data = response.json()
-        if data.get("schema_version") in (1, 2):
-            # Allow Prophet to deploy before Clio switches to file references.
-            return EventInputs.model_validate(data, extra="ignore")
-        snapshots = SnapshotList.model_validate(data)
+        snapshots = SnapshotList.model_validate(response.json())
         inputs = EventInputs(schema_version=2, read_at=snapshots.read_at,
                              polls=[_load_poll(snapshot) for snapshot in snapshots.polls])
         inputs.events, inputs.enlil_arrivals = normalize_event_inputs(inputs)

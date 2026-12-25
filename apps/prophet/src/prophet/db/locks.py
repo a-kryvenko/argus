@@ -3,19 +3,26 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from math import ceil
+from time import monotonic
 
+from psycopg.errors import LockNotAvailable
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
 from prophet.db.session import get_db_session
+from prophet.execution import ShutdownRequested, before_dispatch
 
 # Distinct from the publication transaction lock (736218, 1) and Clio job locks.
 GENERATION_LOCK = (736218, 2)
 VERIFICATION_LOCK = (736218, 3)
+# Shorter than the minute between fast L1 checks.
+LOCK_WAIT_SECONDS = 45
 
 
 class GenerationBusy(RuntimeError):
-    """Another Prophet writer owns the database session lock."""
+    """Another Prophet writer kept the database session lock for the whole wait."""
 
 
 @dataclass
@@ -48,20 +55,43 @@ async def recover_interrupted(writer):
             {'now': datetime.now(UTC)})
 
 
+async def _acquire(session: AsyncSession, key: tuple[int, int]) -> None:
+    """Queue in PostgreSQL so that short writers get their turn between products."""
+    deadline = monotonic() + LOCK_WAIT_SECONDS
+    while True:
+        # Wait in slices to notice a shutdown request.
+        before_dispatch()
+        remaining = max(0.001, deadline - monotonic())
+        try:
+            async with session.begin():
+                await session.execute(text("SELECT set_config('lock_timeout',:timeout,true)"),
+                                      {'timeout': f'{ceil(min(1, remaining) * 1000)}ms'})
+                await session.execute(text('SELECT pg_advisory_lock(:namespace,:key)'),
+                                      {'namespace': key[0], 'key': key[1]})
+            return
+        except DBAPIError as exc:
+            if not isinstance(exc.orig, LockNotAvailable):
+                raise
+            # A grant can race with the timeout, and rollback keeps session locks.
+            async with session.begin():
+                await session.execute(text('SELECT pg_advisory_unlock_all()'))
+        if monotonic() >= deadline:
+            raise GenerationBusy('Another Prophet task owns this writer lock')
+
+
 @asynccontextmanager
 async def writer_lock(key, *, recover=False) -> AsyncGenerator[Writer, None]:
     async with get_db_session() as session:
         connection = await session.connection()
+        await session.commit()
         try:
-            acquired = await session.scalar(text('SELECT pg_try_advisory_lock(:namespace,:key)'),
-                                            {'namespace': key[0], 'key': key[1]})
-            await session.commit()
+            await _acquire(session, key)
+        except (GenerationBusy, ShutdownRequested):
+            raise
         except BaseException:
             # Acquisition may have reached PostgreSQL before cancellation or an I/O error.
             await connection.invalidate()
             raise
-        if not acquired:
-            raise GenerationBusy('Another Prophet task owns this writer lock')
         writer = Writer(session, connection)
         try:
             if recover:
@@ -87,11 +117,12 @@ def generation_lock():
 @asynccontextmanager
 async def verification_lock() -> AsyncGenerator[Writer, None]:
     from common.config import get_config
+
     from prophet.services.heavy_task import wait_for_heavy_task
     # Same acquisition order as retention; scoring must not overlap inference.
-    async with writer_lock(GENERATION_LOCK), writer_lock(VERIFICATION_LOCK) as writer:
-        async with wait_for_heavy_task(get_config().data_root):
-            yield writer
+    async with (writer_lock(GENERATION_LOCK), writer_lock(VERIFICATION_LOCK) as writer,
+                wait_for_heavy_task(get_config().data_root)):
+        yield writer
 
 
 @asynccontextmanager

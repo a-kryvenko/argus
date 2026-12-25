@@ -28,14 +28,14 @@ Generation requires private `forecast-core` and configured models.
 [Registry](../../configs/models_registry.yaml) · [Scheduler](src/prophet/scheduler.py).
 
 Products publish independently; failures retain the previous release.
-Cron runs events and summary every five minutes and active regular forecasts hourly at :10.
+Cron runs events and summary every five minutes and the other products hourly at :10 in one `generation regular` job.
+A competing writer waits up to 45 seconds. Stopping the worker terminates calculations immediately; unfinished runs are marked `interrupted`.
 The hourly Kp/ap, plasma density, temperature and HMF models use Clio's normalized history. Fast L1 checks once a minute using Clio's `/observations/operational` wind and hourly Kp/Dst.
-Verification runs daily at 01:30 UTC and processes incomplete releases from mature UTC issue days, oldest first. At that time the latest mature issue day is six days earlier. The worker prepares rolling statistics at startup and every five minutes using `prophet.verification_days` (30 days).
+Verification runs daily at 01:30 UTC and processes incomplete releases from mature UTC issue days, oldest first. At that time the latest mature issue day is six days earlier. The worker prepares rolling statistics at startup and hourly at :40 using `prophet.verification_days` (30 days).
 Verification uses normalized hourly observations. Reports from minute-derived observations are retained, and rolling statistics prefer hourly reports for each model.
 
 Prophet prepares calibrated GOES indices and reads PROSWIN predictions before freezing the
-input snapshot. Derivative cache: `data/prophet/source-cache`
-(`PROPHET_FEATURE_CACHE` override); rebuildable from Clio's 45-day originals.
+input snapshot.
 
 ## HTTP
 

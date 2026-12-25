@@ -21,6 +21,7 @@ from prophet.schemas.forecast_release import (
 )
 from prophet.schemas.solar_indices import SolarIndices
 from prophet.services import summary as charts
+from prophet.services import summary_charts
 from prophet.services.releases.artifact_objects import ArtifactObjectReadError
 
 NOW = datetime(2026, 10, 30, 12, 30, tzinfo=UTC)
@@ -98,12 +99,12 @@ def test_summary_uses_other_products_when_forecast_objects_cannot_be_read(monkey
 
 def test_renders_quantiles_with_the_current_observation(monkeypatch, tmp_path):
     install_sources(monkeypatch, tmp_path)
-    render = charts.render_image
+    render = summary_charts.render_image
     calls = []
     def capture(before, current, after, levels):
         calls.append((before, current, after, levels))
         return render(before, current, after, levels)
-    monkeypatch.setattr(charts, 'render_image', capture)
+    monkeypatch.setattr(summary_charts, 'render_image', capture)
     _, images = asyncio.run(charts.build_summary())
     assert len(images) == 12
     speed = next(call for call in calls if call[3] == LEVELS['v'])
@@ -176,7 +177,7 @@ def test_uploads_svg_and_atomically_saves_local_summary(monkeypatch, tmp_path, f
     ([.2, .8, .1], 3.), ([.5, .5, .5], 3.),
 ])
 def test_modal_threshold_interval(probabilities, expected):
-    assert charts.threshold_value(probabilities, (4, 5, 6)) == expected
+    assert summary_charts.threshold_value(probabilities, (4, 5, 6)) == expected
 
 
 def test_numeric_clio_contract_preserves_metric_times_and_gaps(monkeypatch, tmp_path):
@@ -197,8 +198,9 @@ def test_numeric_clio_contract_preserves_metric_times_and_gaps(monkeypatch, tmp_
         requests.append(request)
         return charts.httpx.Response(200, json={
             'success': True, 'data': history if 'from' in request.url.params else latest})
-    client = charts.httpx.Client(transport=charts.httpx.MockTransport(handle))
-    monkeypatch.setattr(charts.httpx, 'Client', lambda **kwargs: client)
+    client = charts.httpx.Client
+    monkeypatch.setattr(charts.httpx, 'Client', lambda **kwargs: client(
+        transport=charts.httpx.MockTransport(handle), **kwargs))
     current, histories = charts.read_observations(NOW)
     assert current['v']['time'] == NOW-timedelta(minutes=2) and current['v']['value'] == 455.
     assert current['n']['time'] == NOW-timedelta(hours=1)

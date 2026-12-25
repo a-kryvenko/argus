@@ -3,11 +3,15 @@ import asyncio
 
 import psycopg
 import pytest
+from prophet.db import locks
 from prophet.db.locks import GenerationBusy, generation_lock, transaction
+from prophet.execution import ShutdownRequested, supervise
 from prophet.services.releases.publication import ReleaseNotFound, read_release
 from prophet.services.releases.recording import RunRecorder
+from psycopg.errors import LockNotAvailable
 from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from tests.support.database import runtime
 
@@ -18,7 +22,70 @@ __all__ = ['recorder_database']
 pytestmark = pytest.mark.anyio
 
 
-async def test_independent_sessions_cannot_generate_concurrently(recorder_database):
+@pytest.fixture
+def short_wait(monkeypatch):
+    monkeypatch.setattr(locks, 'LOCK_WAIT_SECONDS', 0.2)
+
+
+async def test_contender_waits_for_the_active_writer(recorder_database):
+    acquired = asyncio.Event()
+
+    async def contender():
+        async with generation_lock() as writer, transaction(writer) as session:
+            acquired.set()
+            return await session.scalar(text('SELECT 1'))
+
+    async with generation_lock():
+        task = asyncio.create_task(contender())
+        # Longer than one lock_timeout slice.
+        await asyncio.sleep(1.5)
+        assert not acquired.is_set()
+    assert await asyncio.wait_for(task, 5) == 1
+
+
+@pytest.mark.parametrize('wait_seconds', [0, 5])
+async def test_lock_granted_during_timeout_is_not_leaked(recorder_database, monkeypatch, wait_seconds):
+    monkeypatch.setattr(locks, 'LOCK_WAIT_SECONDS', wait_seconds)
+    execute = AsyncSession.execute
+    timed_out = False
+
+    async def grant_then_time_out(session, statement, *args, **kwargs):
+        nonlocal timed_out
+        result = await execute(session, statement, *args, **kwargs)
+        if not timed_out and 'pg_advisory_lock(' in str(statement):
+            timed_out = True
+            raise OperationalError(str(statement), {}, LockNotAvailable())
+        return result
+
+    monkeypatch.setattr(AsyncSession, 'execute', grant_then_time_out)
+    if wait_seconds:
+        async with generation_lock():
+            pass
+    else:
+        with pytest.raises(GenerationBusy):
+            async with generation_lock():
+                pytest.fail('The timed out attempt must not own the lock')
+    assert timed_out
+    dsn, _, _ = recorder_database
+    with psycopg.connect(dsn['prophet'], autocommit=True) as other:
+        assert other.execute('SELECT pg_try_advisory_lock(%s,%s)', locks.GENERATION_LOCK).fetchone()[0]
+
+
+async def test_shutdown_interrupts_lock_wait(recorder_database):
+    async def contender():
+        async with generation_lock():
+            pytest.fail('Competing writer acquired the lock')
+
+    async with generation_lock():
+        with supervise() as stopped:
+            task = asyncio.create_task(contender())
+            await asyncio.sleep(0.2)
+            stopped.set()
+            done, _ = await asyncio.wait([task], timeout=5)
+    assert done and isinstance(task.exception(), ShutdownRequested)
+
+
+async def test_independent_sessions_cannot_generate_concurrently(recorder_database, short_wait):
     async with generation_lock() as writer:
         async def contender():
             async with generation_lock():
@@ -75,7 +142,7 @@ async def test_publication_and_product_completion_roll_back_together(recorder_da
     assert (await read_release(product)).run_id == fresh.run_id
 
 
-async def test_verification_excludes_generation_and_cleanup(recorder_database):
+async def test_verification_excludes_generation_and_cleanup(recorder_database, short_wait):
     from prophet.db.locks import retention_lock, verification_lock
 
     acquired, release = asyncio.Event(), asyncio.Event()
@@ -101,7 +168,7 @@ async def test_verification_excludes_generation_and_cleanup(recorder_database):
         await session.execute(text('SELECT 1'))
 
 
-async def test_generation_excludes_verification_and_releases_locks_after_failure(recorder_database):
+async def test_generation_excludes_verification_and_releases_locks_after_failure(recorder_database, short_wait):
     from prophet.db.locks import retention_lock, verification_lock
 
     with pytest.raises(ValueError, match='calculation failed'):

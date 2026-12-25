@@ -1,17 +1,16 @@
 """One-shot forecast generation with supervised calculation processes."""
 import logging
 
+logger = logging.getLogger(__name__)
+
 
 async def run(args):
+    from prophet.execution import ShutdownRequested, supervise
     from prophet.services.generation.cycle import generate
-    from prophet.db.locks import generation_lock
-    from prophet.execution import supervise, ShutdownRequested
-    from prophet.config import load_config
 
     try:
-        with supervise(load_config().shutdown_grace_seconds):
-            async with generation_lock() as writer:
-                await generate(args.product, writer=writer)
+        with supervise():
+            await generate(args.product)
     except ShutdownRequested:
-        logging.info('Prophet generation stopped')
+        logger.info('Prophet generation stopped')
         raise SystemExit(130)

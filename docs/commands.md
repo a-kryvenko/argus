@@ -57,7 +57,7 @@ Scheduler: `clio-worker` in dev and prod. Logs: `./argus logs clio`.
 | `./argus prophet cleanup [--apply]` | Preview or clear run diagnostics older than 7 days |
 | `./argus prophet cleanup --artifacts [--apply]` | Preview or expire unpublished artifacts after 30 days and orphaned S3 objects after 24 hours |
 
-Generation products: [catalog](../apps/prophet/README.md#products).
+Generation products: [catalog](../apps/prophet/README.md#products), `all`, or `regular` (all except `solar-wind-events`).
 Successes publish independently; any selected failure produces a nonzero exit.
 Verification defaults to speed; window: `prophet.verification_days` (30 days).
 Artifact cleanup preserves all published releases and runs daily.

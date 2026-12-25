@@ -117,8 +117,7 @@ def test_snapshot_is_rechecked_only_after_a_successful_poll():
     assert [event.event_id for event in events] == ['cme1']
 
 
-@pytest.mark.parametrize("version", [3, 4, 5])
-def test_read_donki_originals_and_forecast(monkeypatch, version):
+def test_read_donki_originals_and_forecast(monkeypatch):
     import httpx
     from forecast.inputs import ForecastInputs
     from forecast.observation import Observation
@@ -130,16 +129,11 @@ def test_read_donki_originals_and_forecast(monkeypatch, version):
            'cmeAnalyses': [{'speed': 900, 'enlilList': [nested]}]}
     polls = [poll('CME', [cme]), poll('WSAEnlilSimulations', [simulation(ids=())]), poll('HSS', [])]
     objects = {item.endpoint: json.dumps(item.records).encode() for item in polls}
-    payload = {'schema_version': version, 'read_at': NOW.isoformat(), 'polls': [
-        dict(item.model_dump(mode='json'), record_count=len(item.records),
+    payload = {'schema_version': 5, 'read_at': NOW.isoformat(), 'polls': [
+        dict(item.model_dump(mode='json', exclude={'record_count'}),
              file={'id': str(uuid4()), 'timestamp': NOW.isoformat(), 'bucket': 'private', 'key': item.endpoint})
         for item in polls
     ]}
-    for item in payload['polls']:
-        if version < 5:
-            item['poll_id'] = str(uuid4())
-        if version >= 4:
-            del item['record_count']
     reads = []
 
     def download(file, *, max_bytes):
@@ -149,8 +143,9 @@ def test_read_donki_originals_and_forecast(monkeypatch, version):
         return objects[file.key]
 
     monkeypatch.setattr(donki, 'read_reference', download)
-    with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200, json=payload))) as client:
-        inputs = donki.read_events(client, 'http://clio', 'token')
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json=payload))
+    with httpx.Client(base_url='http://clio', transport=transport) as client:
+        inputs = donki.read_events(client)
         assert inputs.events[0].initial_speed_km_s == 900
         prediction, = inputs.enlil_arrivals
         assert prediction.cme_ids == ['cme1']
@@ -169,7 +164,7 @@ def test_read_donki_originals_and_forecast(monkeypatch, version):
         assert report.events[0].arrival_at == datetime(2026, 10, 14, 12, tzinfo=UTC)
         objects['CME'] = b'[]'
         with pytest.raises(ValueError, match='checksum'):
-            donki.read_events(client, 'http://clio', 'token')
+            donki.read_events(client)
 
 
 def test_retraction_overrides_nested_prediction_until_standalone_feed_is_empty():

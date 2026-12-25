@@ -27,9 +27,14 @@ func productArtifacts(product string) []string {
 	return spec.Artifacts
 }
 
-const latestReleases = `SELECT DISTINCT ON (r.product) r.*
+// latestRelease selects the latest release for each row of the outer relation p(product).
+const latestRelease = `LATERAL (
+	SELECT r.*, f.started_at, f.provenance
 	FROM prophet.forecast_release r JOIN prophet.forecast_run f ON f.id=r.run_id
-	ORDER BY r.product,r.issue_time DESC,f.started_at DESC,r.published_at DESC,r.id DESC`
+	WHERE r.product=p.product
+	ORDER BY r.issue_time DESC,f.started_at DESC,r.published_at DESC,r.id DESC
+	LIMIT 1
+) r`
 
 const maxArtifactBytes = 32 * 1024 * 1024
 
@@ -71,7 +76,7 @@ func (db postgres) readReleaseConditional(ctx context.Context, product, id, ifNo
 	var row pgx.Row
 	const columns = "r.id::text,r.run_id::text,r.published_at,r.issue_time,r.artifact_names"
 	if id == "" {
-		row = tx.QueryRow(ctx, "SELECT "+columns+" FROM ("+latestReleases+") r WHERE r.product=$1", product)
+		row = tx.QueryRow(ctx, "SELECT "+columns+" FROM (SELECT $1::text AS product) p CROSS JOIN "+latestRelease, product)
 	} else {
 		row = tx.QueryRow(ctx, "SELECT "+columns+" FROM prophet.forecast_release r WHERE r.product=$1 AND r.id=$2::text::uuid", product, id)
 	}

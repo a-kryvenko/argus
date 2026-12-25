@@ -1,13 +1,14 @@
 """Calculate one product and return its exact serialized artifact bytes."""
-from dataclasses import dataclass
-from datetime import UTC
 import hashlib
 import json
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from forecast.inputs import ForecastInputs
 
-from prophet.services.generation.products import PRODUCTS
+from prophet.schemas.forecast_release import MAX_ARTIFACT_BYTES
+from prophet.services.generation.products import PRODUCTS, Model
 
 
 @dataclass(frozen=True)
@@ -42,7 +43,11 @@ def proswin_metadata(product, inputs, metadata):
         'proswin_job': {key: value for key, value in inputs.proswin_job.items() if key != 'predictions'},
     }
     if product == 'solar-wind-speed':
-        from forecast_core.inference.plasma.speed.dlinear_proswin import VERSION, KNOTS, WEIGHTS
+        from forecast_core.inference.plasma.speed.dlinear_proswin import (
+            KNOTS,
+            VERSION,
+            WEIGHTS,
+        )
         from forecast_core.models.proswin import CHECKPOINT_SHA
         identity = {'base_bundle_sha256': metadata['sha256'], 'version': VERSION,
                     'proswin_checkpoint_sha256': CHECKPOINT_SHA, 'knots': KNOTS, 'weights': WEIGHTS}
@@ -56,68 +61,75 @@ def proswin_metadata(product, inputs, metadata):
     return details
 
 
-def calculate_product(request: CalculationRequest) -> list[Artifact]:
-    """Child entry point: only model files are read; no configuration, HTTP or DB."""
-    if request.product == 'solar-wind-events':
-        from prophet.services.events.calculation import calculate
-        from prophet.services.events.speed import calculate_speed
-        return calculate(request.inputs, registry=request.registry,
-                         speed_calculator=lambda events: calculate_speed(request, events))
+def _load_service(model: Model, request: CalculationRequest, issue_time: datetime):
+    if model.bundled:
+        from prophet.services.generation.models import load_model
+        return load_model(model.service_class(), workdir=request.workdir, registry=request.registry)
+    # Atmospheric density uses an external runtime instead of a trained bundle.
+    entry = request.registry[model.artifact]
+    service = model.service_class()(
+        density_model=entry.get('model', 'JB2008'),
+        runtime_path=request.workdir / entry.get('runtime_path', 'data/models/dtm2020'))
+    return service, {'backend': 'forecast_core', 'registry_name': service.registry_name,
+                     'issue_time': issue_time.isoformat()}
+
+
+def _run_model(model: Model, service, metadata: dict, request: CalculationRequest, issue_time: datetime):
     from forecast.calculation import ForecastResult, calculate_snapshot
-    from prophet.services.generation.models import load_model
-    product, inputs = request.product, request.inputs
-    workdir, registry = request.workdir, request.registry
-    issue_time = inputs.as_of.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
-    results, services = {}, {}
-    for model in PRODUCTS[product].models:
-        service_class = model.service_class()
-        if model.artifact == 'f10_7_quantile':
-            from prophet.services.generation.f107 import calculate_f107
-            result = calculate_f107(inputs, issue_time=issue_time, workdir=workdir, registry=registry,
-                                   legacy_service=service_class)
-            results[result.name] = result
-            continue
-        if model.bundled:
-            service, metadata = load_model(service_class, workdir=workdir, registry=registry)
-        else:
-            entry = registry[model.artifact]
-            service = service_class(
-                density_model=entry.get('model', 'JB2008'),
-                runtime_path=workdir / entry.get('runtime_path', 'data/models/dtm2020'))
-            metadata = {'backend': 'forecast_core', 'registry_name': service.registry_name,
-                        'issue_time': issue_time.isoformat()}
-        if product in ('solar-wind-speed', 'solar-wind-temperature'):
-            metadata.update(proswin_metadata(product, inputs, metadata))
-        if model.outputs:
-            frames = service.forecast_snapshot(inputs, issue_time=issue_time)
-            if set(frames) != set(model.outputs):
-                raise ValueError(f'Unexpected output artifacts for {model.artifact}')
-            results.update({name: ForecastResult(name, frames[name], metadata) for name in model.outputs})
-            continue
-        result = calculate_snapshot(service, inputs, issue_time=issue_time, model_info=metadata)
-        if result.name != model.artifact:
-            raise ValueError(f'Expected artifact {model.artifact}, received {result.name}')
-        if product in ('solar-wind-density', 'solar-wind-temperature'):
-            result.model_info.update(service.last_status)
-        if product == 'atmospheric-density':
-            result.model_info.update(service.model_info)
-        if product == 'solar-radiation':
-            result.model_info.update(service.model_info)
-        results[result.name] = result
-        services[result.name] = service
-    if product == 'solar-wind-speed':
-        from prophet.services.events.speed import attach_speed_outlook, integrate_speed_forecast
-        outlook = attach_speed_outlook(request, results['plasma_speed_quantile'])
-        integrate_speed_forecast(request, results, services, outlook)
-    artifacts = []
-    for result in results.values():
-        artifact = serialize(result)
-        if len(artifact.content) > 32 * 1024 * 1024:
-            raise ValueError('Forecast artifact exceeds 32 MiB')
-        artifacts.append(artifact)
-    if sum(len(item.content) for item in artifacts) > 64 * 1024 * 1024:
+    if model.outputs:
+        frames = service.forecast_snapshot(request.inputs, issue_time=issue_time)
+        if set(frames) != set(model.outputs):
+            raise ValueError(f'Unexpected output artifacts for {model.artifact}')
+        return [ForecastResult(name, frames[name], metadata) for name in model.outputs]
+    result = calculate_snapshot(service, request.inputs, issue_time=issue_time, model_info=metadata)
+    if result.name != model.artifact:
+        raise ValueError(f'Expected artifact {model.artifact}, received {result.name}')
+    if model.run_details:
+        result.model_info.update(getattr(service, model.run_details))
+    return [result]
+
+
+def _serialize_product(results) -> list[Artifact]:
+    artifacts = [serialize(result) for result in results]
+    if any(len(artifact.content) > MAX_ARTIFACT_BYTES for artifact in artifacts):
+        raise ValueError('Forecast artifact exceeds 32 MiB')
+    if sum(len(artifact.content) for artifact in artifacts) > 2 * MAX_ARTIFACT_BYTES:
         raise ValueError('Forecast product exceeds 64 MiB')
     return artifacts
+
+
+def calculate_product(request: CalculationRequest) -> list[Artifact]:
+    """Child entry point: only model files are read; no configuration, HTTP or DB."""
+    product, inputs = request.product, request.inputs
+    if product == 'solar-wind-events':
+        from prophet.services.events.calculation import calculate
+        from prophet.services.events.speed import calculate_speed
+        return calculate(inputs, registry=request.registry,
+                         speed_calculator=lambda events: calculate_speed(request, events))
+    issue_time = inputs.as_of.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
+    spec = PRODUCTS[product]
+    results, services = {}, {}
+    for model in spec.models:
+        if model.artifact == 'f10_7_quantile':
+            from prophet.services.generation.f107 import calculate_f107
+            results[model.artifact] = calculate_f107(
+                inputs, issue_time=issue_time, workdir=request.workdir, registry=request.registry,
+                legacy_service=model.service_class())
+            continue
+        service, metadata = _load_service(model, request, issue_time)
+        if 'proswin_queue' in spec.optional_inputs:
+            metadata.update(proswin_metadata(product, inputs, metadata))
+        services[model.artifact] = service
+        for result in _run_model(model, service, metadata, request, issue_time):
+            results[result.name] = result
+    if product == 'solar-wind-speed':
+        from prophet.services.events.speed import (
+            attach_speed_outlook,
+            integrate_speed_forecast,
+        )
+        outlook = attach_speed_outlook(request, results['plasma_speed_quantile'])
+        integrate_speed_forecast(request, results, services, outlook)
+    return _serialize_product(results.values())
 
 
 def calculate_serialized(request):

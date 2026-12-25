@@ -6,7 +6,7 @@ import httpx
 import pandas as pd
 import pytest
 from forecast.calculation import ForecastResult
-from forecast.inputs import ForecastInputs
+from forecast.inputs import ForecastInputs, ProswinPrediction
 from forecast.observation import Observation, ObservationPoint
 from prophet.services.inputs import loader as observations
 
@@ -23,16 +23,21 @@ def configure(monkeypatch, handler):
     monkeypatch.setenv('OBSERVATIONS_URL', 'http://observations')
     monkeypatch.setenv('OBSERVATIONS_SERVICE_TOKEN', 'test-token')
     client = httpx.Client
-    monkeypatch.setattr(observations.httpx, 'Client', lambda **kwargs: client(
+    monkeypatch.setattr(httpx, 'Client', lambda **kwargs: client(
         transport=httpx.MockTransport(handler), **kwargs))
 
 
-def load_inputs(product='dst', cache=None):
+@pytest.fixture(autouse=True)
+def read_sources_in_process(monkeypatch):
     def execute(target, *args, timeout_seconds, **kwargs):
         return target(*args, **kwargs)
 
+    monkeypatch.setattr(observations, 'execute', execute)
+
+
+def load_inputs(product='dst', cache=None):
     return asyncio.run(observations.load_product_inputs(
-        product, NOW, {} if cache is None else cache, executor=execute, timeout_seconds=5,
+        product, NOW, {} if cache is None else cache, timeout_seconds=5,
     ))
 
 
@@ -69,7 +74,7 @@ def test_reads_generic_resources_and_owns_history_windows(monkeypatch):
     assert calls[0].url.params['metrics'] == 'bx,by,bz,v,n,t,kp,dst,ap,f10_7'
     geomagnetic = load_inputs('geomagnetic-activity', shared)
     assert geomagnetic.geomagnetic_history.prior[0].kp == 3.67
-    for product in ('solar-wind-density', 'solar-wind-temperature', 'hmf'):
+    for product in ('solar-wind-density', 'hmf'):
         loaded = load_inputs(product, shared)
         assert loaded.solar_wind_hourly['series']['n']['points'] == [
             {'observed_at': (NOW-timedelta(hours=1)).isoformat(), 'value': 5.}]
@@ -89,6 +94,32 @@ def test_reads_generic_resources_and_owns_history_windows(monkeypatch):
     assert calls[2].url.params['to'] == '2026-09-12T12:00:00Z'
     assert next(row.value for row in radiation.measurements if row.metric == 'f10_7') == 120
     assert len(calls) == 3
+
+
+@pytest.mark.parametrize('prepared', [True, False])
+def test_temperature_uses_proswin_speed_when_it_is_ready(monkeypatch, prepared):
+    from prophet.services.proswin import cache, queue
+
+    prediction = ProswinPrediction(valid_time=NOW + timedelta(hours=1), image_slot=NOW - timedelta(hours=95),
+                                   available_at=NOW, value=500.)
+    ready_at = NOW + timedelta(minutes=2)
+
+    def prepare(inputs):
+        assert inputs.speed_observations[0].v == 420
+        if not prepared:
+            raise OSError('queue is unavailable')
+        return inputs.model_copy(update={'proswin_predictions': [prediction], 'proswin_ready_at': ready_at,
+                                         'proswin_job': {'status': 'succeeded'}})
+
+    monkeypatch.setattr(cache, 'read_predictions', lambda as_of: [])
+    monkeypatch.setattr(queue, 'prepare', prepare)
+    configure(monkeypatch, lambda request: resource_response(request, stored_inputs().model_dump(mode='json')))
+
+    inputs = load_inputs('solar-wind-temperature')
+
+    assert inputs.solar_wind_hourly['series']['t']['points'][0]['value'] == 100000
+    assert inputs.proswin_predictions == ([prediction] if prepared else [])
+    assert inputs.proswin_ready_at == (ready_at if prepared else None)
 
 
 def test_density_forecast_uses_stored_hours_without_minute_metadata(monkeypatch):
@@ -134,7 +165,8 @@ def test_goes_failure_does_not_prevent_numeric_forecast(monkeypatch):
         with pytest.raises(RuntimeError, match='goes input unavailable'):
             load_inputs(product, cache)
     assert load_inputs('dst', cache).observations.points[0].v == 420
-    assert ['goes_mgii_index' in request.url.params['metrics'] for request in calls] == [False, True]
+    assert ['goes_mgii_index' in request.url.params['metrics'] for request in calls] == [
+        False, True, True]
 
 
 @pytest.mark.parametrize('status', [401, 503])
@@ -201,17 +233,17 @@ def test_verification_reads_normalized_hours_and_excludes_end(monkeypatch):
 
 
 def test_hourly_query_converts_offsets_to_utc_and_preserves_fractional_precision():
-    from prophet.services.inputs.observations import read_hourly_history
+    from prophet.services.inputs.clio import read_hourly_history
 
     def handler(request):
         assert request.url.params['from'] == '2026-09-12T12:00:00Z'
         assert request.url.params['to'] == '2026-09-12T12:00:01.000000001Z'
         return httpx.Response(200, json={'success': True, 'data': {'interval': '1h', 'points': []}})
 
-    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+    with httpx.Client(base_url='http://clio', transport=httpx.MockTransport(handler)) as client:
         start = pd.Timestamp('2026-09-12T14:00:00+02:00')
         end = pd.Timestamp('2026-09-12T14:00:01.000000001+02:00')
-        assert read_hourly_history(client.get, 'http://clio', 'token', start, end, ('v',)) == []
+        assert read_hourly_history(client, start, end, ('v',)) == []
 
 
 @pytest.mark.parametrize('failure', ['http', 'interval'])
@@ -375,8 +407,8 @@ def test_published_means_are_read_without_a_time_window():
             'y10_81mean': {'value': None, 'observed_at': NOW.isoformat()},
         }}})
 
-    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-        means = read_published_means(client, 'http://observations', 'token')
+    with httpx.Client(base_url='http://observations', transport=httpx.MockTransport(handler)) as client:
+        means = read_published_means(client)
     assert [(row.metric, row.value, row.observed_at) for row in means] == [
         ('f10_7_81mean', 125., NOW), ('s10_81mean', 112., newer), ('m10_81mean', 105., older),
     ]

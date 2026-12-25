@@ -1,78 +1,72 @@
 """One-shot product generation and publication."""
+import asyncio
 import logging
 import os
-from dataclasses import dataclass
-from functools import partial
+from datetime import UTC, datetime
 
-from forecast.inputs import ForecastInputs
-
-from prophet.config import InputPolicy, ProphetConfig
-from prophet.services.generation.products import PRODUCTS, select_products
-from prophet.services.generation.calculation import CalculationRequest, calculate_serialized as calculate_product
+from prophet.config import load_config
+from prophet.db.locks import generation_lock
+from prophet.execution import before_dispatch, execute
+from prophet.services.generation.calculation import (
+    CalculationRequest,
+    calculate_serialized,
+)
+from prophet.services.generation.products import select_products
+from prophet.services.inputs.loader import load_product_inputs
 from prophet.services.releases.recording import RunRecorder, provenance
-from prophet.execution import execute, before_dispatch
-from prophet.services.generation.service import ForecastGenerationService, GenerationFailed
 
 logger = logging.getLogger(__name__)
 
 
-@dataclass
-class ProductRun:
-    product: str
-    recorder: RunRecorder
-    runtime: object
-    policy: ProphetConfig
-
-    @classmethod
-    async def begin(cls, product, trigger, runtime, policy, *, writer, details=None):
-        recorder = await RunRecorder.begin(product, trigger, runtime,
-                                     writer=writer, details=details)
-        logger.info('Prophet run %s started (%s)', recorder.run_id, product)
-        return cls(product, recorder, runtime, policy)
-
-    async def prepare_calculation(self, inputs: ForecastInputs) -> CalculationRequest:
-        """Persist and validate inputs before dispatching model calculation."""
-        await self.recorder.snapshot(inputs)
-        self.policy.inputs.get(self.product, InputPolicy()).validate_inputs(inputs)
-        return CalculationRequest(self.product, inputs, self.runtime.workdir, self.runtime.models_registry['models'])
-
-    async def complete(self, artifacts):
-        for artifact in artifacts:
-            await self.recorder.store(artifact.name, artifact.content, artifact.model_info,
-                                artifact.row_count, artifact.columns)
-        publication = await self.recorder.finish()
-        if publication.status == 'published':
-            logger.info('Prophet run %s published %s (%s)', self.recorder.run_id, publication.release_id, self.product)
-        else:
-            logger.info('Prophet run %s kept the current release (%s): %s',
-                        self.recorder.run_id, self.product, publication.reason)
-
-    async def fail(self, error):
-        # Failure to record the outcome is fatal: the writer may have lost its lock.
-        await self.recorder.finish(error=error)
-        logger.warning('Prophet run %s failed (%s): %s', self.recorder.run_id, self.product, error)
+class GenerationFailed(RuntimeError):
+    def __init__(self, failures: dict[str, Exception]):
+        self.failures = failures
+        super().__init__('Forecast generation failed: ' + '; '.join(
+            f'{product}: {error}' for product, error in failures.items()))
 
 
-async def generate(product: str, *, writer) -> None:
-    await generate_products(select_products(product), writer=writer)
-
-
-async def generate_products(products, *, writer) -> None:
-    """Composition root for manual generation; bind infrastructure to the use case."""
+async def generate(selection: str) -> None:
+    """Publish each selected product independently from one input cutoff."""
     from common.config import get_config
-    from prophet.services.inputs.loader import load_product_inputs
-    if not products or len(set(products)) != len(products) or any(name not in PRODUCTS for name in products):
-        raise ValueError('Expected distinct supported forecast products')
+
+    products = select_products(selection)
     runtime = get_config()
-    policy = ProphetConfig.model_validate(getattr(runtime, 'project_config', {}).get('prophet', {}))
+    timeout_seconds = load_config().calculation_timeout_seconds
     details = provenance(runtime)
-    service = ForecastGenerationService(
-        input_loader=partial(load_product_inputs, executor=execute, timeout_seconds=policy.calculation_timeout_seconds),
-        calculator=calculate_product,
-        executor=execute,
-        run_factory=partial(ProductRun.begin, trigger='scheduled' if os.getenv('ARGUS_SCHEDULED_JOB') else 'manual', runtime=runtime,
-                            policy=policy, writer=writer, details=details),
-        before_dispatch=before_dispatch,
-        timeout_seconds=policy.calculation_timeout_seconds,
-    )
-    await service.generate(products)
+    trigger = 'scheduled' if os.getenv('ARGUS_SCHEDULED_JOB') else 'manual'
+    as_of = datetime.now(UTC)
+    sources = {}
+    failures = {}
+    for product in products:
+        before_dispatch()
+        try:
+            # Release the lock between products to let the fast L1 forecasts publish.
+            async with generation_lock() as writer:
+                run = await RunRecorder.begin(product, trigger, runtime, writer=writer, details=details)
+                logger.info('Prophet run %s started (%s)', run.run_id, product)
+                await _run_product(run, runtime, as_of, sources, timeout_seconds)
+        except Exception as exc:  # noqa: BLE001 - products fail independently.
+            logger.warning('Prophet generation failed (%s): %s', product, exc)
+            failures[product] = exc
+    if failures:
+        raise GenerationFailed(failures)
+
+
+async def _run_product(run: RunRecorder, runtime, as_of: datetime, sources: dict, timeout_seconds: float) -> None:
+    try:
+        inputs = await load_product_inputs(run.product, as_of, sources, timeout_seconds=timeout_seconds)
+        before_dispatch()
+        await run.snapshot(inputs)
+        request = CalculationRequest(run.product, inputs, runtime.workdir, runtime.models_registry['models'])
+        artifacts = await asyncio.to_thread(execute, calculate_serialized, request, timeout_seconds=timeout_seconds)
+        for artifact in artifacts:
+            await run.store(artifact.name, artifact.content, artifact.model_info,
+                            artifact.row_count, artifact.columns)
+        publication = await run.finish()
+    except BaseException as exc:
+        await run.finish(error=exc)
+        raise
+    if publication.status == 'published':
+        logger.info('Prophet run %s published %s (%s)', run.run_id, publication.release_id, run.product)
+    else:
+        logger.info('Prophet run %s kept the current release (%s): %s', run.run_id, run.product, publication.reason)

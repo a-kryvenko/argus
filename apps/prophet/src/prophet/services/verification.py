@@ -4,15 +4,11 @@ import hashlib
 import io
 import json
 import logging
-import os
-from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
-from functools import partial
 from itertools import groupby
 from math import isfinite
 from time import monotonic
 
-import httpx
 import pandas as pd
 from forecast.evaluation import TARGETS, match_observations, score, validate_predictions
 from sqlalchemy import bindparam, text
@@ -21,10 +17,9 @@ from sqlalchemy.dialects.postgresql import JSONB
 from prophet.config import load_config
 from prophet.db.locks import transaction
 from prophet.db.session import get_db_session
-from prophet.execution import before_dispatch, execute
-from prophet.schemas.forecast_release import PRODUCT_ARTIFACTS
+from prophet.execution import before_dispatch
 from prophet.services.generation.products import VERIFIED_PRODUCTS as PRODUCTS
-from prophet.services.inputs.observations import read_hourly_history
+from prophet.services.inputs.clio import clio_client, read_hourly_history
 from prophet.services.releases.artifact_objects import ArtifactObjectReadError
 from prophet.services.releases.publication import read_release
 
@@ -35,8 +30,9 @@ OBSERVED_METRICS = (*WIND_TARGETS, 'kp', 'ap', 'dst')
 LEGACY_OBSERVATION_SOURCE = 'clio-measurement-hourly-mean-v1'
 OBSERVATION_SOURCE = 'clio-normalized-hourly-v1'
 VERIFICATION_PROTOCOL = 'published-hourly-v1'
-# Published speed, density and Dst forecasts reach 120 hours. Use this to select
-# candidate days and plan the initial observation read. Check actual leads before scoring.
+# Stored speed, density and Dst releases reach 120 hours; leads after 96 hours are a reserve
+# for missed generations. Use this to select candidate days and plan the initial observation
+# read. Check actual leads before scoring.
 MAX_LEAD_HOURS = 120
 TARGET_TAIL = timedelta(hours=MAX_LEAD_HOURS + 1)
 
@@ -67,19 +63,15 @@ def check_progress(deadline):
 
 
 def read_targets(start, end, *, deadline=None):
-    url, token = os.getenv('OBSERVATIONS_URL'), os.getenv('OBSERVATIONS_SERVICE_TOKEN')
-    if not url or not token:
-        raise RuntimeError('OBSERVATIONS_URL and OBSERVATIONS_SERVICE_TOKEN are required')
     rows = []
-    with httpx.Client(timeout=httpx.Timeout(180, connect=10), trust_env=False) as client:
-        left = start
-        while left < end:
-            check_progress(deadline)
-            right = min(end, left+timedelta(days=366))
-            timeout = min(180, max(.1, deadline-monotonic())) if deadline is not None else 180
-            request = partial(client.get, timeout=httpx.Timeout(timeout, connect=10))
-            rows.extend(read_hourly_history(request, url, token, left, right, OBSERVED_METRICS))
-            left = right
+    left = start
+    while left < end:
+        check_progress(deadline)
+        right = min(end, left+timedelta(days=366))
+        timeout = min(180, max(.1, deadline-monotonic())) if deadline is not None else 180
+        with clio_client(timeout=timeout) as client:
+            rows.extend(read_hourly_history(client, left, right, OBSERVED_METRICS))
+        left = right
     return {'source': OBSERVATION_SOURCE, 'status': 'provisional',
             'points': targets(rows, start, end)}
 
@@ -241,156 +233,3 @@ def retain_expired_targets(current, previous_pairs, retained_from):
         return current
     prior = pd.DataFrame(retained.values())
     return prior if current.empty else pd.concat([current, prior], ignore_index=True)
-
-
-async def verification_report(product):
-    """Separate model hashes: an operational change must not blend model scores."""
-    if product not in (*PRODUCTS, 'all'):
-        raise ValueError('Select a supported product')
-    days = load_config().verification_days
-    products = PRODUCTS if product == 'all' else (product,)
-    async with get_db_session() as session, session.begin():
-        query = await session.execute(text('''SELECT r.product,v.artifact,v.evaluated_at,v.report
-            FROM forecast_verification v JOIN forecast_release r ON r.id=v.release_id
-            WHERE r.product=ANY(:products) AND r.issue_time >= :start ORDER BY r.issue_time,r.id'''), {'products': list(products), 'start': datetime.now(UTC) - timedelta(days=days)})
-        rows = query.mappings().all()
-    return await asyncio.to_thread(_verification_summary, rows, days)
-
-
-def _verification_summary(rows, days):
-    groups = {}
-    for row in rows:
-        info = row['report']['model_info']
-        key = (row['product'], row['artifact'], info.get('sha256', 'unknown'))
-        groups.setdefault(key, []).append(row)
-    result = []
-    for (name, artifact, digest), group in groups.items():
-        normalized = [row for row in group if row['report'].get('source') == OBSERVATION_SOURCE]
-        group = normalized or group
-        frame = pd.concat([pd.DataFrame(row['report']['pairs']) for row in group], ignore_index=True)
-        result.append({'product': name, 'artifact': artifact, 'model_sha256': digest,
-                       'releases': len(group), 'last_evaluated_at': max(row['evaluated_at'] for row in group),
-                       **score(frame, artifact)})
-    return {'protocol': 'published-hourly-v1', 'days': days, 'groups': result}
-
-
-async def monthly_accuracy(product, *, now=None):
-    """Score each model version over valid times in the configured window."""
-    if product not in PRODUCT_ARTIFACTS:
-        raise ValueError('Unknown forecast product')
-    now = now or datetime.now(UTC)
-    start = now - timedelta(days=load_config().verification_days)
-    async with _monthly_session() as session:
-        rows = await _monthly_rows(session, product, start, now)
-    return await asyncio.to_thread(_monthly_summary, rows, product, start, now)
-
-
-@asynccontextmanager
-async def _monthly_session():
-    async with get_db_session() as session, session.begin():
-        await session.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
-        await session.execute(text('SET LOCAL statement_timeout=10000'))
-        yield session
-
-
-async def _monthly_rows(session, product, start, now):
-    # Include releases before the window whose forecast horizons enter it.
-    query = await session.execute(text("""SELECT v.artifact,v.evaluated_at,v.report,r.issue_time
-        FROM forecast_verification v JOIN forecast_release r ON r.id=v.release_id
-        WHERE r.product=:product AND r.issue_time >= :start AND r.issue_time <= :now
-        ORDER BY r.issue_time,r.id,v.artifact"""), {
-            'product': product, 'start': start-timedelta(hours=96), 'now': now,
-        })
-    return query.mappings().all()
-
-
-def _monthly_documents(products, start, now):
-    from common.db.session import dispose_engine
-
-    async def build():
-        reports = []
-        try:
-            async with _monthly_session() as session:
-                for product in products:
-                    rows = await _monthly_rows(session, product, start, now)
-                    report = _monthly_summary(rows, product, start, now)
-                    reports.append({'product': product, 'as_of': now, 'report': report.model_dump(mode='json')})
-                    del rows
-            return reports
-        finally:
-            await dispose_engine()
-
-    return asyncio.run(build())
-
-
-async def publish_monthly_accuracy(*, deadline, now=None):
-    """Publish one complete set of summaries from a consistent source snapshot."""
-    now = now or datetime.now(UTC)
-    start = now - timedelta(days=load_config().verification_days)
-    products = tuple(product for product in PRODUCT_ARTIFACTS if product != 'solar-wind-events')
-    check_progress(deadline)
-    reports = await asyncio.to_thread(
-        execute, _monthly_documents, products, start, now,
-        timeout_seconds=max(0.001, deadline-monotonic()),
-    )
-    check_progress(deadline)
-    async with get_db_session() as session, session.begin():
-        await session.execute(text("""INSERT INTO forecast_verification_summary (product,as_of,report)
-            VALUES (:product,:as_of,:report)
-            ON CONFLICT (product) DO UPDATE SET as_of=EXCLUDED.as_of,report=EXCLUDED.report
-            WHERE forecast_verification_summary.as_of < EXCLUDED.as_of""").bindparams(
-                bindparam('report', type_=JSONB),
-            ), reports)
-    return len(reports)
-
-
-def _monthly_summary(rows, product, start, now):
-    from prophet.schemas.forecast_verification import (
-        ForecastVerification,
-        VerificationGroup,
-        VerificationLead,
-    )
-    groups = {}
-    for row in rows:
-        info = row['report'].get('model_info') or {}
-        key = (row['artifact'], info.get('model'), info.get('sha256'))
-        groups.setdefault(key, []).append(row)
-    result = []
-    for (artifact, model, digest), entries in groups.items():
-        # Build and filter one frame per model version instead of one per release.
-        pairs = [pair for entry in entries for pair in entry['report']['pairs']]
-        if not pairs:
-            continue
-        frame = pd.DataFrame(pairs)
-        frame['_release'] = [index for index, entry in enumerate(entries)
-                             for _ in entry['report']['pairs']]
-        times = pd.to_datetime(frame.valid_time, utc=True)
-        frame = frame[(times >= start) & (times < now)].copy()
-        if frame.empty:
-            continue
-        included = frame['_release'].unique()
-        normalized = [index for index in included if entries[index]['report'].get('source') == OBSERVATION_SOURCE]
-        if normalized:
-            frame = frame[frame['_release'].isin(normalized)]
-            included = normalized
-        scored = score(frame, artifact)
-        leads = {}
-        for lead, part in frame.groupby('lead_hours', sort=True):
-            counts = {state: int(part.state.eq(state).sum())
-                      for state in ('verified', 'missing', 'pending')}
-            counts['total'] = len(part)
-            leads[int(lead)] = VerificationLead(lead_hours=int(lead), counts=counts)
-        for table, records in scored['tables'].items():
-            for record in records:
-                values = {key: value for key, value in record.items()
-                          if key not in ('lead_hours', 'n', 'scheduled', 'reliability')}
-                point = leads[record['lead_hours']]
-                if table == 'regression.csv':
-                    point.continuous = values
-                else:
-                    point.binary[table.removeprefix('threshold_').removesuffix('.csv')] = values
-        result.append(VerificationGroup(artifact=artifact, model=model, model_sha256=digest,
-            last_issue_time=max(entries[index]['issue_time'] for index in included),
-            releases=len(included), evaluated_at=max(entries[index]['evaluated_at'] for index in included),
-            counts=scored['counts'], by_lead_hour=list(leads.values())))
-    return ForecastVerification(product=product, start=start, end=now, groups=result)

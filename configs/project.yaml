@@ -47,7 +47,6 @@ public_api:
 
 prophet:
   calculation_timeout_seconds: 540
-  shutdown_grace_seconds: 570
   verification_days: 30
 
   summary:

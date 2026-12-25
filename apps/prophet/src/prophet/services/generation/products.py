@@ -9,6 +9,8 @@ class Model:
     implementation: str | None = None
     bundled: bool = True
     outputs: tuple[str, ...] = ()
+    # Service attribute with details of the last calculation, saved in model_info.
+    run_details: str | None = None
 
     def service_class(self):
         module, name = self.implementation.split(':')
@@ -40,26 +42,28 @@ PRODUCTS = {
         Model('plasma_speed_threshold', 'inference.plasma.speed.dlinear_proswin:DlinearProswinPlasmaSpeedProbabilityFS')),
         ('hourly',), ('events', 'proswin_cache', 'proswin_queue')),
     'solar-wind-density': Product((Model('plasma_density_quantile',
-        'inference.plasma.density.recent:RecentPlasmaDensityQuantileFS'),),
+        'inference.plasma.density.recent:RecentPlasmaDensityQuantileFS', run_details='last_status'),),
         ('normalized_hourly',)),
+    # PROSWIN needs the longer hourly speed history.
     'solar-wind-temperature': Product((Model('plasma_temperature_quantile',
-        'inference.plasma.temperature.proswin:ProswinPlasmaTemperatureQuantileFS'),),
-        ('normalized_hourly',)),
+        'inference.plasma.temperature.proswin:ProswinPlasmaTemperatureQuantileFS', run_details='last_status'),),
+        ('normalized_hourly',), ('hourly', 'proswin_cache', 'proswin_queue')),
     'hmf': Product((
         Model('hmf_total_threshold', 'inference.imf.bt.lightgbm:LightgbmBtProbabilityFS'),
         Model('hmf_southward_threshold', 'inference.imf.bz.lightgbm:LightgbmBzProbabilityFS')),
         ('normalized_hourly',)),
     'solar-radiation': Product((
         Model('f10_7_quantile', 'inference.radiation.f107.lightgbm:LightgbmF107QuantileFS'),
-        Model('s10_quantile', 'inference.radiation.daily:DailyS10QuantileFS'),
-        Model('m10_quantile', 'inference.radiation.daily:DailyM10QuantileFS'),
-        Model('y10_quantile', 'inference.radiation.daily:DailyY10QuantileFS')),
+        Model('s10_quantile', 'inference.radiation.daily:DailyS10QuantileFS', run_details='model_info'),
+        Model('m10_quantile', 'inference.radiation.daily:DailyM10QuantileFS', run_details='model_info'),
+        Model('y10_quantile', 'inference.radiation.daily:DailyY10QuantileFS', run_details='model_info')),
         ('hourly', 'goes'), requires_normalized=True),
     'atmospheric-density': Product((Model('atmospheric_density',
-        'models.AtmosphericDensityForecastService:AtmosphericDensityForecastService', bundled=False),),
+        'models.AtmosphericDensityForecastService:AtmosphericDensityForecastService', bundled=False,
+        run_details='model_info'),),
         ('hourly', 'goes', 'published_means')),
 }
-GENERATION_CHOICES = ('all', *PRODUCTS)
+GENERATION_CHOICES = ('all', 'regular', *PRODUCTS)
 # Solar verification needs independent reference observations, not our GOES estimates.
 VERIFIED_PRODUCTS = tuple(name for name in PRODUCTS if name not in (
     'atmospheric-density', 'solar-wind-events', 'solar-radiation'))
@@ -68,6 +72,9 @@ VERIFIED_PRODUCTS = tuple(name for name in PRODUCTS if name not in (
 def select_products(selection: str) -> tuple[str, ...]:
     if selection == 'all':
         return tuple(PRODUCTS)
+    if selection == 'regular':
+        # Events have their own five-minute schedule.
+        return tuple(name for name in PRODUCTS if name != 'solar-wind-events')
     if selection not in PRODUCTS:
         raise ValueError(f'Unsupported forecast product: {selection}')
     return (selection,)

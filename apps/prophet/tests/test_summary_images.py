@@ -1,9 +1,9 @@
+import itertools
 from datetime import UTC, datetime, timedelta
 from xml.etree import ElementTree as ET
 
 import pytest
-
-from prophet.services import summary as images
+from prophet.services import summary_charts as images
 
 SVG = '{http://www.w3.org/2000/svg}'
 NOW = datetime(2026, 10, 29, 12, tzinfo=UTC)
@@ -11,16 +11,16 @@ NOW = datetime(2026, 10, 29, 12, tzinfo=UTC)
 
 def inputs(count=3, values=None, levels=None):
     values = values or [300., 400., 450., 500., 550., 600., 650.]
-    points = [dict(time=NOW+timedelta(hours=i-3), value=value) for i, value in enumerate(values)]
-    return dict(before=points[3-count:3], current=points[3], after=points[4:4+count],
-                critical_levels=levels or [450., 500., 600.])
+    points = [{'time': NOW+timedelta(hours=i-3), 'value': value} for i, value in enumerate(values)]
+    return {'before': points[3-count:3], 'current': points[3], 'after': points[4:4+count],
+                'critical_levels': levels or [450., 500., 600.]}
 
 
 @pytest.mark.parametrize('count', [2, 3])
 def test_svg_is_transparent_and_contains_only_chart_and_current_marker(count):
     content = images.render_image(**inputs(count))
     svg = ET.fromstring(content)
-    assert svg.attrib == dict(width='480', height='240', viewBox='0 0 480 240')
+    assert svg.attrib == {'width': '480', 'height': '240', 'viewBox': '0 0 480 240'}
     assert len(svg.findall(f'{SVG}circle')) == 2*count+1
     assert len(svg.findall(f'{SVG}polyline')[0].attrib['points'].split()) == 2*count+1
     assert {node.tag for node in svg.iter()} == {
@@ -61,7 +61,7 @@ def test_constant_series_and_equal_spacing_despite_irregular_timestamps(count):
     svg = ET.fromstring(images.render_image(**data))
     points = [tuple(map(float, pair.split(','))) for pair in svg.find(f'{SVG}polyline').attrib['points'].split()]
     assert len({point[1] for point in points}) == 1
-    distances = [b[0]-a[0] for a, b in zip(points, points[1:])]
+    distances = [b[0]-a[0] for a, b in itertools.pairwise(points)]
     assert distances == pytest.approx([distances[0]]*len(distances), abs=.01)
     marker = svg.find(f'{SVG}line')
     assert float(marker.attrib['x1']) == float(marker.attrib['x2']) == points[len(data['before'])][0]

@@ -91,8 +91,8 @@ def test_event_inputs_require_no_normalized_data_or_image_preparation(monkeypatc
         assert request.url.path == '/internal/v1/observations/solar-wind-events/inputs'
         assert not request.url.params
         assert request.headers['Authorization'] == 'Bearer test-token'
-        return httpx.Response(200, json=source().model_dump(mode='json'))
-    monkeypatch.setattr(loader.httpx, 'Client', lambda **kwargs: real_client(
+        return httpx.Response(200, json={'schema_version': 5, 'read_at': NOW.isoformat(), 'polls': []})
+    monkeypatch.setattr(httpx, 'Client', lambda **kwargs: real_client(
         transport=httpx.MockTransport(handle), **kwargs))
     result = loader.read_source('events', NOW)
     assert result.read_at == NOW
@@ -106,15 +106,14 @@ def test_speed_context_failure_preserves_arrival_inputs(monkeypatch):
     real=httpx.Client
     def handle(request):
         if request.url.path.endswith('/solar-wind-events/inputs'):
-            return httpx.Response(200,json=source().model_dump(mode='json'))
+            return httpx.Response(200, json={'schema_version': 5, 'read_at': NOW.isoformat(), 'polls': []})
         return httpx.Response(503)
-    monkeypatch.setattr(loader.httpx,'Client',lambda **kw:real(transport=httpx.MockTransport(handle),**kw))
+    monkeypatch.setattr(httpx, 'Client', lambda **kw: real(transport=httpx.MockTransport(handle), **kw))
     import asyncio
     def execute(target, *args, timeout_seconds, **kwargs):
         return target(*args, **kwargs)
-    result = asyncio.run(loader.load_product_inputs(
-        'solar-wind-events', NOW, {}, executor=execute, timeout_seconds=5,
-    ))
+    monkeypatch.setattr(loader, 'execute', execute)
+    result = asyncio.run(loader.load_product_inputs('solar-wind-events', NOW, {}, timeout_seconds=5))
     assert result.solar_wind_events.read_at==NOW and not result.observations.points
 
 

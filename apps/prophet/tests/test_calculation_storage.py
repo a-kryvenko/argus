@@ -5,6 +5,7 @@ from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
+from uuid import uuid4
 
 import joblib
 import numpy as np
@@ -17,9 +18,12 @@ from forecast.observation import Observation, ObservationPoint
 from forecast_core.inference.geomagnetic.dst.lightgbm import (
     LightgbmDstQuantileFS as DstFS,
 )
+from prophet.config import ProphetConfig
 from prophet.exceptions import ConfigurationException
 from prophet.schemas.forecast_release import ForecastArtifact
+from prophet.schemas.forecast_status import ForecastPublication
 from prophet.services.generation import calculation as generation
+from prophet.services.generation import cycle
 from prophet.services.generation.models import load_model
 from prophet.services.releases import recording as ledger
 
@@ -52,7 +56,22 @@ def calculation_setup(tmp_path, monkeypatch):
     return config, path, inputs, bundle
 
 
-async def test_loaded_model_and_pure_calculation_match_previous_csv(calculation_setup, tmp_path):
+def install_cycle(monkeypatch, config, inputs):
+    """Run a real calculation process with recorded storage calls."""
+    from common import config as common_config
+
+    recorder = Mock(run_id='run', product='dst', snapshot=AsyncMock(), store=AsyncMock(), finish=AsyncMock(
+        return_value=ForecastPublication(status='published', release_id=uuid4())))
+    monkeypatch.setattr(common_config, 'get_config', lambda: config)
+    monkeypatch.setattr(cycle, 'load_config', ProphetConfig)
+    monkeypatch.setattr(cycle, 'provenance', lambda _: {})
+    monkeypatch.setattr(cycle, 'generation_lock', nullcontext)
+    monkeypatch.setattr(cycle, 'RunRecorder', SimpleNamespace(begin=AsyncMock(return_value=recorder)))
+    monkeypatch.setattr(cycle, 'load_product_inputs', AsyncMock(return_value=inputs))
+    return recorder
+
+
+async def test_loaded_model_and_pure_calculation_match_previous_csv(calculation_setup, tmp_path, monkeypatch):
     config, path, inputs, bundle = calculation_setup
     service, metadata = load_model(DstFS, workdir=config.workdir, registry=config.models_registry['models'])
     assert metadata == {'registry_name': 'dst_quantile', 'model': 'dst',
@@ -67,12 +86,9 @@ async def test_loaded_model_and_pure_calculation_match_previous_csv(calculation_
     # Reference serialization used before this refactor: DataFrame -> file -> bytes.
     reference = tmp_path / 'reference.csv'
     expected.to_csv(reference, index=False)
-    recorder = Mock(snapshot=AsyncMock(), store=AsyncMock(), finish=AsyncMock())
-    from prophet.config import ProphetConfig
-    from prophet.services.generation.cycle import ProductRun
-    run = ProductRun('dst', recorder, config, ProphetConfig())
-    from prophet.execution import execute
-    await run.complete(execute(generation.calculate_product, await run.prepare_calculation(inputs)))
+    recorder = install_cycle(monkeypatch, config, inputs)
+    await cycle.generate('dst')
+    recorder.finish.assert_awaited_once_with()
     name, content, info, rows, columns = recorder.store.call_args.args
     assert content == reference.read_bytes()
     assert info == metadata
@@ -83,21 +99,19 @@ async def test_loaded_model_and_pure_calculation_match_previous_csv(calculation_
     assert not (tmp_path / 'data/forecast').exists()
 
 
-async def test_storage_failure_stops_run_without_touching_live_exports(calculation_setup, tmp_path):
+async def test_storage_failure_stops_run_without_touching_live_exports(calculation_setup, tmp_path, monkeypatch):
     config, _, inputs, _ = calculation_setup
     live = tmp_path / 'data/forecast/dst.csv'
     live.parent.mkdir()
     live.write_bytes(b'previous release')
-    recorder = Mock(snapshot=AsyncMock(), store=AsyncMock(), finish=AsyncMock())
-    recorder.store.side_effect = RuntimeError('database unavailable')
-    with pytest.raises(RuntimeError, match='database unavailable'):
-        from prophet.config import ProphetConfig
-        from prophet.services.generation.cycle import ProductRun
-        run = ProductRun('dst', recorder, config, ProphetConfig())
-        await run.complete(generation.calculate_product(await run.prepare_calculation(inputs)))
+    recorder = install_cycle(monkeypatch, config, inputs)
+    failure = RuntimeError('database unavailable')
+    recorder.store.side_effect = failure
+    with pytest.raises(cycle.GenerationFailed, match='database unavailable'):
+        await cycle.generate('dst')
+    recorder.finish.assert_awaited_once_with(error=failure)
     assert live.read_bytes() == b'previous release'
     assert list(live.parent.iterdir()) == [live]
-    recorder.skip.assert_not_called()
 
 
 @pytest.mark.parametrize('registry', [{}, {'dst_quantile': {'model': 'missing'}}])

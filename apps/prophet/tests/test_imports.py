@@ -1,8 +1,8 @@
 """Storage/scheduling tests must not need model-loading or private dependencies."""
-from pathlib import Path
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -23,12 +23,14 @@ from prophet import cli
 from prophet.services.generation import calculation as generation
 from prophet.services.generation import models
 from prophet.services.generation import products
-assert callable(cycle.generate_products)
+assert callable(cycle.generate)
 assert callable(generation.calculate_product)
 assert callable(models.load_model)
 assert products.select_products('solar-wind-speed') == ('solar-wind-speed',)
+assert {*products.select_products('regular'), 'solar-wind-events'} == set(products.select_products('all'))
+assert 'solar-wind-events' not in products.select_products('regular')
 assert not blocked.intersection(sys.modules)
-'''], env=environment, capture_output=True, text=True)
+'''], env=environment, capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr
 
 
@@ -42,5 +44,5 @@ assert service.registry_name == 'dst_quantile'
 assert 'forecast_core.models.AtmosphericDensityForecastService' not in sys.modules
 assert 'forecast_core.inference.plasma.temperature.proswin' not in sys.modules
 assert 'forecast_core.inference.radiation.daily' not in sys.modules
-'''], capture_output=True, text=True, timeout=30)
+'''], capture_output=True, text=True, timeout=30, check=False)
     assert result.returncode == 0, result.stderr

@@ -82,9 +82,7 @@ async def test_complete_releases_are_skipped_and_incomplete_evidence_is_retried(
     assert updated['evidence_sha256'] != initial['evidence_sha256']
     assert updated['forecast_sha256'] == initial['forecast_sha256']
     assert updated['counts']['pending'] == 0
-    report = await verification.verification_report('solar-wind-speed')
-    quantiles = next(group for group in report['groups'] if group['artifact'] == QUANTILE)
-    assert quantiles['tables']['regression.csv'][0]['mae'] == 450.
+    assert updated['tables']['regression.csv'][0]['mae'] == 450.
 
     for stale in ({'protocol': 'old'}, {'forecast_sha256': 'old'}, {'counts': {}}):
         await replace_report({**updated, **stale})

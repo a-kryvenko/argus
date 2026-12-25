@@ -5,17 +5,18 @@ import { StatTile } from '../../../components/ui/StatTile';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { formatMeasurement, formatShortTime } from '../../../forecast/format';
 import { conditionsSentence, geomagneticLevel } from '../../../forecast/spaceWeatherScale';
+import { variables } from '../../../lib/variables';
 import type { DemoEventReport, DemoIssue } from '../_lib/replay';
 import styles from '../../../components/overview.module.css';
 
 // The same drivers as the live Now page, read from the archived hourly observations.
 const drivers = [
-  { key: 'f10_7', label: 'Solar flux F10.7', unit: 'sfu' },
-  { key: 'v', label: 'Solar wind speed', unit: 'km/s' },
-  { key: 'n', label: 'Solar wind density', unit: 'cm⁻³' },
-  { key: 'bs', label: 'Southward Bz', unit: 'nT', note: 'Larger southward values drive storms' },
+  { key: 'f10_7', label: 'Solar flux F10.7', unit: variables.f10_7.unit },
+  { key: 'v', label: variables.v.label, unit: variables.v.unit },
+  { key: 'n', label: 'Solar wind density', unit: variables.n.unit },
+  { key: 'bs', label: variables.bs.label, unit: variables.bs.unit, note: 'Larger southward values drive storms' },
   { key: 'kp', label: 'Kp index', unit: '' },
-  { key: 'dst', label: 'Dst index', unit: 'nT', note: 'Strongly negative values mark a storm' },
+  { key: 'dst', label: 'Dst index', unit: variables.dst.unit, note: 'Strongly negative values mark a storm' },
 ] as const;
 // The replay archive holds ENLIL arrival predictions only, so every event carries that source.
 // Releases are hourly: arrivals between the issue time and the simulated now have already happened.

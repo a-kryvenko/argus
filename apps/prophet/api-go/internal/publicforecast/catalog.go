@@ -13,7 +13,6 @@ var definition []byte
 type Variable struct {
 	Name       string `json:"name"`
 	Artifact   string `json:"artifact"`
-	Unit       string `json:"unit"`
 	Column     string `json:"column"`
 	Quantiles  bool   `json:"quantiles,omitempty"`
 	Thresholds []int  `json:"thresholds,omitempty"`
@@ -46,6 +45,9 @@ func init() {
 	}
 	for _, product := range catalog.Products {
 		for _, variable := range product.Variables {
+			if variableUnits[variable.Name] == "" {
+				panic("undefined variable: " + variable.Name)
+			}
 			product.Artifacts = append(product.Artifacts, variable.Artifact)
 		}
 		if product.Format == "forecast" {
@@ -67,7 +69,7 @@ func Metadata(product Product, available []string) *ForecastMetadata {
 	variables := make(map[string]ForecastVariableMetadata)
 	for _, variable := range product.Variables {
 		if slices.Contains(available, variable.Name) {
-			variables[variable.Name] = ForecastVariableMetadata{Unit: variable.Unit}
+			variables[variable.Name] = ForecastVariableMetadata{Unit: variableUnits[variable.Name]}
 		}
 	}
 	return &ForecastMetadata{Variables: variables}

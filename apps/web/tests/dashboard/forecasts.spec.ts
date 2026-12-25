@@ -187,7 +187,7 @@ test('solar radiation switches all four quantile variables and retains units', a
   const inspector = page.getByRole('complementary', { name: 'Forecast inspector' });
   await expect(inspector).toContainText('155 sfu');
   await page.getByRole('group', { name: 'Forecast variable' }).getByRole('button', { name: 'M10 M10', exact: true }).click();
-  await expect(inspector).toContainText('100 index');
+  await expect(inspector).toContainText('100 sfu');
   await expect(page.getByRole('region', { name: 'M10 quantile forecast', exact: true })).toBeVisible();
   await screenshot(page, 'forecast-product-desktop');
 });

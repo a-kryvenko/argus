@@ -1,8 +1,5 @@
 import type { Coverage } from './HistoryCoverage';
 export type Metric = 'bx' | 'by' | 'bz' | 'bt' | 'v' | 'n' | 't';
-// Fixed public API units and frames; descriptions need not travel with every poll.
-export const windUnits: Record<Metric, string> = { bx: 'nT', by: 'nT', bz: 'nT', bt: 'nT', v: 'km/s', n: 'cm⁻³', t: 'K' };
-export const windCoordinates: Partial<Record<Metric, string>> = { bx: 'GSM', by: 'GSM', bz: 'GSM' };
 export type Sample = {
   observed_at: string;
   received_at?: string;

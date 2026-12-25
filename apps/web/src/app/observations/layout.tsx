@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
+import { variables } from '@/lib/variables';
 
 const origin = 'https://argussun.com';
 const title = 'Live Solar Wind, Bz & Kp Index';
@@ -32,9 +33,10 @@ const dataset = {
     { '@type': 'CreativeWork', name: 'WDC Kyoto Dst index', url: 'https://wdc.kugi.kyoto-u.ac.jp/dstdir/' },
   ],
   variableMeasured: [
-    ['Solar wind speed', 'v', 'km/s'], ['Proton density', 'n', 'cm^-3'],
-    ['GSM Bz magnetic field', 'bz', 'nT'], ['Total magnetic field Bt', 'bt', 'nT'],
-    ['Planetary Kp index', 'kp', ''], ['Dst index', 'dst', 'nT'], ['F10.7 solar radio flux', 'f10_7', 'sfu'],
+    ['Solar wind speed', 'v', variables.v.unit], ['Proton density', 'n', variables.n.unit],
+    ['GSM Bz magnetic field', 'bz', variables.bz.unit], ['Total magnetic field Bt', 'bt', variables.bt.unit],
+    ['Planetary Kp index', 'kp', ''], ['Dst index', 'dst', variables.dst.unit],
+    ['F10.7 solar radio flux', 'f10_7', variables.f10_7.unit],
   ].map(([name, propertyID, unitText]) => ({ '@type': 'PropertyValue', name, propertyID, ...(unitText ? { unitText } : {}) })),
   distribution: [
     { '@type': 'DataDownload', name: 'Current observations', encodingFormat: 'application/json', contentUrl: `${origin}/api/v1/observations` },

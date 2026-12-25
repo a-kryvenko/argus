@@ -120,6 +120,18 @@ def test_renders_quantiles_with_the_current_observation(monkeypatch, tmp_path):
     assert ET.fromstring(next(iter(images.values()))).tag.endswith('svg')
 
 
+def test_summary_publishes_shared_units(monkeypatch, tmp_path):
+    install_sources(monkeypatch, tmp_path)
+    data, _ = asyncio.run(charts.build_summary())
+    units = {item['title']: item['measurements']
+             for group in data['observations'].values() for item in group['items']}
+    assert units == {
+        'v': 'km/s', 'n': 'cm⁻³', 't': 'K', 'Kp': '', 'Ap': '', 'Dst': 'nT',
+        'Bt': 'nT', 'Bx': 'nT', 'By': 'nT', 'Bz': 'nT',
+        'F10.7': 'sfu', 'S10': 'sfu', 'M10': 'sfu', 'Y10': 'sfu',
+    }
+
+
 @pytest.mark.parametrize('missing', ['history', 'current', 'flagged'])
 def test_missing_observations_omit_chart(monkeypatch, tmp_path, missing):
     current, histories, _ = install_sources(monkeypatch, tmp_path)

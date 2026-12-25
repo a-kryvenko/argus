@@ -74,6 +74,9 @@ if [[ -n "$BUMP" && "$COMMIT" = false ]]; then
     exit 1
 fi
 
+echo "Generating schemas..."
+"$root/dev" build schema
+
 echo "Running Python tests..."
 "$root/dev" test
 

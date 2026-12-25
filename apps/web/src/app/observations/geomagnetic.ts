@@ -1,9 +1,5 @@
 import type { Coverage } from './HistoryCoverage';
 export type IndexMetric = 'kp' | 'dst';
-export const indexDefinitions = {
-  kp: { label: 'Kp', unit: '', source: 'NOAA SWPC' },
-  dst: { label: 'Real-time Dst', unit: 'nT', source: 'WDC Kyoto via NOAA SWPC' },
-} satisfies Record<IndexMetric, { label: string; unit: string; source: string }>;
 export type IndexSample = {
   interval_start: string;
   interval_end: string;

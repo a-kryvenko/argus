@@ -85,6 +85,7 @@ def test_check_excludes_test_runners_and_keeps_static_checks(repo):
         'apps/clio/tests/test_worker.py',
         'apps/api/main.go',
         'uv.lock',
+        'packages/common/variables.json',
         'tools/architecture/build-architecture',
     ):
         source = repo / path
@@ -99,6 +100,7 @@ def test_check_excludes_test_runners_and_keeps_static_checks(repo):
     assert ['go', '-C', 'apps/api', 'vet', '.'] in commands
     assert any(cmd[-2:] == ['clio.contracts', '--check'] for cmd in commands)
     assert any('ruff' in cmd and 'apps/clio/tests/test_worker.py' in cmd for cmd in commands)
+    assert ['tools/schema/build-variables', '--check'] in commands
     assert ['./dev', 'build', 'docs', '--check'] in commands
 
 

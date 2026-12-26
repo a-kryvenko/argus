@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["aacgmv2==2.7.1", "numpy"]
+# dependencies = ["aacgmv2==2.7.1"]
 # ///
 """Write the magnetic latitude table of the aurora page.
 
@@ -10,39 +10,40 @@ The field drifts by a few tenths of a degree a year, so renew it every few years
 
 import argparse
 import logging
+import math
 from datetime import datetime
+from itertools import pairwise
 from pathlib import Path
 
 import aacgmv2
-import numpy as np
 
 TARGET = Path("apps/web/src/aurora/magneticLatitude.ts")
 LATITUDE_STEP, LONGITUDE_STEP = 5, 10
 AURORA_HEIGHT_KM = 110
 
 
-def magnetic_latitudes(when: datetime) -> np.ndarray:
-    """Return AACGM-v2 latitudes, rows from south to north, columns from 180° W."""
-    latitudes = np.arange(-90, 91, LATITUDE_STEP)
-    longitudes = np.arange(-180, 180, LONGITUDE_STEP)
-    table = np.array(
-        [
-            [
-                aacgmv2.convert_latlon(
-                    # The conversion needs a longitude, which the poles do not have.
-                    np.clip(latitude, -89.99, 89.99), longitude, AURORA_HEIGHT_KM, when
-                )[0]
-                for longitude in longitudes
-            ]
-            for latitude in latitudes
-        ],
-        dtype=float,
-    )
-    # AACGM is undefined near the magnetic equator, where aurora never comes.
-    for column in table.T:
-        missing = np.isnan(column)
-        column[missing] = np.interp(latitudes[missing], latitudes[~missing], column[~missing])
-    return table
+def meridian(longitude: int, when: datetime) -> list[float]:
+    """Return AACGM-v2 latitudes along a meridian from south to north."""
+    values = [
+        aacgmv2.convert_latlon(
+            # The conversion needs a longitude, which the poles do not have.
+            max(-89.99, min(89.99, latitude)), longitude, AURORA_HEIGHT_KM, when
+        )[0]
+        for latitude in range(-90, 91, LATITUDE_STEP)
+    ]
+    # AACGM is undefined near the magnetic equator, where aurora never comes: draw a line across.
+    known = [index for index, value in enumerate(values) if not math.isnan(value)]
+    for before, after in pairwise(known):
+        slope = (values[after] - values[before]) / (after - before)
+        for index in range(before + 1, after):
+            values[index] = values[before] + slope * (index - before)
+    return values
+
+
+def magnetic_latitudes(when: datetime) -> list[tuple[float, ...]]:
+    """Return the table, rows from south to north, columns from 180° W."""
+    meridians = [meridian(longitude, when) for longitude in range(-180, 180, LONGITUDE_STEP)]
+    return list(zip(*meridians, strict=True))
 
 
 def main() -> None:

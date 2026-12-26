@@ -28,8 +28,9 @@ def test_password_hashes_are_salted_and_verified():
 def test_identity_lookup_releases_the_transaction_before_the_handler():
     request = Request({'type': 'http', 'headers': [(b'cookie', b'argus_session=test-session')]})
     db = AsyncMock()
-    db.execute.return_value = Mock(one_or_none=Mock(return_value=(1, 'reader', True)))
-    assert asyncio.run(current_user(request, db)) == Principal(1, 'reader', True)
+    row = (1, 'reader', True, 'reader@example.com', False, None)
+    db.execute.return_value = Mock(one_or_none=Mock(return_value=row))
+    assert asyncio.run(current_user(request, db)) == Principal(*row)
     db.rollback.assert_awaited_once()
 
 
@@ -48,7 +49,7 @@ def test_reapplying_the_same_memberships_keeps_sessions():
 
 def test_users_page_loads_all_groups_in_one_query():
     db = AsyncMock()
-    page = [SimpleNamespace(id=i, username=f'user{i}', active=True) for i in range(50)]
+    page = [Principal(i, f'user{i}', True) for i in range(50)]
     db.scalars.return_value = Mock(all=Mock(return_value=page))
     db.execute.return_value = [(0, SimpleNamespace(name='admins', permissions=['write', 'read'])),
                                (0, SimpleNamespace(name='readers', permissions=['read'])),
@@ -94,7 +95,7 @@ def test_user_without_permissions_is_forbidden():
     from unittest.mock import Mock
     db.scalars.return_value = Mock(all=Mock(return_value=[]))
     app.dependency_overrides[get_request_db_session] = lambda: db
-    app.dependency_overrides[current_user] = lambda: SimpleNamespace(id=1, username='reader', active=True)
+    app.dependency_overrides[current_user] = lambda: Principal(1, 'reader', True)
     with TestClient(app) as client:
         assert client.get('/dashboard/me').status_code == 200
         for endpoint in ['/users', '/groups', '/project-monitoring']:

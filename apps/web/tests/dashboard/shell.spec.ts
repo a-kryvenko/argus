@@ -52,7 +52,7 @@ test('public pages offer sign-in to a guest and the dashboard to a signed-in use
 
   await banner(page).getByRole('link', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL('/dashboard/login');
-  await page.getByLabel('Username').fill('member');
+  await page.getByLabel('Email or username').fill('member');
   await page.getByLabel('Password').fill('correct password');
   await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
@@ -114,10 +114,10 @@ const menuLinks = async (page: Page, name: string) => {
 };
 
 for (const { name, groups, permissions, workspace, examples } of [
-  { name: 'free', groups: ['free'], permissions: [], workspace: ['Dashboard'], examples: ['Satellite drag', 'Power grid'] },
-  { name: 'constellations', groups: ['constellations'], permissions: ['drag_risk.access'], workspace: ['Dashboard', 'Drag risk'], examples: ['Power grid'] },
-  { name: 'energy', groups: ['energy'], permissions: ['gic_risk.access'], workspace: ['Dashboard', 'GIC risk'], examples: ['Satellite drag'] },
-  { name: 'both', groups: ['constellations', 'energy'], permissions: ['drag_risk.access', 'gic_risk.access'], workspace: ['Dashboard', 'Drag risk', 'GIC risk'], examples: null },
+  { name: 'free', groups: ['free'], permissions: [], workspace: ['Dashboard', 'Settings'], examples: ['Satellite drag', 'Power grid'] },
+  { name: 'constellations', groups: ['constellations'], permissions: ['drag_risk.access'], workspace: ['Dashboard', 'Drag risk', 'Settings'], examples: ['Power grid'] },
+  { name: 'energy', groups: ['energy'], permissions: ['gic_risk.access'], workspace: ['Dashboard', 'GIC risk', 'Settings'], examples: ['Satellite drag'] },
+  { name: 'both', groups: ['constellations', 'energy'], permissions: ['drag_risk.access', 'gic_risk.access'], workspace: ['Dashboard', 'Drag risk', 'GIC risk', 'Settings'], examples: null },
 ]) test(`menu, overview and sections follow the groups: ${name}`, async ({ page }) => {
   const { count } = await mockApi(page, { user: { ...member, groups, permissions } });
   for (const path of ['/help', '/dashboard']) {

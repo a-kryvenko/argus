@@ -1,11 +1,11 @@
 """Bounded JSON transport for dashboard service reads and writes."""
 import asyncio
-from dataclasses import dataclass
 import json
+from dataclasses import dataclass
 from typing import Annotated
 
-from fastapi import Depends, Request
 import httpx
+from fastapi import Depends, Request
 
 
 class UpstreamUnavailable(Exception):
@@ -40,8 +40,13 @@ async def monitoring_client(request: Request) -> httpx.AsyncClient:
     return request.app.state.monitoring_client
 
 
+async def turnstile_client(request: Request) -> httpx.AsyncClient:
+    return request.app.state.turnstile_client
+
+
 IntelligenceClient = Annotated[httpx.AsyncClient, Depends(intelligence_client)]
 MonitoringClient = Annotated[httpx.AsyncClient, Depends(monitoring_client)]
+TurnstileClient = Annotated[httpx.AsyncClient, Depends(turnstile_client)]
 
 
 async def read_response(client: httpx.AsyncClient, method: str, base: str, path: str, token: str | None, *,

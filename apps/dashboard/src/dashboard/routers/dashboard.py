@@ -1,8 +1,5 @@
 # FastAPI interprets Depends and Query defaults as route metadata.
 # ruff: noqa: B008
-import math
-import os
-import secrets
 from datetime import UTC, datetime
 
 from dashboard.db.models.dashboard import Group, Session, User
@@ -12,24 +9,23 @@ from dashboard.schemas.response import success_response
 from dashboard.services.authentication import (
     COOKIE,
     DUMMY_HASH,
-    LOGIN_LIMIT,
-    LOGIN_WINDOW,
-    SESSION_LIFETIME,
     Principal,
     check_origin,
+    cookie_options,
     current_user,
     digest,
     hash_password,
+    limit_password_attempts,
     password_work,
     prune_expired_sessions,
     require,
-    reserve_login_attempt,
     verify_password,
 )
 from dashboard.services.dashboard_users import (
     MANAGE_USERS,
     authorize_user_change,
     create_user,
+    start_session,
     user_info,
     users_info,
 )
@@ -44,25 +40,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 router = APIRouter(prefix='/dashboard', tags=['dashboard'])
 
 
-def cookie_options():
-    return {'httponly': True, 'secure': os.getenv('DASHBOARD_COOKIE_SECURE', 'true').lower() != 'false',
-                'samesite': 'strict', 'path': '/'}
-
-
 @router.post('/login', dependencies=[Depends(check_origin)])
 async def login(body: Credentials, request: Request, response: Response, db: AsyncSession = Depends(get_request_db_session)):
-    now = datetime.now(UTC)
-    # Shared account counters work across workers and client IPs. The production
-    # nginx applies the per-IP limit after resolving the trusted edge proxy;
-    # request.client here is the nginx peer, shared by all visitors.
-    count, window = await reserve_login_attempt(db, body.username, now)
-    if count > LOGIN_LIMIT:
-        await db.commit()
-        retry = max(1, math.ceil((window + LOGIN_WINDOW - datetime.now(UTC)).total_seconds()))
-        raise HTTPException(429, 'Too many sign-in attempts. Try again in 15 minutes.', headers={'Retry-After': str(retry)})
-
+    await limit_password_attempts(db, body.username)
     account = (await db.execute(select(User.id, User.password_hash).where(User.username == body.username))).one_or_none()
-    await prune_expired_sessions(db, now)
+    await prune_expired_sessions(db, datetime.now(UTC))
     await db.commit()
     valid = await password_work(verify_password, body.password, account.password_hash if account else DUMMY_HASH)
     if account is None or not valid:
@@ -75,15 +57,7 @@ async def login(body: Credentials, request: Request, response: Response, db: Asy
     ).with_for_update())
     if user is None:
         raise HTTPException(401, 'Invalid username or password')
-    old_token = request.cookies.get(COOKIE)
-    if old_token:
-        await db.execute(delete(Session).where(Session.token_hash == digest(old_token)))
-    token = secrets.token_urlsafe(32)
-    db.add(Session(token_hash=digest(token), user_id=user.id, expires_at=datetime.now(UTC) + SESSION_LIFETIME))
-    result = await user_info(db, user)
-    await db.commit()
-    response.set_cookie(COOKIE, token, max_age=int(SESSION_LIFETIME.total_seconds()), **cookie_options())
-    return success_response(result)
+    return success_response(await start_session(db, user, request, response))
 
 
 @router.post('/logout', dependencies=[Depends(check_origin)])

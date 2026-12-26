@@ -117,6 +117,10 @@ x-dashboard: &dashboard
     DASHBOARD_ORIGINS: ${DASHBOARD_ORIGINS-https://${APP_NAME:?APP_NAME is required}}
     DASHBOARD_COOKIE_SECURE: ${DASHBOARD_COOKIE_SECURE:-true}
 
+    # Registration stays closed without both Cloudflare Turnstile keys.
+    TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+    TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+
     <<: *upstream-environment
 
   volumes:

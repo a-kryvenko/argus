@@ -10,7 +10,9 @@ from dashboard.db.session import get_db_session
 from dashboard.services.authentication import (
     LOGIN_LIMIT,
     LOGIN_WINDOW,
-    reserve_login_attempt,
+    REGISTRATION_LIMIT,
+    REGISTRATION_WINDOW,
+    reserve_attempt,
 )
 from sqlalchemy import text
 
@@ -39,13 +41,26 @@ def test_login_window_and_connection_lifetime(database, monkeypatch):
                 assert engine.pool.checkedout() == 1
                 await db.commit()
                 assert engine.pool.checkedout() == 0
-                assert await reserve_login_attempt(db, 'test-reader', current) == (1, current)
-                assert await reserve_login_attempt(db, 'test-reader', current - timedelta(minutes=1)) == (2, current)
+
+                async def sign_in(now):
+                    return await reserve_attempt(db, 'user:reader', now, limit=LOGIN_LIMIT, length=LOGIN_WINDOW)
+
+                async def register(now):
+                    return await reserve_attempt(
+                        db, 'register:198.51.100.1', now, limit=REGISTRATION_LIMIT, length=REGISTRATION_WINDOW)
+
+                assert await sign_in(current) == (1, current)
+                assert await sign_in(current - timedelta(minutes=1)) == (2, current)
                 for _ in range(LOGIN_LIMIT + 2):
-                    count, window = await reserve_login_attempt(db, 'test-reader', current)
+                    count, window = await sign_in(current)
                 assert count == LOGIN_LIMIT + 1 and window == current
                 following = current + LOGIN_WINDOW
-                assert await reserve_login_attempt(db, 'test-reader', following) == (1, following)
+                assert await sign_in(following) == (1, following)
+                # Sign-ins later in the hour must not clear its registration count.
+                hour = current.replace(minute=0)
+                assert await register(current) == (1, hour)
+                await sign_in(hour + timedelta(minutes=59))
+                assert await register(hour + timedelta(minutes=59)) == (2, hour)
                 await db.commit()
                 assert engine.pool.checkedout() == 0
         finally:
@@ -80,6 +95,11 @@ def test_client_groups_migration_keeps_existing_access(database):
             'free': [], 'commercial': [], 'constellations': ['drag_risk.access'], 'energy': ['gic_risk.access'],
         }
         assert memberships() == {(1, 'admins'), (2, 'constellations'), (2, 'energy')}
+        # The registration time of earlier accounts is unknown; later ones, also from the previous release, have it.
+        db.execute("INSERT INTO api.dashboard_user(id, username, password_hash, active) VALUES (4, 'later', '-', true)")
+        assert db.execute("""SELECT id, email, email_verified, created_at IS NOT NULL
+            FROM api.dashboard_user ORDER BY id""").fetchall() == [
+                (1, None, False, False), (2, None, False, False), (3, None, False, False), (4, None, False, True)]
         alembic('downgrade', '20261101_drop_monitoring')
         assert groups() == before
         assert memberships() == {(1, 'admins'), (2, 'clients')}

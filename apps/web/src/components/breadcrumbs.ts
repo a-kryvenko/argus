@@ -10,6 +10,7 @@ const pageTitles: Record<string, string> = {
   ...Object.fromEntries([...primaryNavigation, ...impactsNavigation.items, ...dashboardLinks].map(({ href, title }) => [href, title])),
   '/conditions/solar-events': 'Solar events',
   '/dashboard/login': 'Sign in',
+  '/dashboard/register': 'Create account',
   '/access': 'Client access',
   '/help': 'Methodology',
   '/terms-of-service': 'Terms of service',

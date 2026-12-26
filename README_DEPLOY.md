@@ -20,6 +20,7 @@ Put local credentials and overrides in `.env.local`.
 | `API_DB_*`, `CLIO_DB_*`, `PROPHET_DB_*`, `INTELLIGENCE_DB_*` | Set a distinct user and password per database. Dashboard uses `API_DB_*`. |
 | `OBSERVATIONS_SERVICE_TOKEN`, `FORECASTS_SERVICE_TOKEN`, `INTELLIGENCE_SERVICE_TOKEN` | Three distinct, nonempty tokens |
 | `DASHBOARD_ORIGINS`, `DASHBOARD_COOKIE_SECURE` | `http://argus.local`, `false` |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | [Test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) `1x00000000000000000000AA`, `1x0000000000000000000000000000000AA` |
 | `S3_ENDPOINT_URL`, `S3_PUBLIC_BASE_URL` | `http://storage:8333`, `http://argus.local:8333/argus-public` |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | `clio-dev` credentials from [SeaweedFS](.docker/seaweedfs/s3.json) |
 | `S3_READ_ACCESS_KEY_ID`, `S3_READ_SECRET_ACCESS_KEY` | `models-dev` credentials from the same file |
@@ -54,6 +55,8 @@ Open [Argus](http://argus.local). SeaweedFS creates `argus-private` and
   to the hostname, configure database names, owners, passwords and service tokens,
   and keep the HTTPS origin and secure cookie defaults. Preserve existing
   credentials and the `www_postgres_data` volume.
+- Create a Cloudflare Turnstile widget for the hostname and set `TURNSTILE_SITE_KEY`
+  and `TURNSTILE_SECRET_KEY`. Registration stays closed without both.
 - Configure production S3 endpoints, public URL and separate writer and reader
   keys. Prophet workers need list and delete access under
   `argus-private/prophet/forecasts/`. Set the Loki, Prometheus and monitoring

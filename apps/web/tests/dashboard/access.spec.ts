@@ -13,7 +13,10 @@ test('prospects reach client access from the top bar and can request it by email
   await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Client access');
 });
 
-test('the login page sends people without an account to client access', async ({ page }) => {
+test('people without an account can choose a free account or client access', async ({ page }) => {
   await page.goto('/dashboard/login');
-  await expect(page.getByRole('link', { name: 'Request client access' })).toHaveAttribute('href', '/access');
+  await expect(page.getByRole('link', { name: 'Create a free one' })).toHaveAttribute('href', '/dashboard/register');
+  await expect(page.getByRole('link', { name: 'request client access' })).toHaveAttribute('href', '/access');
+  await page.goto('/access');
+  await expect(page.getByRole('link', { name: 'Create a free account' })).toHaveAttribute('href', '/dashboard/register');
 });

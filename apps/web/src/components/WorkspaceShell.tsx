@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { BookOpen, ChevronRight, CircleHelp, Menu, LogOut, Play, Scale, ShieldCheck } from 'lucide-react';
-import { clientNavigation, roleName } from '../app/dashboard/navigation';
+import { clientNavigation, isGuestPage, roleName } from '../app/dashboard/navigation';
 import { dashboardRequest, useSession, useSetSession, type User } from '../app/dashboard/session';
 import { useDemo } from '../app/demo/_components/DemoContext';
 import { breadcrumbs, pageTitle } from './breadcrumbs';
@@ -39,7 +39,7 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
   const hrefFor = (href: string) => demo ? demo.href(href) : href;
   const currentPath = demo?.sectionPath ?? pathname;
   const dashboard = pathname === '/dashboard' || pathname.startsWith('/dashboard/');
-  const client = !demo && pathname !== '/dashboard/login' ? user : null;
+  const client = !demo && !isGuestPage(pathname) ? user : null;
   // A signed-in client keeps one menu on every page; guests and the replay see the public pages and the impact examples.
   const items = client ? [] : demo ? demoNavigation : primaryNavigation;
   const groups = client ? clientNavigation(client.permissions) : [impactsNavigation];

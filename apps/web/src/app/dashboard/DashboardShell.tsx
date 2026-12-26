@@ -8,7 +8,7 @@ import { ApiError } from '../../lib/http';
 import { PageFooter } from '../../components/ui/Page';
 import { dashboardRequest, useSession, useSetSession, type User } from './session';
 import { Message, Pending } from './_components/presentation';
-import { dashboardLinks, roleName } from './navigation';
+import { dashboardLinks, isGuestPage, roleName } from './navigation';
 import './dashboard.css';
 
 const unavailable = 'The dashboard service is not responding. Try again in a moment.';
@@ -17,13 +17,13 @@ const unavailable = 'The dashboard service is not responding. Try again in a mom
 export default function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname().replace(/\/$/, '');
   const router = useRouter();
-  const login = pathname === '/dashboard/login';
+  const guest = isGuestPage(pathname);
   const user = useSession();
   const setUser = useSetSession();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (login) return;
+    if (guest) return;
     let disposed = false;
     const refresh = () => dashboardRequest<User>('/me').then(value => {
       if (!disposed) { setUser(value); setError(''); }
@@ -38,11 +38,11 @@ export default function DashboardShell({ children }: { children: React.ReactNode
     const timer = window.setInterval(refresh, 60000);
     window.addEventListener('focus', refresh);
     return () => { disposed = true; window.clearInterval(timer); window.removeEventListener('focus', refresh); };
-  }, [login, pathname, router, attempt, setUser]);
+  }, [guest, pathname, router, attempt, setUser]);
   const current = dashboardLinks.find(link => link.href === pathname);
   return <div className="dashboard dashboard-pane">
     <div id="dashboard-portals" />
-    {login ? children : !user ? <main className="dashboard-pending">
+    {guest ? children : !user ? <main className="dashboard-pending">
       <Orbit className="size-8 text-primary" />
       {error ? <><Message>{error}</Message>
         <div className="flex gap-3">

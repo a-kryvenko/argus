@@ -47,7 +47,7 @@ const project = {
     },
   ],
 };
-const secondUser = { ...admin, id: 2, username: "alex" };
+const secondUser = { ...admin, id: 2, username: "alex", email: "alex@example.com", email_verified: false, created_at: "2026-12-27T10:00:00Z" };
 async function mockApi(page: Page, user = admin) {
   const writes: {
     method: string;
@@ -113,7 +113,7 @@ test("overview, chart and shared workspace navigation", async ({
   const workspace = page.getByRole('navigation', { name: 'My workspace' });
   const spaceWeather = page.getByRole('navigation', { name: 'Space weather' });
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0);
-  await expect(workspace.getByRole('link')).toHaveText(['Dashboard', 'Drag risk', 'GIC risk']);
+  await expect(workspace.getByRole('link')).toHaveText(['Dashboard', 'Drag risk', 'GIC risk', 'Settings']);
   await expect(workspace.getByRole('link', { name: 'Dashboard', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(workspace.getByRole('link', { name: 'Drag risk', exact: true })).toHaveAttribute('href', '/dashboard/risk/leo');
   await expect(workspace.getByRole('link', { name: 'GIC risk', exact: true })).toHaveAttribute('href', '/dashboard/risk/gic');
@@ -134,7 +134,8 @@ test("create and edit dialogs preserve groups and submit correct mutations", asy
 }) => {
   const { writes } = await mockApi(page);
   await page.goto("/dashboard/users");
-  await expect(page.getByRole("region", { name: "Workspace members" })).toBeVisible();
+  const members = page.getByRole("region", { name: "Workspace members" });
+  await expect(members.getByRole("row", { name: /alex/ })).toContainText("alex@example.comNot confirmed27 Dec 2026");
   await expectAccessible(page);
   await page.getByRole("button", { name: "Create user", exact: true }).click();
   const dialog = page.getByRole("dialog");
@@ -208,7 +209,7 @@ test("login errors, sign in and sign out", async ({ page }) => {
   const { writes } = await mockApi(page);
   await page.goto("/dashboard/login");
   await expect(page.getByText("Welcome back", { exact: true })).toBeVisible();
-  await page.getByLabel("Username", { exact: true }).fill("andrew");
+  await page.getByLabel("Email or username", { exact: true }).fill("andrew");
   await page.getByLabel("Password", { exact: true }).fill("incorrect");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.locator(".dashboard").getByRole("alert")).toContainText(

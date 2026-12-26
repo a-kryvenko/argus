@@ -53,7 +53,7 @@ export default function Access() {
         </ol>
       </section>
 
-      <PageFooter note="Already a client?"><Link href="/dashboard">Sign in to your workspace</Link></PageFooter>
+      <PageFooter note="Not monitoring assets?"><Link href="/dashboard/register">Create a free account</Link></PageFooter>
     </Page>
   );
 }

@@ -48,6 +48,7 @@ http {
         listen 8104;
         add_header X-Test-Upstream-Port $remote_port always;
         add_header X-Argus-Upstream api-blue always;
+        add_header X-Test-Real-IP $http_x_real_ip always;
         default_type application/json;
         if ($http_x_test_account_limit) {
             return 429 '{"error":{"message":"Account limit"}}';

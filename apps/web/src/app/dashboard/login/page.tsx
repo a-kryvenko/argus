@@ -6,6 +6,7 @@ import { ArrowRight, Loader2, LockKeyhole } from "lucide-react";
 import { Button } from "@/app/dashboard/_components/ui/button";
 import { Input } from "@/app/dashboard/_components/ui/input";
 import { Label } from "@/app/dashboard/_components/ui/label";
+import { contactEmail } from "@/contact";
 import { Message } from "../_components/presentation";
 import { dashboardRequest, useSetSession, type User } from "../session";
 
@@ -41,14 +42,13 @@ export default function Login() {
                 }}
               >
                 <div className="space-y-2">
-                  <Label htmlFor="username">Username</Label>
+                  <Label htmlFor="username">Email or username</Label>
                   <Input
                     id="username"
                     name="username"
-                    placeholder="Your username"
                     autoComplete="username"
                     required
-                    maxLength={80}
+                    maxLength={254}
                     className="h-10"
                   />
                 </div>
@@ -74,7 +74,7 @@ export default function Login() {
                   {!busy && <ArrowRight className="ml-2 size-4" />}
                 </Button>
               </form>
-        <p className="mt-6 text-xs leading-relaxed text-muted-foreground">Need an account? <Link className="text-primary underline" href="/access">Request client access</Link>. For a password reset, contact your administrator.</p>
+        <p className="mt-6 text-xs leading-relaxed text-muted-foreground">No account? <Link className="text-primary underline" href="/dashboard/register">Create a free one</Link> or <Link className="text-primary underline" href="/access">request client access</Link>. Forgot your password? <a className="text-primary underline" href={`mailto:${contactEmail}`}>Contact us</a>.</p>
       </div>
     </main>
   );

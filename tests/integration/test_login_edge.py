@@ -74,6 +74,35 @@ def test_normalized_login_paths_share_limit_but_other_requests_do_not(edge):
         assert edge(client='198.51.100.3', method='GET')[0] == 200
 
 
+def test_registration_shares_the_login_limit(edge):
+    for path in ['login', 'register'] * 5:
+        assert edge(f'/api/v1/dashboard/{path}', client='198.51.100.6')[0] == 200
+    for path in ('login', 'register', 'register/'):
+        assert edge(f'/api/v1/dashboard/{path}', client='198.51.100.6')[0] == 429
+
+
+def test_visitors_behind_one_cloudflare_address_have_separate_limits(edge):
+    def attempt(visitor):
+        return edge(client='172.71.123.191', headers={'CF-Connecting-IP': visitor})[0]
+
+    for _ in range(10):
+        assert attempt('203.0.113.20') == 200
+    assert attempt('203.0.113.20') == 429
+    assert attempt('203.0.113.21') == 200
+
+
+def test_dashboard_receives_the_visitor_address(edge):
+    forged = {'X-Real-IP': '203.0.113.9', 'CF-Connecting-IP': '203.0.113.8'}
+
+    def received(**options):
+        return edge('/api/v1/dashboard/me', method='GET', headers=forged, **options)[1]['X-Test-Real-IP']
+
+    assert received(client='198.51.100.7') == '198.51.100.7'
+    # Behind Cloudflare the visitor is in CF-Connecting-IP, trusted only from Cloudflare addresses.
+    assert received(client='172.71.123.190') == '203.0.113.8'
+    assert received(direct=True) not in forged.values()
+
+
 def test_untrusted_clients_cannot_rotate_forwarded_headers_to_bypass_limit(edge):
     for i in range(11):
         status, _, _ = edge(direct=True, headers={'X-Forwarded-For': f'203.0.113.{i+1}',

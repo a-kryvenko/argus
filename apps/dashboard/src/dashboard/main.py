@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from dashboard.routers.account import router as account_router
 from dashboard.routers.dashboard import router as dashboard_router
 from dashboard.routers.density_advisory import router as density_advisory_router
 from dashboard.routers.drag_monitor import router as drag_monitor_router
@@ -29,9 +30,10 @@ async def lifespan(application: FastAPI):
     setup_sentry(include_request_data=False)
     try:
         async with (upstream_client() as intelligence, upstream_client(max_connections=16) as monitoring,
-                    upstream_client(max_connections=8) as magnetometers):
+                    upstream_client(max_connections=8) as magnetometers, upstream_client(max_connections=8) as turnstile):
             application.state.intelligence_client = intelligence
             application.state.monitoring_client = monitoring
+            application.state.turnstile_client = turnstile
             application.state.magnetometer_monitor = MagnetometerMonitor(magnetometers)
             yield
     finally:
@@ -93,6 +95,7 @@ def create_app() -> FastAPI:
 
     router = APIRouter(prefix=PREFIX)
     router.include_router(dashboard_router)
+    router.include_router(account_router)
     router.include_router(drag_monitor_router)
     router.include_router(density_advisory_router)
     router.include_router(gic_router)

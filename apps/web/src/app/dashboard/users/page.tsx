@@ -34,6 +34,15 @@ import {
 import { dashboardRequest, useSession, type User } from "../session";
 
 type Group = { name: string; permissions: string[] };
+
+const registeredOn = (value: string) =>
+  new Date(value).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
 export default function Users() {
   const actor = useSession();
   const [users, setUsers] = useState<User[]>([]);
@@ -129,6 +138,8 @@ export default function Users() {
             <TableHeader>
               <TableRow className="bg-muted/40 hover:bg-muted/40">
                 <TableHead className="px-5">User</TableHead>
+                <TableHead>Email</TableHead>
+                <TableHead>Registered</TableHead>
                 <TableHead>Groups</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="px-5 text-right">Actions</TableHead>
@@ -151,6 +162,21 @@ export default function Users() {
                         )}
                       </div>
                     </div>
+                  </TableCell>
+                  <TableCell>
+                    {user.email ? (
+                      <>
+                        {user.email}
+                        <div className="text-xs text-muted-foreground">
+                          {user.email_verified ? "Confirmed" : "Not confirmed"}
+                        </div>
+                      </>
+                    ) : (
+                      "—"
+                    )}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {user.created_at ? registeredOn(user.created_at) : "—"}
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-1.5">
@@ -226,7 +252,8 @@ export default function Users() {
       <div className="flex gap-3 rounded-lg border border-dashed p-4">
         <ShieldCheck className="mt-0.5 size-4 text-muted-foreground" />
         <p className="text-xs leading-relaxed text-muted-foreground">
-          Only administrators can create accounts. Drag risk needs the
+          Anyone can register and gets the free group; only administrators
+          assign the others. Drag risk needs the
           constellations group and GIC risk the energy group; administrators
           have both.
         </p>

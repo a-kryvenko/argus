@@ -7,6 +7,10 @@ export type User = {
   id: number;
   username: string;
   active: boolean;
+  email: string | null;
+  email_verified: boolean;
+  /** Empty for accounts created before registration opened. */
+  created_at: string | null;
   groups: string[];
   permissions: string[];
 };

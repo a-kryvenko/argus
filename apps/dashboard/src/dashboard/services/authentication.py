@@ -3,10 +3,12 @@
 """Dashboard credentials, sessions and permissions."""
 import hashlib
 import hmac
+import math
 import os
 import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from ipaddress import IPv6Address, ip_address, ip_network
 
 from anyio import CapacityLimiter, to_thread
 from fastapi import Depends, HTTPException, Request
@@ -20,8 +22,9 @@ from dashboard.db.session import get_request_db_session
 COOKIE = 'argus_session'
 SESSION_LIFETIME = timedelta(hours=12)
 LOGIN_LIMIT = 10
-LOGIN_WINDOW_MINUTES = 15
-LOGIN_WINDOW = timedelta(minutes=LOGIN_WINDOW_MINUTES)
+LOGIN_WINDOW = timedelta(minutes=15)
+REGISTRATION_LIMIT = 5
+REGISTRATION_WINDOW = timedelta(hours=1)
 DRAG_RISK = 'drag_risk.access'
 GIC_RISK = 'gic_risk.access'
 _PASSWORD_WORKERS = CapacityLimiter(2)
@@ -35,6 +38,14 @@ class Principal:
     id: int
     username: str
     active: bool
+    email: str | None = None
+    email_verified: bool = False
+    created_at: datetime | None = None
+
+
+def cookie_options():
+    return {'httponly': True, 'secure': os.getenv('DASHBOARD_COOKIE_SECURE', 'true').lower() != 'false',
+            'samesite': 'strict', 'path': '/'}
 
 
 def digest(value: str) -> str:
@@ -75,22 +86,51 @@ def check_origin(request: Request):
         raise HTTPException(403, 'Untrusted request origin')
 
 
-async def reserve_login_attempt(db: AsyncSession, username: str, now: datetime) -> tuple[int, datetime]:
-    window = now.replace(minute=now.minute // LOGIN_WINDOW_MINUTES * LOGIN_WINDOW_MINUTES, second=0, microsecond=0)
-    stmt = insert(LoginAttempt).values(key=digest(f'user:{username}'), window=window, count=1)
+async def reserve_attempt(
+        db: AsyncSession, key: str, now: datetime, *, limit: int, length: timedelta) -> tuple[int, datetime]:
+    """Count an attempt in the current window; the count stops at limit + 1."""
+    seconds = int(length.total_seconds())
+    window = datetime.fromtimestamp(int(now.timestamp()) // seconds * seconds, UTC)
+    stmt = insert(LoginAttempt).values(key=digest(key), window=window, count=1)
     stmt = stmt.on_conflict_do_update(index_elements=[LoginAttempt.key], set_={
         'window': func.greatest(LoginAttempt.window, stmt.excluded.window),
         'count': case(
             (LoginAttempt.window < stmt.excluded.window, 1),
-            (LoginAttempt.count < LOGIN_LIMIT + 1, LoginAttempt.count + 1),
-            else_=LOGIN_LIMIT + 1,
+            (LoginAttempt.count < limit + 1, LoginAttempt.count + 1),
+            else_=limit + 1,
         ),
     })
     count, slot = (await db.execute(stmt.returning(LoginAttempt.count, LoginAttempt.window))).one()
-    stale = (select(LoginAttempt.key).where(LoginAttempt.window < window - LOGIN_WINDOW)
+    # Sign-ins and registrations share the table, so rows are kept for the longer window.
+    stale = (select(LoginAttempt.key).where(LoginAttempt.window < window - REGISTRATION_WINDOW)
              .order_by(LoginAttempt.window).limit(100).with_for_update(skip_locked=True))
     await db.execute(delete(LoginAttempt).where(LoginAttempt.key.in_(stale)).execution_options(synchronize_session=False))
     return count, slot
+
+
+async def limit_attempts(db: AsyncSession, key: str, *, limit: int, length: timedelta, message: str):
+    count, window = await reserve_attempt(db, key, datetime.now(UTC), limit=limit, length=length)
+    await db.commit()
+    if count > limit:
+        retry = max(1, math.ceil((window + length - datetime.now(UTC)).total_seconds()))
+        raise HTTPException(429, message, headers={'Retry-After': str(retry)})
+
+
+async def limit_password_attempts(db: AsyncSession, username: str):
+    # Shared account counters work across workers and client IPs. The production
+    # nginx applies the per-IP limit after resolving the trusted edge proxy;
+    # request.client here is the nginx peer, shared by all visitors.
+    await limit_attempts(db, f'user:{username}', limit=LOGIN_LIMIT, length=LOGIN_WINDOW,
+                         message='Too many sign-in attempts. Try again in 15 minutes.')
+
+
+async def limit_registrations(db: AsyncSession, request: Request):
+    # nginx always replaces X-Real-IP with the visitor's address.
+    address = ip_address(request.headers.get('x-real-ip') or request.client.host)
+    # One IPv6 subscriber usually holds a whole /64 network.
+    source = ip_network((address, 64), strict=False) if isinstance(address, IPv6Address) else address
+    await limit_attempts(db, f'register:{source}', limit=REGISTRATION_LIMIT, length=REGISTRATION_WINDOW,
+                         message='Too many registrations from your network. Try again in an hour.')
 
 
 async def prune_expired_sessions(db: AsyncSession, now: datetime):
@@ -102,7 +142,9 @@ async def prune_expired_sessions(db: AsyncSession, now: datetime):
 async def session_principal(db: AsyncSession, token: str | None, *, lock_user: bool = False) -> Principal:
     if not token:
         raise HTTPException(401, 'Please sign in')
-    query = select(User.id, User.username, User.active).join(Session, Session.user_id == User.id).where(
+    query = select(
+        User.id, User.username, User.active, User.email, User.email_verified, User.created_at,
+    ).join(Session, Session.user_id == User.id).where(
         Session.token_hash == digest(token), Session.expires_at > datetime.now(UTC), User.active.is_(True))
     if lock_user:
         query = query.with_for_update(of=User)

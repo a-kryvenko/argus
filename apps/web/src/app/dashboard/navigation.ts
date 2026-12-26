@@ -13,6 +13,7 @@ const navigation: { title: string; items: DashboardItem[] }[] = [
       { href: "/dashboard", title: "Dashboard", permission: null },
       { href: "/dashboard/risk/leo", title: "Drag risk", permission: DRAG_RISK, example: "/impacts/satellite-drag" },
       { href: "/dashboard/risk/gic", title: "GIC risk", permission: GIC_RISK, example: "/impacts/power-grid" },
+      { href: "/dashboard/settings", title: "Settings", permission: null },
     ],
   },
   {
@@ -23,6 +24,9 @@ const navigation: { title: string; items: DashboardItem[] }[] = [
   },
 ];
 export const dashboardLinks = navigation.flatMap(group => group.items);
+
+/** The dashboard pages that work without an account. */
+export const isGuestPage = (path: string) => path === "/dashboard/login" || path === "/dashboard/register";
 
 /** The signed-in menu: own sections, the public pages, then the examples the client has no own section for. */
 export function clientNavigation(permissions: string[]): NavigationGroup[] {

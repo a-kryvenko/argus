@@ -1,8 +1,8 @@
-# Only login POSTs consume this bucket. $uri is normalized (including escapes).
+# Only login and registration POSTs consume this bucket. $uri is normalized (including escapes).
 # real_ip below resolves the client through the trusted edge proxy before access.
 map "$request_method:$uri" $argus_login_ip {
     default "";
-    ~^POST:/api/v1/dashboard/login/?$ $binary_remote_addr;
+    ~^POST:/api/v1/dashboard/(login|register)/?$ $argus_client_ip;
 }
 limit_req_zone $argus_login_ip zone=argus_login:10m rate=6r/m;
 

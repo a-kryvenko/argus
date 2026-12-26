@@ -70,7 +70,7 @@ test('the Now page opens with the storm level, a plain summary and the outlook',
   await expect(cme).toContainText('Sat 31 Oct, 06:00 UTC');
   await expect(cme).toContainText('Direct hit');
   await expect(cme).toContainText('1 CME observed in the last 7 days');
-  await expect(cme.getByRole('link', { name: 'Solar events' })).toHaveAttribute('href', '/forecasts/solar-events');
+  await expect(cme.getByRole('link', { name: 'Solar events' })).toHaveAttribute('href', '/conditions/solar-events');
 
   const speed = page.getByRole('region', { name: 'Solar wind speed', exact: true });
   await expect(speed).toHaveAttribute('data-tone', 'warning');
@@ -85,7 +85,7 @@ test('the Now page opens with the storm level, a plain summary and the outlook',
   await expect(page.getByRole('region', { name: 'Kp index', exact: true })).toHaveAttribute('data-tone', 'warning');
   await expect(page.locator('main > header').getByText('G1 · Minor storm')).toHaveAttribute('data-tone', 'warning');
   await expect(page.getByRole('region', { name: 'Dst index', exact: true })).toHaveAttribute('data-tone', 'extreme');
-  await expect(page.getByRole('link', { name: 'All observations' })).toHaveAttribute('href', '/observations');
+  await expect(page.getByRole('main').getByRole('link', { name: 'Conditions & forecast' })).toHaveAttribute('href', '/conditions');
   await captureScreenshot(page, { path: 'test-results/overview-desktop.png', fullPage: true });
   await expectAccessible(page);
   expect(errors).toEqual([]);

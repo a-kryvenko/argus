@@ -1,0 +1,8 @@
+.details { margin-top: 16px; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text-secondary); font-size: var(--text-xs); }
+.details > summary { padding: 13px 14px; cursor: pointer; }
+.details > summary > span { margin-left: 10px; color: var(--color-text-muted); }
+.body { display: grid; gap: var(--space-3); padding: 0 14px 14px; line-height: 1.6; }
+.body dl { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-8); }
+.body dt { color: var(--color-text-muted); }
+.body a { display: inline-flex; align-items: center; gap: var(--space-1); width: fit-content; color: var(--color-link); }
+.coverage ul { max-height: 180px; margin-top: var(--space-2); padding-left: 16px; overflow-y: auto; }

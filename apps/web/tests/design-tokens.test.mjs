@@ -11,7 +11,7 @@ const exempt = [
   'app/globals.css',
   'app/dashboard/',
   // Rendered to PNG by next/og, which cannot read CSS variables.
-  'app/observations/opengraph-image.tsx',
+  'app/conditions/opengraph-image.tsx',
 ];
 
 function files(directory) {

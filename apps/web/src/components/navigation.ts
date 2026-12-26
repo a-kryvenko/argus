@@ -3,8 +3,7 @@ export type NavigationGroup = { title: string; items: NavigationItem[] };
 
 export const primaryNavigation: NavigationItem[] = [
   { href: '/', title: 'Now' },
-  { href: '/observations', title: 'Observations' },
-  { href: '/forecasts', title: 'Forecasts' },
+  { href: '/conditions', title: 'Conditions & forecast' },
   { href: '/accuracy', title: 'Accuracy' },
 ];
 
@@ -17,8 +16,8 @@ export const impactsNavigation: NavigationGroup = {
   ],
 };
 
-// The historical replay has no observation history or accuracy pages: it shows each hour as it was.
-export const demoNavigation: NavigationItem[] = primaryNavigation.filter(item => item.href === '/' || item.href === '/forecasts');
+// The historical replay has no accuracy pages: it shows each hour as it was.
+export const demoNavigation: NavigationItem[] = primaryNavigation.filter(item => item.href !== '/accuracy');
 
 // For a signed-in client the public pages follow the client's own sections as one group.
 export const spaceWeatherNavigation: NavigationGroup = { title: 'Space weather', items: primaryNavigation };

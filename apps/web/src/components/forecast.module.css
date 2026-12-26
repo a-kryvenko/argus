@@ -24,21 +24,15 @@
 .plots { min-width: 0; }
 .chart { min-width: 0; border: 1px solid var(--color-border); background: var(--color-surface); border-radius: var(--radius); margin-bottom: 14px; overflow: hidden; }
 .chartHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px 12px; }
-.chartHeading h3 { margin: 0; font-size: var(--text-xs); font-weight: var(--weight-medium); color: var(--color-text-secondary); }
-.chartHeading h3 small { font-family: var(--font-mono); font-size: var(--text-xs); font-weight: var(--weight-regular); color: var(--color-text-muted); margin-left: 8px; }
+.chartHeading :is(h2, h3) { margin: 0; font-size: var(--text-xs); font-weight: var(--weight-medium); color: var(--color-text-secondary); }
+.chartHeading :is(h2, h3) small { font-family: var(--font-mono); font-size: var(--text-xs); font-weight: var(--weight-regular); color: var(--color-text-muted); margin-left: 8px; }
 .chartTag { border: 1px solid var(--color-border-strong); padding: 1px 4px; color: var(--color-text-secondary); border-radius: var(--radius-sm); font-size: var(--text-xs); letter-spacing: var(--tracking-caps); white-space: nowrap; }
 .chartLegend { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 0 16px 10px; color: var(--color-text-muted); font-size: var(--text-xs); }
-/* Only the mark carries the series color; series colors are too light for text. */
-.chartLegend > span { display: inline-flex; align-items: center; gap: 6px; }
-.chartLegend i { font-style: normal; }
-.chartLegendAside { margin-left: auto; color: var(--color-text-muted); font-family: var(--font-mono); font-size: var(--text-xs); }
-.lineSwatch { width: 15px; height: 2px; background: var(--color-chart-1); }
-.bandSwatch { width: 15px; height: 7px; border: 1px solid var(--color-border-strong); background: color-mix(in srgb, var(--color-chart-1) 13%, transparent); }
+.levelHeading { padding: var(--space-3) var(--space-4) var(--space-1); color: var(--color-text-secondary); font-size: var(--text-xs); font-weight: var(--weight-medium); }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-4); }
 .quantilePlot { height: 290px; }
 .chartNote { color: var(--color-text-muted); border-top: 1px solid var(--color-border-subtle); font-size: var(--text-xs); padding: 9px 14px; line-height: 1.7; }
 .emptyChart { display: flex; align-items: center; justify-content: center; min-height: 170px; padding: 20px; color: var(--color-text-secondary); font-size: var(--text-xs); }
-.probabilityLegend { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; margin: 0; padding: 2px 15px 12px; font-size: var(--text-xs); color: var(--color-text-secondary); }
-.probabilityLegend i { width: 130px; height: 6px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: linear-gradient(90deg, var(--color-seq-1), var(--color-seq-2), var(--color-seq-3), var(--color-seq-4), var(--color-seq-5)); }
 .tooltip { background: var(--color-surface-raised); border: 1px solid var(--color-border-strong); border-radius: var(--radius); padding: 12px; min-width: 210px; color: var(--color-text); font-size: var(--text-xs); }
 .tooltip strong { display: block; padding-bottom: 8px; margin-bottom: 6px; font-weight: var(--weight-medium); border-bottom: 1px solid var(--color-border-strong); }
 .tooltip p { display: flex; justify-content: space-between; gap: 15px; line-height: 1.8; }
@@ -91,8 +85,6 @@
 .catalogGroup + .catalogGroup { margin-top: var(--space-8); }
 .catalogGroup > h2 { font-size: var(--text-lg); font-weight: var(--weight-semibold); }
 .catalogGroup > p { margin: var(--space-1) 0 var(--space-4); color: var(--color-text-secondary); }
-.productCard > .productHeadline { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--color-border-subtle); color: var(--color-text); font-size: var(--text-sm); line-height: 1.45; }
-.productCard > .productHeadline[data-loaded='false'] { color: var(--color-text-muted); }
 .eventSection { margin: var(--space-6) 0 var(--space-4); }
 .eventSection h2 { margin-bottom: var(--space-3); font-size: var(--text-lg); font-weight: var(--weight-semibold); }
 .missing { color: var(--color-text-muted); }
@@ -143,6 +135,8 @@
 @media (max-width: 760px) {
   .summaryCaption { gap: 5px; }
   .summaryCaption > span:last-child { max-width: 280px; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tiles > :first-child { grid-column: 1 / -1; }
   .horizonControl { width: 100%; justify-content: space-between; }
   .periods button { min-height: 34px; }
   .variableTabs { width: 100%; }

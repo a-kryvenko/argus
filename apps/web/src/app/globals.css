@@ -32,12 +32,13 @@
   --c-chart-3: 168 86% 30%;
   --c-chart-4: 267 58% 56%;
   --c-chart-5: 8 64% 50%;
-  /* Sequential probability ramp, low to high. */
-  --c-seq-1: 214 84% 95%;
-  --c-seq-2: 213 81% 85%;
-  --c-seq-3: 211 83% 68%;
-  --c-seq-4: 214 68% 48%;
-  --c-seq-5: 215 80% 27%;
+  /* Chance of reaching a level, low to high; body text stays readable on every step. */
+  --c-chance-1: 210 17% 95%;
+  --c-chance-2: 43 92% 90%;
+  --c-chance-3: 36 90% 79%;
+  --c-chance-4: 24 83% 73%;
+  --c-chance-5: 17 67% 63%;
+  --c-observed-bar: 212 8% 58%;
   --c-demo: 41 100% 47%;
   --c-demo-ink: 35 44% 10%;
   /* Sun images and movies have black backgrounds, so their frames stay dark. */
@@ -68,11 +69,12 @@
   --color-chart-3: hsl(var(--c-chart-3));
   --color-chart-4: hsl(var(--c-chart-4));
   --color-chart-5: hsl(var(--c-chart-5));
-  --color-seq-1: hsl(var(--c-seq-1));
-  --color-seq-2: hsl(var(--c-seq-2));
-  --color-seq-3: hsl(var(--c-seq-3));
-  --color-seq-4: hsl(var(--c-seq-4));
-  --color-seq-5: hsl(var(--c-seq-5));
+  --color-chance-1: hsl(var(--c-chance-1));
+  --color-chance-2: hsl(var(--c-chance-2));
+  --color-chance-3: hsl(var(--c-chance-3));
+  --color-chance-4: hsl(var(--c-chance-4));
+  --color-chance-5: hsl(var(--c-chance-5));
+  --color-observed-bar: hsl(var(--c-observed-bar));
   --color-demo: hsl(var(--c-demo));
   --color-demo-ink: hsl(var(--c-demo-ink));
   --color-media: hsl(var(--c-media));

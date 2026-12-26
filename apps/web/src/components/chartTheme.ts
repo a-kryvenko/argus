@@ -6,9 +6,17 @@ const token = (name: string) => `var(--color-${name})`;
 
 export const chartColor = {
   series: [1, 2, 3, 4, 5].map(index => token(`chart-${index}`)),
-  sequential: [1, 2, 3, 4, 5].map(index => token(`seq-${index}`)),
+  // Chance of reaching a level, from under 10% to over 75%.
+  chance: [1, 2, 3, 4, 5].map(index => token(`chance-${index}`)),
+  // Measurements stay neutral, so color always means a forecast.
+  observed: token('text-secondary'),
+  observedBar: token('observed-bar'),
+  past: token('bg'),
+  arrival: token('chart-4'),
+  cursor: token('accent'),
   grid: token('border-subtle'),
   axis: token('text-muted'),
+  axisLine: token('border-strong'),
   label: token('text-secondary'),
   // Neutral guides: zero lines, the selected time, perfect calibration.
   guide: token('text-muted'),

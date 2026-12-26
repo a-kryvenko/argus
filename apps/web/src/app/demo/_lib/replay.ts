@@ -1,5 +1,6 @@
 import type { GicOutlook } from '@/components/gic/gicOutlook';
 import type { Forecast } from '@/forecast/types';
+import type { Reading } from '@/timeline/timeline';
 import type { DragAssessment } from '../../impacts/satellite-drag/DragRiskView';
 
 export type DemoObservation = { time: string; values: Record<string, number | null> };
@@ -68,25 +69,10 @@ export function demoHref(path: string, event: string, offset?: number): string {
   return offset === undefined ? base : `${base}?offset=${offset}`;
 }
 
-export function comparisonRows(forecast: Forecast, observations: DemoObservation[], variable: string, now: number) {
-  const actuals = new Map(observations.map(row => [Date.parse(row.time), row.values[variable]]));
-  const rows = new Map<number, { time: string; low: number | null; median: number | null; high: number | null;
-    actual: number | null; cmeNominal?: number; cmeEarly?: number; cmeLate?: number;
-    cmeRange?: [number, number] }>();
-  for (const point of forecast.predictions) {
-    const time = Date.parse(point.valid_time);
-    const values = point.variables[variable]?.continuous;
-    rows.set(time, { time: point.valid_time, actual: actuals.get(time) ?? null,
-      low: values?.q10 ?? null, median: values?.q50 ?? null, high: values?.q90 ?? null });
-  }
-  if (variable === 'v' && forecast.cme_speed?.events.length && forecast.cme_speed.state !== 'unavailable') {
-    for (const point of forecast.cme_speed.points) {
-      const row = rows.get(Date.parse(point.valid_time));
-      if (row) Object.assign(row, { cmeNominal: point.speed_nominal, cmeEarly: point.speed_early,
-        cmeLate: point.speed_late, cmeRange: [point.scenario_lower, point.scenario_upper] });
-    }
-  }
-  // Keep the simulated clock in the plotted domain even when observations are missing.
-  if (!rows.has(now)) rows.set(now, { time: new Date(now).toISOString(), low: null, median: null, high: null, actual: null });
-  return [...rows.entries()].sort(([a], [b]) => a - b).map(([, row]) => row);
+/** What was measured after the simulated time. The archive stores southward field as bs = −Bz, with 0 for northward. */
+export function outcomeReadings(observations: DemoObservation[], observed: string): Reading[] {
+  return observations.map(({ time, values }) => ({
+    time: Date.parse(time),
+    value: (observed === 'bz' ? values.bs == null ? null : 0 - values.bs : values[observed]) ?? null,
+  }));
 }

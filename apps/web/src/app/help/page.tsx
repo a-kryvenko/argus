@@ -24,7 +24,7 @@ export default function Help() {
     <Page id="help-content">
       <PageHeader title="Reading charts and data"
         description="Chart values, forecast probabilities, observation timestamps and model evaluation metrics."
-        actions={<><PageAction href="/forecasts">Forecasts</PageAction><PageAction href="/observations">Observations</PageAction></>} />
+        actions={<PageAction href="/conditions">Conditions &amp; forecast</PageAction>} />
 
       <div className={styles.layout}>
         <nav className={styles.contents} aria-label="Help topics">
@@ -36,8 +36,8 @@ export default function Help() {
           <section id="start" className={styles.section}>
             <h2>Getting started</h2>
             <ol className={styles.steps}>
-              <li><strong>Check current conditions.</strong> Open <Link href="/observations">Observations</Link> and check the observation timestamp to see how recent the available data is.</li>
-              <li><strong>Choose a forecast.</strong> Browse <Link href="/forecasts">Forecasts</Link> for the quantity you want to follow. Each product has its own charts, units, and API links.</li>
+              <li><strong>Check current conditions.</strong> Open <Link href="/conditions">Conditions &amp; forecast</Link>: every quantity on one time axis, measured on the left and expected on the right. Point at the charts to read one time.</li>
+              <li><strong>Choose a quantity.</strong> Follow its name to the detailed page with hourly values, the time of the last measurement and API links.</li>
               <li><strong>Read the uncertainty.</strong> Inspect the median and quantiles where available, or the probability of crossing a specified threshold.</li>
               <li><strong>Check past performance.</strong> Open the <strong>Accuracy</strong> tab of that product and compare results at the lead time you care about.</li>
             </ol>
@@ -45,7 +45,7 @@ export default function Help() {
 
           <section id="forecasts" className={styles.section}>
             <h2>Reading forecasts</h2>
-            <p>A forecast describes possible future conditions. An observation describes recorded conditions. Keep the two separate when comparing charts.</p>
+            <p>A forecast describes possible future conditions. An observation describes recorded conditions. Charts separate the two with a line at the present time; measurements are grey.</p>
             <div className={styles.cards}>
               <article className={styles.card}>
                 <h3>Most likely value & likely range</h3>
@@ -54,7 +54,7 @@ export default function Help() {
               </article>
               <article className={styles.card}>
                 <h3>Chance of reaching a level</h3>
-                <p>Each heatmap row names a level, such as <strong>V ≥ 500 km/s</strong>. Each cell gives the model’s estimated chance of meeting or exceeding it at that hour.</p>
+                <p>Each row names a level, such as <strong>Kp ≥ 5</strong>. Each colored block gives the highest chance of reaching it at any one hour within the block; point at it to see the number.</p>
                 <p>A value of <strong>70%</strong> means a 70% estimated chance of meeting that threshold. It does not mean a 70% increase in speed or a 70% chance of infrastructure damage.</p>
               </article>
             </div>
@@ -74,7 +74,7 @@ export default function Help() {
               {products.map(product => (
                 <article key={product.slug} className={styles.card}>
                   <span className={styles.badge}>API</span>
-                  <h3><Link href={`/forecasts/${product.slug}`}>{product.title}</Link></h3>
+                  <h3><Link href={`/conditions/${product.slug}`}>{product.title}</Link></h3>
                   <p>{product.description}</p>
                   <p className={styles.units}>{product.variables.map(variable => `${variable.label}: ${variable.unit}`).join(" · ")}</p>
                 </article>
@@ -84,13 +84,13 @@ export default function Help() {
 
           <section id="observations" className={styles.section}>
             <h2>Observations & freshness</h2>
-            <p>The <Link href="/observations">Observations page</Link> shows current measurements and hourly history. It checks for updates every minute. All observation times are UTC.</p>
+            <p><Link href="/conditions">Conditions &amp; forecast</Link> shows current measurements and up to 30 days of hourly history. It checks for updates every minute. All observation times are UTC.</p>
             <dl className={styles.definitions}>
-              <div><dt>Freshness</dt><dd>Solar wind is marked delayed after ten minutes. Kp and Dst use time since the observation interval ended: four hours for Kp and two for Dst. A recent page refresh can still return old data.</dd></div>
+              <div><dt>Freshness</dt><dd>Solar wind is marked delayed after ten minutes. Kp and Dst use time since the observation interval ended: four hours for Kp and two for Dst. Daily solar indices are delayed after 48 hours. A recent page refresh can still return old data.</dd></div>
               <div><dt>History resolution</dt><dd>All periods use normalized UTC hours. Each hour shows the stored solar wind and index values. Wind history can include both L1 and near-Earth data.</dd></div>
               <div><dt>Missing values</dt><dd>A dash marks an unavailable value. Missing hours leave gaps in the charts.</dd></div>
               <div><dt>Coverage</dt><dd>The percentage shows how many hours in the period have usable values.</dd></div>
-              <div><dt>Collection status</dt><dd>Expand “Data collection” for source delays, request errors and overdue collection. If a page refresh fails, previously loaded data remain visible while it retries.</dd></div>
+              <div><dt>Collection status</dt><dd>Expand “About the measurements” on a detailed page for the source, the last observation and coverage. If a page refresh fails, previously loaded data remain visible while it retries.</dd></div>
             </dl>
           </section>
 
@@ -118,7 +118,7 @@ export default function Help() {
               <a href="/api/v1/forecasts/solar-wind-speed">Solar wind forecast <span aria-hidden="true">↗</span></a>
               <a href="/api/v1/forecasts/solar-wind-speed/metrics">Solar wind metrics <span aria-hidden="true">↗</span></a>
             </div>
-            <p>API probabilities are numbers from 0 to 1; heatmaps display them as percentages. Forecast responses include the available variables and prediction times, so check these before using a value.</p>
+            <p>API probabilities are numbers from 0 to 1; charts display them as percentages. Forecast responses include the available variables and prediction times, so check these before using a value.</p>
             <div className={styles.contact}>
               <h3>Questions or unexpected results?</h3>
               <p>Email <a href={`mailto:${contactEmail}`}>{contactEmail}</a> or visit the <a href="https://github.com/a-kryvenko/argus" target="_blank" rel="noopener noreferrer">GitHub repository</a>. Include the page or endpoint, the relevant timestamp and time zone, and what you expected to see.</p>

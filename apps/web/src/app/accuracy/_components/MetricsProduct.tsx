@@ -112,7 +112,7 @@ function MetricsBoard({ product, data }: { product: ProductConfig; data: Forecas
             {metrics.binary.length > 0 && <div className={styles.thresholdValues}><h3>{scoreLabels[score]}</h3>{Object.entries(labels).map(([key, label]) => <div key={key}><p><span>{label}</span><strong><MetricValue value={binary.find(row => row.lead_hours === hour)?.values[key]} /></strong></p></div>)}</div>}
             <dl className={styles.facts}><div><dt>Product</dt><dd>{product.title}</dd></div><div><dt>Evaluated lead range</dt><dd>+{allHours[0]}h – +{allHours.at(-1)}h</dd></div>{metrics.continuous && <div><dt>Evaluated quantiles</dt><dd>{metrics.continuous.quantiles.join(' · ')}</dd></div>}</dl>
             <details className={styles.methodDetails}><summary>Reading these metrics</summary><p>Scores describe model evaluation at each lead hour. Missing values are unavailable, not zero. Calibration uses the same selected lead hour.</p><p>Sample counts, where supplied, apply to the continuous evaluation. {data.evaluation ? 'The evaluation period and limitations are shown above.' : 'The evaluation period has not been supplied.'}</p></details>
-            <Link className={styles.inspectorLink} href={`/forecasts/${product.slug}`}>Open forecast<ArrowUpRight size={12} aria-hidden="true" /></Link>
+            <Link className={styles.inspectorLink} href={`/conditions/${product.slug}`}>Open forecast<ArrowUpRight size={12} aria-hidden="true" /></Link>
             <a className={styles.inspectorLink} href={`/api/v1${productApiPath(product, '/metrics')}`}>Metrics data · JSON<ArrowUpRight size={12} aria-hidden="true" /></a>
           </div>
         </aside>

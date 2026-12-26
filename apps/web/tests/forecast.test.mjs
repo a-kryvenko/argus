@@ -4,27 +4,22 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import ts from "typescript";
-const source = await readFile(
-  new URL("../src/forecast/format.ts", import.meta.url),
-  "utf8",
-);
-const compiled = ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.ESNext },
-}).outputText;
-const { formatForecastTime, probabilityData, quantileData, forecastWindow, formatProbability, formatMeasurement, formatShortTime } = await import(
-  `data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`
-);
+async function load(path) {
+  const compiled = ts.transpileModule(await readFile(new URL(path, import.meta.url), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  return import(`data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`);
+}
+const { formatForecastTime, formatProbability, formatMeasurement, formatShortTime } = await load("../src/forecast/format.ts");
+const { remainingForecast, quantiles, chanceLevels, cmeScenarios } = await load("../src/forecast/layers.ts");
 
-test('horizon filters relative lead hours without changing issue time or filling missing variables', () => {
-  const forecast = { issue_time: '2020-01-01T00:00:00Z', horizon_hours: 48,
-    predictions: [{ lead_hours: 1, variables: { bt: {} } }, { lead_hours: 24, variables: {} },
-      { lead_hours: 30, variables: { bs: {} } }] };
-  const view = forecastWindow(forecast, 24);
+test('the remaining forecast starts at the hour in progress and keeps the release unchanged', () => {
+  const forecast = { issue_time: '2026-01-01T00:00:00Z', horizon_hours: 48,
+    predictions: [1, 5, 6].map(hour => ({ valid_time: `2026-01-01T0${hour}:00:00Z`, lead_hours: hour, variables: {} })) };
+  const view = remainingForecast(forecast, Date.parse('2026-01-01T05:00:00Z'));
   assert.equal(view.issue_time, forecast.issue_time);
-  assert.deepEqual(view.predictions.map(point => point.lead_hours), [1, 24]);
-  assert.deepEqual(view.predictions[1].variables, {});
+  assert.deepEqual(view.predictions.map(point => point.lead_hours), [5, 6]);
   assert.equal(forecast.predictions.length, 3);
-  assert.equal(forecastWindow(forecast, null).predictions.length, 3);
 });
 
 test('probabilities distinguish missing, zero and very small positive values', () => {
@@ -57,25 +52,20 @@ test("missing quantiles leave a gap at the original valid time rather than zero 
       { valid_time: "2026-01-01T02:00:00Z", variables: {} },
     ],
   };
-  assert.deepEqual(quantileData(forecast, "v"), [
-    {
-      time: forecast.predictions[0].valid_time,
-      low: 390.2,
-      median: 400.5,
-      high: 420.8,
-    },
-    {
-      time: forecast.predictions[1].valid_time,
-      low: null,
-      median: null,
-      high: null,
-    },
+  assert.deepEqual(quantiles(forecast, "v"), [
+    { time: Date.parse("2026-01-01T01:00:00Z"), low: 390.2, median: 400.5, high: 420.8 },
+    { time: Date.parse("2026-01-01T02:00:00Z"), low: null, median: null, high: null },
   ]);
 });
-test("heatmap maps unordered thresholds to labelled rows and preserves zero probability", () => {
+
+const first = Date.parse("2026-01-01T01:00:00Z");
+const levels = values => values.map(value => ({ value, label: `≥ ${value}`, axisLabel: `${value}` }));
+
+test("each level keeps its own chances: zero stays, a missing hour or level is left out", () => {
   const forecast = {
     predictions: [
       {
+        valid_time: "2026-01-01T01:00:00Z",
         variables: {
           v: {
             binary: [
@@ -85,42 +75,34 @@ test("heatmap maps unordered thresholds to labelled rows and preserves zero prob
           },
         },
       },
-      { variables: {} },
+      { valid_time: "2026-01-01T02:00:00Z", variables: {} },
     ],
   };
-  assert.deepEqual(probabilityData(forecast, "v", [450, 500, 600]), [
-    [0, 0, 73, 0.725],
-    [0, 2, 0, 0],
-  ]);
+  const result = chanceLevels(forecast, { key: "v", thresholds: levels([450, 500, 600]), mainThreshold: 500 });
+  assert.deepEqual(result.map(level => level.points), [[{ time: first, probability: 0.725 }], [], [{ time: first, probability: 0 }]]);
+  assert.deepEqual(result.map(level => level.main), [false, true, false]);
 });
 
-test("heatmap accepts the current API payload without an operator", () => {
+test("levels accept the current API payload without an operator", () => {
   const forecast = {
-    predictions: [{ variables: { kp: { binary: [
+    predictions: [{ valid_time: "2026-01-01T01:00:00Z", variables: { kp: { binary: [
       { threshold: 4, probability: 0.725 },
       { threshold: 5, probability: 0 },
       { threshold: 6, probability: 0.1, operator: "lt" },
     ] } } }],
   };
-  assert.deepEqual(probabilityData(forecast, "kp", [4, 5, 6]), [
-    [0, 0, 73, 0.725],
-    [0, 1, 0, 0],
-  ]);
+  const result = chanceLevels(forecast, { key: "kp", thresholds: levels([4, 5, 6]), mainThreshold: 5 });
+  assert.deepEqual(result.map(level => level.points), [[{ time: first, probability: 0.725 }], [{ time: first, probability: 0 }], []]);
 });
 
-test('CME scenarios align by absolute valid time and preserve missing hours and background quantiles', async () => {
-  const { speedScenarioData } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
-  const forecast = { predictions: [
-    { valid_time: '2026-10-14T13:00:00Z', variables: { v: { continuous: { q10: 350, q50: 400, q90: 450 } } } },
-    { valid_time: '2026-10-14T14:00:00Z', variables: { v: { continuous: { q10: 350, q50: 400, q90: 450 } } } },
-  ], cme_speed: { state: 'available', events: [{ event_id: 'cme' }], points: [{ valid_time: '2026-10-14T15:00:00+02:00', speed_nominal: 800,
-    speed_early: 600, speed_late: 400, scenario_lower: 400, scenario_upper: 1000 }] } };
-  const rows = speedScenarioData(forecast);
-  assert.equal(rows[0].median, 400);
-  assert.equal(rows[0].cmeNominal, 800);
-  assert.deepEqual(rows[0].cmeRange, [400, 1000]);
-  assert.equal(rows[1].cmeNominal, null);
-  assert.equal(speedScenarioData({ ...forecast, cme_speed: { ...forecast.cme_speed, state: 'unavailable' } })[0].cmeNominal, null);
+test('CME scenarios align with the forecast by absolute valid time', () => {
+  const time = Date.parse('2026-10-14T13:00:00Z');
+  const scenarios = cmeScenarios([{ valid_time: '2026-10-14T15:00:00+02:00', speed_background: 400, speed_nominal: 800,
+    speed_early: 600, speed_late: 410, scenario_lower: 390, scenario_upper: 1000 }]);
+  assert.deepEqual(scenarios, {
+    nominal: [{ time, value: 800 }], early: [{ time, value: 600 }], late: [{ time, value: 410 }],
+    range: [{ time, low: 390, median: null, high: 1000 }],
+  });
 });
 
 test('measurements show only the precision each unit supports', () => {

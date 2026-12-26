@@ -46,6 +46,13 @@ export function forecastHeadline(forecast: Forecast, rules: HeadlineRule[]): str
 
 export type CmeArrival = { event_id: string; status: string; source: string; arrival_at: string | null; glancing_blow?: boolean | null };
 
+/** ENLIL-predicted Earth arrivals, including those whose time has passed; earliest first. */
+export function predictedCmeArrivals<T extends CmeArrival>(events: T[]): T[] {
+  return events
+    .filter(event => event.source === 'DONKI/WSA-ENLIL' && ['predicted_hit', 'prediction_elapsed'].includes(event.status) && event.arrival_at)
+    .sort((a, b) => Date.parse(a.arrival_at!) - Date.parse(b.arrival_at!));
+}
+
 /**
  * ENLIL-predicted Earth arrivals at or after `issuedAt`, earliest first. Callers pass the events
  * release's issue time: the backend marks arrivals before it as prediction_elapsed, and the
@@ -53,9 +60,7 @@ export type CmeArrival = { event_id: string; status: string; source: string; arr
  */
 export function upcomingCmeArrivals<T extends CmeArrival>(events: T[], issuedAt: string): T[] {
   const start = Date.parse(issuedAt);
-  return events
-    .filter(event => event.source === 'DONKI/WSA-ENLIL' && event.status === 'predicted_hit' && event.arrival_at && Date.parse(event.arrival_at) >= start)
-    .sort((a, b) => Date.parse(a.arrival_at!) - Date.parse(b.arrival_at!));
+  return predictedCmeArrivals(events).filter(event => event.status === 'predicted_hit' && Date.parse(event.arrival_at!) >= start);
 }
 
 export function nextCmeArrival<T extends CmeArrival>(events: T[], issuedAt: string): T | null {

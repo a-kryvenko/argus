@@ -9,10 +9,10 @@ export const metadata = { title: 'Historical demo', robots: { index: false, foll
 // Resolve old section links only after checking for a published event with that ID.
 function legacySection(path: string[]) {
   const section = `/${path.join('/')}`;
-  if (section === '/live') return '/forecasts';
+  if (section === '/live') return '/conditions';
   if (section === '/leo' || section === '/risk/drag') return '/impacts/satellite-drag';
   if (section === '/risk/gic') return '/impacts/power-grid';
-  return section.replace(/^\/(forecast|products)(?=\/|$)/, '/forecasts');
+  return section.replace(/^\/(forecast|products)(?=\/|$)/, '/conditions');
 }
 
 export default async function DemoPage({ params, searchParams }: {

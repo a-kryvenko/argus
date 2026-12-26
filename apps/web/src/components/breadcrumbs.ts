@@ -8,7 +8,7 @@ const dashboardSection = { href: '/dashboard', title: 'Dashboard' };
 
 const pageTitles: Record<string, string> = {
   ...Object.fromEntries([...primaryNavigation, ...impactsNavigation.items, ...dashboardLinks].map(({ href, title }) => [href, title])),
-  '/forecasts/solar-events': 'Solar events',
+  '/conditions/solar-events': 'Solar events',
   '/dashboard/login': 'Sign in',
   '/access': 'Client access',
   '/help': 'Methodology',
@@ -17,7 +17,7 @@ const pageTitles: Record<string, string> = {
 
 const productAt = (path: string) => {
   const [group, slug] = path.split('/').filter(Boolean);
-  return group === 'forecasts' && slug ? productsBySlug[slug] : undefined;
+  return group === 'conditions' && slug ? productsBySlug[slug] : undefined;
 };
 
 /** The shell stays mounted between pages, so it names the current page from its path. */
@@ -36,5 +36,5 @@ export function breadcrumbs(path: string): Breadcrumb[] {
   if (!slug) return [...result, { label: parent.title }];
   result.push({ label: parent.title, href: parent.href });
   if (!productAt(path) || tab !== 'accuracy') return [...result, { label: title }];
-  return [...result, { label: title, href: `/forecasts/${slug}` }, { label: 'Accuracy' }];
+  return [...result, { label: title, href: `/conditions/${slug}` }, { label: 'Accuracy' }];
 }

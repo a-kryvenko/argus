@@ -1,6 +1,6 @@
 # Solar event forecasts
 
-UI: `/forecasts/solar-events`. API paths below omit the proxy's `/api/v1` prefix.
+UI: `/conditions/solar-events`. API paths below omit the proxy's `/api/v1` prefix.
 
 | Product | Output |
 | --- | --- |

@@ -47,34 +47,34 @@ test('accuracy catalog uses the workspace and links every product to its accurac
   await page.goto('/accuracy');
   await expect(page.getByRole('heading', { name: 'Accuracy', exact: true })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Accuracy', exact: true })).toHaveAttribute('aria-current', 'page');
-  for (const product of products) await expect(page.getByRole('link').filter({ has: page.getByRole('heading', { name: product.title, exact: true }) })).toHaveAttribute('href', `/forecasts/${product.slug}/accuracy`);
+  for (const product of products) await expect(page.getByRole('link').filter({ has: page.getByRole('heading', { name: product.title, exact: true }) })).toHaveAttribute('href', `/conditions/${product.slug}/accuracy`);
   await screenshot(page, 'metrics-catalog-desktop');
 });
 
 test('breadcrumbs follow the page hierarchy and the current page is not a link', async ({ page }) => {
   await mock(page);
-  await page.goto('/forecasts/solar-wind-speed/accuracy');
+  await page.goto('/conditions/solar-wind-speed/accuracy');
   const trail = page.getByRole('navigation', { name: 'Breadcrumb', exact: true });
-  await expect(trail.getByRole('listitem')).toHaveText(['Argus', 'Forecasts', 'Solar Wind Speed', 'Accuracy']);
+  await expect(trail.getByRole('listitem')).toHaveText(['Argus', 'Conditions & forecast', 'Solar Wind Speed', 'Accuracy']);
   await expect(trail.getByRole('link', { name: 'Argus', exact: true })).toHaveAttribute('href', '/');
-  await expect(trail.getByRole('link', { name: 'Forecasts', exact: true })).toHaveAttribute('href', '/forecasts');
-  await expect(trail.getByRole('link', { name: 'Solar Wind Speed', exact: true })).toHaveAttribute('href', '/forecasts/solar-wind-speed');
+  await expect(trail.getByRole('link', { name: 'Conditions & forecast', exact: true })).toHaveAttribute('href', '/conditions');
+  await expect(trail.getByRole('link', { name: 'Solar Wind Speed', exact: true })).toHaveAttribute('href', '/conditions/solar-wind-speed');
   await expect(trail.locator('[aria-current="page"]')).toHaveText('Accuracy');
   await expect(trail.getByRole('link', { name: 'Accuracy', exact: true })).toHaveCount(0);
   const tabs = page.getByRole('navigation', { name: 'Solar Wind Speed views' });
   await expect(tabs.getByRole('link', { name: 'Accuracy', exact: true })).toHaveAttribute('aria-current', 'page');
-  await tabs.getByRole('link', { name: 'Forecast', exact: true }).click();
-  await expect(page).toHaveURL('/forecasts/solar-wind-speed');
-  await expect(trail.getByRole('listitem')).toHaveText(['Argus', 'Forecasts', 'Solar Wind Speed']);
-  await trail.getByRole('link', { name: 'Forecasts', exact: true }).click();
-  await expect(page).toHaveURL('/forecasts');
-  await expect(trail.getByRole('listitem')).toHaveText(['Argus', 'Forecasts']);
-  await expect(trail.locator('[aria-current="page"]')).toHaveText('Forecasts');
+  await tabs.getByRole('link', { name: 'Measured & forecast', exact: true }).click();
+  await expect(page).toHaveURL('/conditions/solar-wind-speed');
+  await expect(trail.getByRole('listitem')).toHaveText(['Argus', 'Conditions & forecast', 'Solar Wind Speed']);
+  await trail.getByRole('link', { name: 'Conditions & forecast', exact: true }).click();
+  await expect(page).toHaveURL('/conditions');
+  await expect(trail.getByRole('listitem')).toHaveText(['Argus', 'Conditions & forecast']);
+  await expect(trail.locator('[aria-current="page"]')).toHaveText('Conditions & forecast');
 });
 
 test('continuous and threshold views share selected lead, preserve zero and expose all metrics', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
-  await mock(page); await page.goto('/forecasts/solar-wind-speed/accuracy');
+  await mock(page); await page.goto('/conditions/solar-wind-speed/accuracy');
   const inspector = page.getByRole('complementary', { name: 'Metrics inspector' });
   await expect(inspector).toContainText('1,000');
   await expect(inspector.getByText('0', { exact: true })).toBeVisible();
@@ -117,7 +117,7 @@ test('continuous and threshold views share selected lead, preserve zero and expo
 });
 
 test('binary-only HMF uses real lead hours, horizon reset and missing threshold values', async ({ page }) => {
-  await mock(page); await page.goto('/forecasts/hmf/accuracy');
+  await mock(page); await page.goto('/conditions/hmf/accuracy');
   const inspector = page.getByRole('complementary', { name: 'Metrics inspector' });
   await inspector.getByLabel('Evaluation lead hour').fill('29');
   await expect(inspector).toContainText('—');
@@ -138,7 +138,7 @@ test('Bt archive metrics compare paired thresholds by data delay and evaluation 
   await page.route('**/api/v1/forecasts/hmf/metrics', route =>
     route.fulfill({ json: { success: true, data, error: null } }));
 
-  await page.goto('/forecasts/hmf/accuracy');
+  await page.goto('/conditions/hmf/accuracy');
   const fast = page.getByRole('region', { name: 'Fast L1 Bt archive evaluation' });
   const delay = fast.getByLabel('Simulated L1 data delay');
   const cohort = fast.getByLabel('Evaluation sample');
@@ -160,7 +160,7 @@ test('Bt archive metrics compare paired thresholds by data delay and evaluation 
 });
 
 test('missing variable can switch to available evaluation without inventing metrics', async ({ page }) => {
-  await mock(page, { missing: true }); await page.goto('/forecasts/geomagnetic-activity/accuracy');
+  await mock(page, { missing: true }); await page.goto('/conditions/geomagnetic-activity/accuracy');
   await expect(page.getByRole('status').filter({ hasText: 'Kp Index metrics are not available' })).toBeVisible();
   await page.getByRole('button', { name: 'AP Ap Index', exact: true }).click();
   await expect(page.getByRole('region', { name: 'MAE by lead hour' })).toBeVisible();
@@ -185,7 +185,7 @@ test('geomagnetic metrics compare hourly and fast L1 scores on the selected arch
   await page.route('**/api/v1/forecasts/geomagnetic-activity/metrics', route =>
     route.fulfill({ json: { success: true, data, error: null } }));
 
-  await page.goto('/forecasts/geomagnetic-activity/accuracy');
+  await page.goto('/conditions/geomagnetic-activity/accuracy');
   const fast = page.getByRole('region', { name: 'Fast L1 archive evaluation' });
   const delay = fast.getByLabel('Simulated L1 data delay');
   await expect(delay).toHaveValue('15');
@@ -203,9 +203,9 @@ test('geomagnetic metrics compare hourly and fast L1 scores on the selected arch
 });
 
 for (const slug of ['solar-radiation', 'solar-wind-density', 'dst']) test(`${slug} renders continuous metrics and correct forecast link`, async ({ page }) => {
-  await mock(page); await page.goto(`/forecasts/${slug}/accuracy`);
+  await mock(page); await page.goto(`/conditions/${slug}/accuracy`);
   await expect(page.getByRole('region', { name: 'MAE by lead hour' }).locator('.recharts-line-curve')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Open forecast', exact: true }).first()).toHaveAttribute('href', `/forecasts/${slug}`);
+  await expect(page.getByRole('link', { name: 'Open forecast', exact: true }).first()).toHaveAttribute('href', `/conditions/${slug}`);
   if (slug === 'solar-radiation') {
     await page.getByRole('button', { name: 'Y10 Y10', exact: true }).click();
     await expect(page.getByRole('complementary', { name: 'Metrics inspector' })).toContainText('Y10');
@@ -213,7 +213,7 @@ for (const slug of ['solar-radiation', 'solar-wind-density', 'dst']) test(`${slu
 });
 
 test('failed metrics retry and empty response remain explicit', async ({ page }) => {
-  const state = { failed: true, empty: false }; await mock(page, state); await page.goto('/forecasts/dst/accuracy');
+  const state = { failed: true, empty: false }; await mock(page, state); await page.goto('/conditions/dst/accuracy');
   const monthly = page.getByRole('region', { name: 'Last 30 days average accuracy' });
   await expect(monthly).toContainText('No verified forecast data available for this period.');
   await expect(monthly.getByRole('alert')).toHaveCount(0);
@@ -229,7 +229,7 @@ test('failed metrics retry and empty response remain explicit', async ({ page })
 
 test('mobile inspector, metric controls and charts fit narrow screens', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await mock(page); await page.goto('/forecasts/solar-wind-speed/accuracy');
+  await mock(page); await page.goto('/conditions/solar-wind-speed/accuracy');
   const inspector = page.getByRole('complementary', { name: 'Metrics inspector' });
   await expect(inspector.getByLabel('Evaluation lead hour')).toBeHidden();
   await inspector.getByRole('button', { name: 'Details', exact: true }).click();
@@ -267,7 +267,7 @@ test('monthly observed accuracy is independent of static metrics and preserves z
       ],
     },
   } }));
-  await page.goto('/forecasts/solar-wind-speed/accuracy');
+  await page.goto('/conditions/solar-wind-speed/accuracy');
   const monthly = page.getByRole('region', { name: 'Last 30 days average accuracy' });
   const tabs = monthly.getByRole('tab');
   await expect(tabs).toHaveText(['speed-v1 · bbbbbbb', 'speed-v1 · aaaaaaa', 'Unknown model']);
@@ -334,7 +334,7 @@ for (const calibrated of [false, true]) test(`${calibrated ? 'calibrated' : 'poi
   }
   await mock(page);
   await page.route('**/api/v1/forecasts/solar-wind-speed/metrics', route => route.fulfill({ json: { success: true, data: report, error: null } }));
-  await page.goto('/forecasts/solar-wind-speed/accuracy');
+  await page.goto('/conditions/solar-wind-speed/accuracy');
   const scope = page.locator('details').filter({ hasText: 'Technical details' });
   await scope.getByText(/^Technical details/).click();
   await expect(scope).toContainText('Synthetic speed evaluation');

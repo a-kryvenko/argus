@@ -14,7 +14,7 @@ export default function Accuracy() {
       {/* One list in Sun-to-Earth order, so products compare row by row. */}
       <ul className={styles.accuracyList} aria-label="Accuracy by product">
         {productGroups.flatMap(group => products.filter(product => product.group === group.key).map(product => <li key={product.slug}>
-          <Link href={`/forecasts/${product.slug}/accuracy`}>
+          <Link href={`/conditions/${product.slug}/accuracy`}>
             <div><small>{group.title}</small><h2>{product.title}</h2></div>
             <AccuracyHeadline product={product} className={styles.accuracySummary} />
             <span className={styles.accuracyMore}>Details<ArrowRight size={14} aria-hidden="true" /></span>

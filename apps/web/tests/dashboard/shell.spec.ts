@@ -29,7 +29,7 @@ const banner = (page: Page) => page.getByRole('banner').first();
 
 test('the menu stays mounted from public pages into the dashboard and back', async ({ page }) => {
   await mockApi(page, { user: member });
-  await page.goto('/forecasts');
+  await page.goto('/conditions');
   await sidebar(page).evaluate(element => { element.dataset.kept = 'yes'; });
   await sidebar(page).getByRole('link', { name: 'Accuracy', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Accuracy' })).toBeVisible();
@@ -79,22 +79,20 @@ test('returning to a page within a minute reuses public data; older data is requ
     await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
     await page.clock.runFor(100);
   };
-  await page.goto('/forecasts');
+  await page.goto('/conditions');
   await expect(page.getByText('No CME arrivals expected')).toBeVisible();
   await page.clock.runFor(100);
-  await open('Observations', 'Observations');
   await expect.poll(() => count('/observations')).toBe(1);
-  await open('Forecasts', 'Forecasts');
+  await open('Methodology', 'Reading charts and data');
+  await open('Conditions & forecast', 'Conditions & forecast');
   await expect(page.getByText('No CME arrivals expected')).toBeVisible();
-  await open('Observations', 'Observations');
   expect(count(events)).toBe(1);
   expect(count('/observations')).toBe(1);
 
   await open('Methodology', 'Reading charts and data');
   await page.clock.runFor(61_000);
-  await open('Forecasts', 'Forecasts');
+  await open('Conditions & forecast', 'Conditions & forecast');
   await expect.poll(() => count(events)).toBe(2);
-  await open('Observations', 'Observations');
   await expect.poll(() => count('/observations')).toBe(2);
 });
 
@@ -126,7 +124,7 @@ for (const { name, groups, permissions, workspace, examples } of [
     await page.goto(path);
     await expect(sidebar(page).getByRole('navigation', { name: 'My workspace' })).toBeVisible();
     expect(await menuLinks(page, 'My workspace')).toEqual(workspace);
-    expect(await menuLinks(page, 'Space weather')).toEqual(['Now', 'Observations', 'Forecasts', 'Accuracy']);
+    expect(await menuLinks(page, 'Space weather')).toEqual(['Now', 'Conditions & forecast', 'Accuracy']);
     expect(await menuLinks(page, 'Impacts')).toEqual(examples);
     expect(await menuLinks(page, 'Administration')).toBeNull();
     expect(await menuLinks(page, 'Resources')).toEqual(['Storm replay', 'Methodology', 'API documentation', 'Terms of service']);
@@ -179,24 +177,24 @@ test('a failing dashboard service leaves public pages unaffected', async ({ page
   await mockApi(page, { user: null });
   await page.route('**/api/v1/dashboard/me', route => route.fulfill({ status: 500, body: 'Internal Server Error' }));
   const checked = page.waitForResponse(response => response.url().endsWith('/dashboard/me'));
-  await page.goto('/forecasts');
+  await page.goto('/conditions');
   await checked;
   await expect(page.getByText('No CME arrivals expected')).toBeVisible();
   await expect(banner(page).getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
   await expect(page.getByText('not responding')).toHaveCount(0);
-  await expect(page).toHaveURL('/forecasts');
+  await expect(page).toHaveURL('/conditions');
 });
 
 test('a clock moved back does not keep an old response current', async ({ page }) => {
   await page.clock.install();
   const { count } = await mockApi(page, { user: null });
-  await page.goto('/forecasts');
+  await page.goto('/conditions');
   await expect(page.getByText('No CME arrivals expected')).toBeVisible();
   await sidebar(page).getByRole('link', { name: 'Methodology' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Reading charts and data' })).toBeVisible();
   const before = count('/forecasts/solar-wind-events');
   await page.clock.setSystemTime(Date.now() - 3_600_000);
-  await sidebar(page).getByRole('link', { name: 'Forecasts', exact: true }).click();
+  await sidebar(page).getByRole('link', { name: 'Conditions & forecast', exact: true }).click();
   await expect.poll(async () => { await page.clock.runFor(100); return count('/forecasts/solar-wind-events'); }).toBe(before + 1);
 });
 

@@ -32,7 +32,7 @@ type Summary = {
   cme_events_available: boolean;
 };
 
-// Key drivers shown on the Now page, in reading order from the Sun to Earth; the rest are on Observations.
+// Key drivers shown on the Now page, in reading order from the Sun to Earth; the rest are on Conditions & forecast.
 const drivers = [
   { key: 'F10.7', label: 'Solar flux F10.7' },
   { key: 'v', label: 'Solar wind speed' },
@@ -88,7 +88,7 @@ export default function ObservationOverview() {
         <section className={styles.section} aria-labelledby="drivers-title">
           <div className={styles.sectionHeading}>
             <h2 id="drivers-title">Current conditions</h2>
-            <Link className={styles.more} href="/observations">All observations<ArrowRight size={14} aria-hidden="true" /></Link>
+            <Link className={styles.more} href="/conditions">Conditions &amp; forecast<ArrowRight size={14} aria-hidden="true" /></Link>
           </div>
           <div className={styles.drivers}>{drivers.map(driver => {
             const item = find(driver.key);

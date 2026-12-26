@@ -40,17 +40,17 @@ export default function NowOutlook({ geomagnetic, wind, events, eventsNote, href
       <StatTile label="Geomagnetic storm (Kp ≥ 5)" value={storm ? formatProbability(storm.probability) : '—'} unit={storm ? 'peak chance' : undefined}
         {...(storm ? chanceState(storm.probability) : {})}
         note={storm ? `Highest ${formatShortTime(storm.time)} · next ${geomagnetic.data!.horizon_hours} h` : pending(geomagnetic)}>
-        <Link className={styles.more} href={href('/forecasts/geomagnetic-activity')}>Geomagnetic forecast<ArrowRight size={14} aria-hidden="true" /></Link>
+        <Link className={styles.more} href={href('/conditions/geomagnetic-activity')}>Geomagnetic forecast<ArrowRight size={14} aria-hidden="true" /></Link>
       </StatTile>
       <StatTile label="Solar wind peak" value={windPeak ? formatMeasurement(windPeak.value, variables.v.unit) : '—'} unit={windPeak ? `${variables.v.unit} most likely` : undefined}
         tone={windPeak && windPeak.value >= 500 ? 'watch' : 'ok'}
         note={windPeak ? `${formatShortTime(windPeak.time)}${fastChance ? ` · ${formatProbability(fastChance.probability)} chance of ≥ 500 km/s` : ''}` : pending(wind)}>
-        <Link className={styles.more} href={href('/forecasts/solar-wind-speed')}>Solar wind forecast<ArrowRight size={14} aria-hidden="true" /></Link>
+        <Link className={styles.more} href={href('/conditions/solar-wind-speed')}>Solar wind forecast<ArrowRight size={14} aria-hidden="true" /></Link>
       </StatTile>
       <StatTile label="Next CME arrival" value={arrival?.arrival_at ? formatShortTime(arrival.arrival_at) : events.data ? 'None expected' : '—'}
         tone={arrival ? 'watch' : 'ok'} status={arrival?.glancing_blow == null ? undefined : arrival.glancing_blow ? 'Glancing blow' : 'Direct hit'}
         note={events.data ? eventsNote : pending(events)}>
-        <Link className={styles.more} href={href('/forecasts/solar-events')}>Solar events<ArrowRight size={14} aria-hidden="true" /></Link>
+        <Link className={styles.more} href={href('/conditions/solar-events')}>Solar events<ArrowRight size={14} aria-hidden="true" /></Link>
       </StatTile>
     </div>
   </section>;

@@ -1,4 +1,4 @@
-import type { QueryResult } from '@/app/observations/useLiveQuery';
+import type { QueryResult } from '@/hooks/useLiveQuery';
 import type { Forecast, ForecastPoint } from '@/forecast/types';
 
 type GicRiskModel = {

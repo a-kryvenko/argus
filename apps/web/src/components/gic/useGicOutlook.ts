@@ -1,5 +1,5 @@
 'use client';
-import { useLiveQuery } from '@/app/observations/useLiveQuery';
+import { useLiveQuery } from '@/hooks/useLiveQuery';
 import { useClock } from '@/hooks/useClock';
 import type { Forecast } from '@/forecast/types';
 import { buildGicOutlook, type GicOutlook } from './gicOutlook';

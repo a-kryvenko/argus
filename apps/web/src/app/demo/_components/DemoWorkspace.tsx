@@ -100,10 +100,10 @@ export default function DemoWorkspace({ bundle, sectionPath }: { bundle: DemoPag
   }, [playing, offset, bundle, endOffset, loading, error, setOffset]);
   const selectedProduct = bundle?.product ? productsBySlug[bundle.product] : undefined;
   const nowPage = sectionPath === '/';
-  const catalog = sectionPath === '/forecasts';
+  const catalog = sectionPath === '/conditions';
   const density = sectionPath === '/impacts/satellite-drag';
   const gic = sectionPath === '/impacts/power-grid';
-  const solarEvents = sectionPath === '/forecasts/solar-events';
+  const solarEvents = sectionPath === '/conditions/solar-events';
   const eventReport = issue?.solar_events ?? null;
   const forecast = issue?.forecast ?? null;
   const forecastResource = useMemo(() => ({ data: forecast, error: forecast ? null : 'No demo release is available at this time.', retry }), [forecast, retry]);
@@ -111,7 +111,7 @@ export default function DemoWorkspace({ bundle, sectionPath }: { bundle: DemoPag
   const header = solarEvents ? { title: 'Solar events', description: 'Archived ENLIL arrival predictions as they were published.' }
     : density ? { title: 'Satellite drag', description: undefined }
       : gic ? { title: 'Power grid', description: 'Reference example: induced current risk for a power line during the event.' }
-        : catalog ? { title: 'Forecasts', description: 'The forecasts that were available at the simulated time.' }
+        : catalog ? { title: 'Conditions & forecast', description: 'The forecasts that were available at the simulated time.' }
           : selectedProduct ? { title: selectedProduct.title,
             description: <ProductSummary product={selectedProduct} forecast={forecast} /> }
             : { title: 'Forecast unavailable', description: undefined };
@@ -129,7 +129,7 @@ export default function DemoWorkspace({ bundle, sectionPath }: { bundle: DemoPag
           error={issue?.assessment ? undefined : 'No satellite drag assessment is available for this hour.'} />
         : gic ? <ReplayGicRisk gic={issue?.gic} />
         : catalog ? <ProductCatalog href={href} available={product => bundle.event.pages.includes(product.slug)} />
-        : selectedProduct && <ReplayForecastBoard key={selectedProduct.slug} product={selectedProduct} resource={forecastResource} />}
+        : selectedProduct && <ReplayForecastBoard key={selectedProduct.slug} product={selectedProduct} resource={forecastResource} now={now} />}
       <PageFooter note="Historical replay · all times UTC" />
     </Page>
   </WorkspaceShell> : <main className={styles.unavailable}><h1>Historical demo is not published yet</h1><p>The event, historical observations and model forecasts are being prepared. Return to the live site for current conditions.</p></main>;

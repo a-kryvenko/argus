@@ -48,7 +48,7 @@ test('navigation without a network shows the offline page and retry reopens the 
 
 test('only the offline page is stored on the device', async ({ page }) => {
   await openWithServiceWorker(page);
-  await page.goto('/observations');
+  await page.goto('/conditions');
   await page.waitForLoadState('networkidle');
   expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
   const cached = await page.evaluate(async () => {

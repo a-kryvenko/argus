@@ -8,8 +8,8 @@ function demoDirectory() {
 }
 
 export function isDemoSectionPath(section: string) {
-  return ['/', '/forecasts', '/impacts/satellite-drag', '/impacts/power-grid', '/forecasts/solar-events'].includes(section) ||
-    (section.startsWith('/forecasts/') && Object.hasOwn(productsBySlug, section.slice('/forecasts/'.length)));
+  return ['/', '/conditions', '/impacts/satellite-drag', '/impacts/power-grid', '/conditions/solar-events'].includes(section) ||
+    (section.startsWith('/conditions/') && Object.hasOwn(productsBySlug, section.slice('/conditions/'.length)));
 }
 
 export function isDemoEventId(id: unknown): id is string {
@@ -33,7 +33,7 @@ async function metadata(id: string): Promise<DemoEvent | null> {
 }
 
 async function snapshot(event: DemoEvent, section: string, offset: number) {
-  if (!isDemoSectionPath(section) || section === '/forecasts') return null;
+  if (!isDemoSectionPath(section) || section === '/conditions') return null;
   const page = section === '/' ? 'now' : path.basename(section);
   if (!event.pages.includes(page)) return null;
   const filename = offset > 0 ? `t+${offset}.json` : `t-${Math.abs(offset)}.json`;
@@ -62,7 +62,7 @@ export async function readDemoBundle(events: DemoEvent[], event: DemoEvent, sect
     const offset = parseOffset(offsetText, event.replay_offsets);
     const issue = await snapshot(event, section, offset);
     if (issue === 'version_mismatch') return null;
-    const product = section.startsWith('/forecasts/') && section !== '/forecasts/solar-events' ? path.basename(section) : undefined;
+    const product = section.startsWith('/conditions/') && section !== '/conditions/solar-events' ? path.basename(section) : undefined;
     return {
       event, events: events.map(({ id, name }) => ({ id, name })), product,
       initialIssue: issue ? { offset, data: issue.data } : null,

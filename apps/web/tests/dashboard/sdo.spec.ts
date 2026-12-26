@@ -267,7 +267,7 @@ test('an open page periodically loads new images', async ({ page }) => {
   page.on('request', request => {
     const path = new URL(request.url()).pathname;
     if (path === '/api/v1/summary') reads++;
-    if (path.startsWith('/api/v1/')) requests.push(path);
+    if (path.startsWith('/api/v1/') && path !== '/api/v1/dashboard/me') requests.push(path);
   });
   let generatedAt = '2026-10-30T12:00:00Z';
   await mock(page, () => generatedAt);

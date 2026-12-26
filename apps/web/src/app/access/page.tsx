@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import WorkspaceShell from '@/components/WorkspaceShell';
 import { Page, PageAction, PageFooter, PageHeader } from '@/components/ui/Page';
 import { accessRequestHref, contactEmail } from '@/contact';
 import styles from './page.module.css';
@@ -28,8 +27,8 @@ const offers = [
 ];
 
 export default function Access() {
-  return <WorkspaceShell section="Client access" contentId="access-content">
-    <Page id="access-content">
+  return (
+    <Page>
       <PageHeader title="Client access"
         description="Argus turns its space weather forecasts into a status for your own assets. Client workspaces are set up on request."
         actions={<><PageAction href={accessRequestHref} external>Request access</PageAction><PageAction href="/dashboard">Sign in</PageAction></>} />
@@ -56,5 +55,5 @@ export default function Access() {
 
       <PageFooter note="Already a client?"><Link href="/dashboard">Sign in to your workspace</Link></PageFooter>
     </Page>
-  </WorkspaceShell>;
+  );
 }

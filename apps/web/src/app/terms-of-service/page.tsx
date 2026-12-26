@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import WorkspaceShell from '@/components/WorkspaceShell';
 import { Page, PageHeader } from '@/components/ui/Page';
 import { contactEmail, permissionRequestHref } from '@/contact';
 import styles from './page.module.css';
@@ -10,8 +9,8 @@ export const metadata: Metadata = {
 };
 
 export default function Terms() {
-  return <WorkspaceShell section="Terms of service" contentId="terms-content">
-    <Page id="terms-content">
+  return (
+    <Page>
       <PageHeader title="Terms of service"
         description={<><strong>Personal, non-commercial use only.</strong> Any other use requires the owner’s explicit written permission.</>}
         status={<>Effective <time dateTime="2026-12-26">26 December 2026</time></>} />
@@ -58,5 +57,5 @@ export default function Terms() {
         </section>
       </div>
     </Page>
-  </WorkspaceShell>;
+  );
 }

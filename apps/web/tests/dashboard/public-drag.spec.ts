@@ -26,7 +26,8 @@ function assessment(loss = 124, risk = 'elevated') {
 test('public drag assessment shows a reference satellite and hourly model estimates', async ({ page }) => {
   const dashboardRequests: string[] = [];
   page.on('request', request => {
-    if (new URL(request.url()).pathname.startsWith('/api/v1/dashboard/')) dashboardRequests.push(request.url());
+    const { pathname } = new URL(request.url());
+    if (pathname.startsWith('/api/v1/dashboard/')) dashboardRequests.push(pathname);
   });
   await page.route(api, async route => {
     expect(route.request().method()).toBe('POST');
@@ -49,7 +50,8 @@ test('public drag assessment shows a reference satellite and hourly model estima
   await expect(page.getByRole('link', { name: 'Get this assessment for your spacecraft' })).toHaveAttribute('href', '/access');
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  expect(dashboardRequests).toEqual([]);
+  // The menu checks the session once; the page itself reads nothing from the dashboard.
+  expect(dashboardRequests).toEqual(['/api/v1/dashboard/me']);
 });
 
 test('retry recovers a public drag assessment and preserves the last result on refresh failure', async ({ page }) => {

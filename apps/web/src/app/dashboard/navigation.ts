@@ -16,3 +16,9 @@ export const navigation = [
   },
 ];
 export const dashboardLinks = navigation.flatMap<(typeof navigation)[number]["items"][number]>((group) => group.items);
+
+export const permittedNavigation = (permissions: string[]) => navigation
+  .map(group => ({ ...group, items: group.items.filter(item => !item.permission || permissions.includes(item.permission)) }))
+  .filter(group => group.items.length > 0);
+
+export const roleName = (groups: string[]) => groups.includes("admins") ? "Administrator" : "Member";

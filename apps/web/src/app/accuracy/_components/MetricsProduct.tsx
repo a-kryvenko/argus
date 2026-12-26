@@ -6,7 +6,6 @@ import Link from 'next/link';
 import { ArrowUpRight, ChevronDown, Crosshair } from 'lucide-react';
 import { useResource } from '@/hooks/useResource';
 import ResourceState from '@/components/ResourceState';
-import WorkspaceShell from '@/components/WorkspaceShell';
 import ProductTabs from '@/components/ProductTabs';
 import { Page, PageFooter, PageHeader } from '@/components/ui/Page';
 import { productApiPath, type ProductConfig } from '@/forecast/products';
@@ -26,8 +25,8 @@ export default function MetricsProduct({ product }: { product: ProductConfig }) 
   const { data, error, retry } = useResource<ForecastMetrics>(productApiPath(product, '/metrics'));
   const hasFastEvaluation = data?.fast_bt_evaluation || data?.fast_l1_evaluation;
   const showLeadMetrics = !data?.fast_bt_evaluation || Object.keys(data.variables).length > 0;
-  return <WorkspaceShell section={product.title} contentId="metrics-content">
-    <Page id="metrics-content">
+  return (
+    <Page>
       <PageHeader title={product.title}
         description={data ? accuracySummary(data, product) : 'How well this forecast matched what was later observed.'} />
       <ProductTabs product={product} current="accuracy" />
@@ -42,7 +41,7 @@ export default function MetricsProduct({ product }: { product: ProductConfig }) 
         <a href={`/api/v1${productApiPath(product, '/metrics')}`}>Metrics data · JSON<ArrowUpRight size={12} aria-hidden="true" /></a>
       </PageFooter>
     </Page>
-  </WorkspaceShell>;
+  );
 }
 
 function MetricsBoard({ product, data }: { product: ProductConfig; data: ForecastMetrics }) {

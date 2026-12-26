@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { SessionProvider } from "@/app/dashboard/session";
 import ServiceWorkerRegistration from "@/components/ServiceWorkerRegistration";
+import SiteShell from "@/components/SiteShell";
 import { THEME_COLOR } from "@/lib/themeColor";
 import "./globals.css";
 
@@ -47,7 +49,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${font.className} ${font.variable} ${mono.variable}`}>
-        {children}
+        <SessionProvider><SiteShell>{children}</SiteShell></SessionProvider>
         <ServiceWorkerRegistration />
       </body>
     </html>

@@ -84,6 +84,7 @@
 .account small { display: block; color: var(--color-text-muted); font-size: var(--text-xs); margin-top: 3px; }
 .account button { display: flex; align-items: center; gap: 8px; padding: 10px; width: 100%; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); color: var(--color-text-secondary); font-size: var(--text-xs); }
 .account button:disabled { opacity: .5; cursor: wait; }
+.accountError { margin: 0; padding: 8px 10px; color: var(--color-status-severe); font-size: var(--text-xs); }
 .workspace[data-demo="true"] .sidebar { top: var(--demo-panel-height); }
 .workspace[data-demo="true"] .commandBar { top: var(--demo-panel-height); }
 .workspace[data-demo="true"] { min-height: calc(100svh - var(--demo-panel-height)); }

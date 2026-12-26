@@ -177,7 +177,7 @@ test('shows a recent peak while a newer estimate is delayed', async ({ page }) =
 test('public GIC shows the dashboard station view without a session', async ({ page }) => {
   const dashboardRequests: string[] = [];
   await page.route('**/api/v1/dashboard/**', route => {
-    dashboardRequests.push(route.request().url());
+    dashboardRequests.push(new URL(route.request().url()).pathname);
     return route.fulfill({ status: 401, json: { success: false, data: null, error: null } });
   });
   await page.route('**/api/v1/risk/gic', route => route.fulfill({ json: envelope(snapshot) }));
@@ -207,7 +207,8 @@ test('public GIC shows the dashboard station view without a session', async ({ p
   expect(await table.evaluate(element => element.getBoundingClientRect().right)).toBeLessThanOrEqual(390);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
   await expectAccessible(page);
-  expect(dashboardRequests).toEqual([]);
+  // The menu checks the session once; the page itself reads nothing from the dashboard.
+  expect(dashboardRequests).toEqual(['/api/v1/dashboard/me']);
 });
 
 test('public GIC keeps history and withdraws current estimates when a refresh fails', async ({ page }) => {

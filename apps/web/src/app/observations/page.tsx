@@ -3,7 +3,6 @@ import { useClock } from '@/hooks/useClock';
 
 import { useMemo, useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
-import WorkspaceShell from '@/components/WorkspaceShell';
 import { Page, PageAction, PageFooter, PageHeader } from '@/components/ui/Page';
 import GeomagneticLive from './GeomagneticLive';
 import ObservationSummary from './ObservationSummary';
@@ -28,8 +27,8 @@ export default function Live() {
   }, [hour, hours]);
   const history = useLiveQuery<History & IndexHistory>(window ? '/observations/history?observations=bx,by,bz,bt,v,n,t,kp,dst' : null, window);
   const snapshotOld = now && snapshot.receivedAt ? now - snapshot.receivedAt > 120000 : false;
-  return <WorkspaceShell section="Observations" contentId="live-content">
-      <Page id="live-content">
+  return (
+      <Page>
         <PageHeader title="Observations" description="Measured solar wind and geomagnetic conditions. Select a value to inspect it; the history below shows how it got here."
           status={snapshot.failed ? 'Refresh delayed' : snapshotOld ? 'Old snapshot' : 'Live · updates every 60 s'}
           statusWarning={snapshot.failed || !!snapshotOld}
@@ -58,5 +57,5 @@ export default function Live() {
           <a href="/api/v1/observations">Observation summary <ArrowUpRight size={12} aria-hidden="true" /></a>
         </PageFooter>
       </Page>
-  </WorkspaceShell>;
+  );
 }

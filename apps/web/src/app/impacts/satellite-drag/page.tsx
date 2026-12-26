@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import WorkspaceShell from '@/components/WorkspaceShell';
 import { Page } from '@/components/ui/Page';
 import DragRiskView from './DragRiskView';
 
@@ -9,9 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function DragRiskPage() {
-  return <WorkspaceShell section="Satellite drag" contentId="drag-risk-content">
-    <Page id="drag-risk-content">
-      <DragRiskView />
-    </Page>
-  </WorkspaceShell>;
+  return <Page><DragRiskView /></Page>;
 }

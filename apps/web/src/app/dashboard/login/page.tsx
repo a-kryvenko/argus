@@ -7,14 +7,15 @@ import { Button } from "@/app/dashboard/_components/ui/button";
 import { Input } from "@/app/dashboard/_components/ui/input";
 import { Label } from "@/app/dashboard/_components/ui/label";
 import { Message } from "../_components/presentation";
-import { dashboardRequest } from "../session";
+import { dashboardRequest, useSetSession, type User } from "../session";
 
 export default function Login() {
   const router = useRouter();
+  const setUser = useSetSession();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   return (
-    <main id="dashboard-content" className="dashboard-login">
+    <main className="dashboard-login">
       <div className="login-card">
         <div className="mb-6 flex items-center gap-3 text-xs uppercase tracking-widest text-muted-foreground"><LockKeyhole className="size-4 text-primary" />Account access</div>
         <h1 className="text-2xl font-semibold tracking-tight">Welcome back</h1>
@@ -27,10 +28,10 @@ export default function Login() {
                   setError("");
                   const data = new FormData(e.currentTarget);
                   try {
-                    await dashboardRequest("/login", "POST", {
+                    setUser(await dashboardRequest<User>("/login", "POST", {
                       username: data.get("username"),
                       password: data.get("password"),
-                    });
+                    }));
                     router.replace("/dashboard");
                   } catch (e) {
                     setError(e instanceof Error ? e.message : "Sign-in failed");

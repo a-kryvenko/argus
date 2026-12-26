@@ -3,8 +3,7 @@ import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import styles from './page.module.css';
 
-// The skip link in WorkspaceShell targets the page's id, so every page passes one.
-export function Page({ id, children }: { id: string; children: ReactNode }) {
+export function Page({ id, children }: { id?: string; children: ReactNode }) {
   return <main id={id} className={styles.page}>{children}</main>;
 }
 

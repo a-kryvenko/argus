@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { apiRequest } from '@/lib/http';
+import { FRESH_MS, freshResource, loadResource } from '@/lib/resourceCache';
 import type { Metric, Sample } from './solarWind';
 import type { IndexMetric, IndexSample } from './geomagnetic';
 
@@ -12,34 +12,44 @@ export type QueryResult<T> = { data?: T; receivedAt?: number; failed: boolean; l
 export type LiveSnapshot = QueryResult<Summary> & { now?: number };
 export type HistoryWindow = { from: string; to: string };
 
+function resourcePath(path: string, from?: string, to?: string) {
+  const url = new URL(path, 'http://local');
+  if (from && to) {
+    url.searchParams.set('from', from);
+    url.searchParams.set('to', to);
+  }
+  return url.pathname + url.search;
+}
+
 // One request at a time, keep the previous response on failure, discard responses
 // from an old period. History views receive one shared UTC window from the page.
+// A response younger than a minute is reused; the next request waits until it is a minute old.
 export function useLiveQuery<T>(path: string | null, range?: HistoryWindow): QueryResult<T> {
   const from = range?.from, to = range?.to;
   // Keep the last successful response while the same period advances, but never
   // display a previous 24-hour response under a newly selected 3-day period.
   const key = `${path}:${from && to ? Date.parse(to) - Date.parse(from) : ''}`;
-  const [state, setState] = useState<QueryResult<T> & { key: string }>({ key, failed: false, loading: true });
+  const [state, setState] = useState<QueryResult<T> & { key: string }>(() => {
+    const kept = path ? freshResource<T>(resourcePath(path, from, to)) : undefined;
+    return { ...kept, key, failed: false, loading: !kept };
+  });
   useEffect(() => {
     if (!path) return;
-    const queryPath = path;
+    const url = resourcePath(path, from, to);
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     async function refresh() {
-      const url = new URL(queryPath, 'http://local');
-      if (from && to) {
-        url.searchParams.set('from', from);
-        url.searchParams.set('to', to);
-      }
+      let nextIn = FRESH_MS;
       try {
-        const data = await apiRequest<T>(url.pathname+url.search, { signal: controller.signal, cache: 'no-store' });
+        const resource = freshResource<T>(url) ?? await loadResource<T>(url, { signal: controller.signal, cache: 'no-store' });
         if (controller.signal.aborted) return;
-        setState({ key, data, receivedAt: Date.now(), failed: false, loading: false });
+        setState({ ...resource, key, failed: false, loading: false });
+        nextIn -= Date.now() - resource.receivedAt;
       } catch {
         if (controller.signal.aborted) return;
         setState(previous => ({ ...(previous.key === key ? previous : {}), key, failed: true, loading: false }));
       }
-      if (!controller.signal.aborted) timer = setTimeout(refresh, 60000);
+      timer = setTimeout(refresh, nextIn);
     }
     // Cancel the initial load if the effect is cleaned up before it starts.
     timer = setTimeout(() => { void refresh(); }, 0);

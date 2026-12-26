@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import WorkspaceShell from '@/components/WorkspaceShell';
 import GicRiskView from '@/components/gic/GicRiskView';
 import Link from 'next/link';
 import { PageFooter } from '@/components/ui/Page';
@@ -11,9 +10,9 @@ export const metadata: Metadata = {
 };
 
 export default function GicPublicPage() {
-  return <WorkspaceShell section="Power grid" contentId="gic-content">
+  return (
     <div className="dashboard dark dashboard-pane">
-      <main id="gic-content" className="dashboard-content">
+      <main className="dashboard-content">
         <GicRiskView endpoint="/risk/gic" />
         <PageFooter>
           <Link href="/access">Add power-grid GIC to your workspace</Link>
@@ -21,5 +20,5 @@ export default function GicPublicPage() {
         </PageFooter>
       </main>
     </div>
-  </WorkspaceShell>;
+  );
 }

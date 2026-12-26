@@ -41,7 +41,7 @@ export default function SolarEvents() {
       </tr>;
     })}</tbody>
   </table></TableScroll>;
-  return <Page id="forecast-content">
+  return <Page>
     <PageHeader title="Solar events"
       description={!data ? 'When coronal mass ejections (CMEs) will reach Earth and how fast the solar wind will be on impact.'
         : next?.arrival_at ? `Next CME arrival expected ${formatShortTime(next.arrival_at)}${next.glancing_blow ? ', a glancing blow' : ''}. ${upcoming.length > 1 ? `${upcoming.length} arrivals are expected in total.` : ''}`.trim()

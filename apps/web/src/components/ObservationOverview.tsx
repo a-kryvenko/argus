@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
-import WorkspaceShell from './WorkspaceShell';
 import SDOChannels from './SDOChannels';
 import ResourceState from './ResourceState';
 import { useResource } from '../hooks/useResource';
@@ -75,8 +74,8 @@ export default function ObservationOverview() {
   const speed = find('v');
   const level = kp == null ? null : geomagneticLevel(kp);
   const delayed = !!data && (!speed?.observed_at || Date.parse(data.generated_at) - Date.parse(speed.observed_at) > delayedAfterMs);
-  return <WorkspaceShell section="Now" contentId="overview-content">
-    <Page id="overview-content">
+  return (
+    <Page>
       <PageHeader title="Space weather now"
         badge={level && <StatusBadge tone={level.tone} large>{level.scale} · {level.label}</StatusBadge>}
         description={data ? conditionsSentence({ kp, speed: speed?.value ?? null, bz: find('Bz')?.value ?? null }) : undefined}
@@ -110,5 +109,5 @@ export default function ObservationOverview() {
       </section>
       <PageFooter />
     </Page>
-  </WorkspaceShell>;
+  );
 }

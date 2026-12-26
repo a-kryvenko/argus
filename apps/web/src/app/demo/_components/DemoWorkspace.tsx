@@ -115,9 +115,8 @@ export default function DemoWorkspace({ bundle, sectionPath }: { bundle: DemoPag
           : selectedProduct ? { title: selectedProduct.title,
             description: <ProductSummary product={selectedProduct} forecast={forecast} /> }
             : { title: 'Forecast unavailable', description: undefined };
-  const section = nowPage ? 'Now' : header.title;
-  const content = bundle && now != null ? <WorkspaceShell section={section}>
-    <Page id="forecast-content">
+  const content = bundle && now != null ? <WorkspaceShell>
+    <Page>
       {!nowPage && !density && <PageHeader title={header.title} description={header.description} />}
       {error && <div className="state-message" role="alert">
         <p>{error.reload ? 'A new demo dataset was published. Reload to continue.' : 'The selected demo hour could not be loaded.'}</p>

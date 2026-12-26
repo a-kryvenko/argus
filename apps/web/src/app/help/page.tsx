@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { products } from "@/forecast/products";
-import WorkspaceShell from "@/components/WorkspaceShell";
 import { Page, PageAction, PageFooter, PageHeader } from "@/components/ui/Page";
 import { contactEmail } from "@/contact";
 import styles from "./page.module.css";
@@ -22,7 +21,6 @@ const sections = [
 
 export default function Help() {
   return (
-    <WorkspaceShell section="Methodology" contentId="help-content">
     <Page id="help-content">
       <PageHeader title="Reading charts and data"
         description="Chart values, forecast probabilities, observation timestamps and model evaluation metrics."
@@ -130,6 +128,5 @@ export default function Help() {
       </div>
       <PageFooter note="ARGUS Sunwatch · Methodology"><a href="#help-content">Back to top ↑</a></PageFooter>
     </Page>
-    </WorkspaceShell>
   );
 }

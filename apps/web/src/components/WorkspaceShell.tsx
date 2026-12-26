@@ -1,33 +1,49 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { BookOpen, ChevronRight, CircleHelp, Menu, LogOut, Play, Scale, ShieldCheck } from 'lucide-react';
+import { permittedNavigation, roleName } from '../app/dashboard/navigation';
+import { dashboardRequest, useSession, useSetSession, type User } from '../app/dashboard/session';
 import { useDemo } from '../app/demo/_components/DemoContext';
-import { breadcrumbs } from './breadcrumbs';
-import { demoNavigation, impactsNavigation, isActivePath, primaryNavigation, spaceWeatherNavigation, type NavigationGroup } from './navigation';
+import { breadcrumbs, pageTitle } from './breadcrumbs';
+import { demoNavigation, impactsNavigation, isActivePath, primaryNavigation, spaceWeatherNavigation } from './navigation';
 import styles from './workspace.module.css';
 
-type WorkspaceAccount = { username: string; role: string; signingOut: boolean; logout: () => void };
-function Account({ account }: { account: WorkspaceAccount }) {
+function Account({ user }: { user: User }) {
+  const router = useRouter();
+  const setUser = useSetSession();
+  const [signingOut, setSigningOut] = useState(false);
+  const [error, setError] = useState('');
+  async function logout() {
+    setSigningOut(true);
+    setError('');
+    try {
+      await dashboardRequest('/logout', 'POST');
+      setUser(null);
+      router.replace('/dashboard/login');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not sign out'); }
+    finally { setSigningOut(false); }
+  }
   return <details className={styles.account}>
-    <summary role="button" aria-label="Account menu" title={account.username}><ShieldCheck size={16} aria-hidden="true" /><span>{account.username}<small>{account.role}</small></span></summary>
-    <button aria-label={account.signingOut ? 'Signing out…' : 'Sign out'} disabled={account.signingOut} onClick={account.logout}><LogOut size={14} aria-hidden="true" /><span>{account.signingOut ? 'Signing out…' : 'Sign out'}</span></button>
+    <summary role="button" aria-label="Account menu" title={user.username}><ShieldCheck size={16} aria-hidden="true" /><span>{user.username}<small>{roleName(user.groups)}</small></span></summary>
+    <button aria-label={signingOut ? 'Signing out…' : 'Sign out'} disabled={signingOut} onClick={logout}><LogOut size={14} aria-hidden="true" /><span>{signingOut ? 'Signing out…' : 'Sign out'}</span></button>
+    {error && <p className={styles.accountError} role="alert">{error}</p>}
   </details>;
 }
 
-export default function WorkspaceShell({ children, section, contentId = 'forecast-content', navigationGroups = [], account }: {
-  children: ReactNode; section: string; contentId?: string; navigationGroups?: NavigationGroup[]; account?: WorkspaceAccount;
-}) {
+export default function WorkspaceShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const demo = useDemo();
+  const user = useSession();
   const hrefFor = (href: string) => demo ? demo.href(href) : href;
   const currentPath = demo?.sectionPath ?? pathname;
   const dashboard = pathname === '/dashboard' || pathname.startsWith('/dashboard/');
+  const client = dashboard && pathname !== '/dashboard/login' ? user : null;
   // The dashboard leads with the client's own groups; public pages and the replay show the impact examples.
   const items = dashboard ? [] : demo ? demoNavigation : primaryNavigation;
-  const groups = dashboard ? [...navigationGroups, spaceWeatherNavigation] : [impactsNavigation];
-  const trail = breadcrumbs(currentPath, section);
+  const groups = dashboard ? [...(client ? permittedNavigation(client.permissions) : []), spaceWeatherNavigation] : [impactsNavigation];
+  const trail = breadcrumbs(currentPath);
   // On narrow screens the sidebar is a drawer. It belongs to the path it was opened on,
   // so any navigation (link, back button) closes it without an effect.
   const [drawerPath, setDrawerPath] = useState<string | null>(null);
@@ -56,7 +72,7 @@ export default function WorkspaceShell({ children, section, contentId = 'forecas
   return <div className={styles.workspace} data-demo={!!demo} data-drawer-open={drawerOpen} onMouseDownCapture={event => {
     if (event.button === 0 && event.target instanceof Element && event.target.closest('.recharts-wrapper, [data-chart]')) event.preventDefault();
   }}>
-    <a className={styles.skipLink} href={`#${contentId}`}>Skip to {section.toLowerCase()}</a>
+    <a className={styles.skipLink} href="#content">Skip to {pageTitle(currentPath).toLowerCase()}</a>
     {drawerOpen && <div className={styles.backdrop} aria-hidden="true" onClick={() => closeDrawer(true)} />}
     <aside ref={sidebar} id="workspace-navigation" className={styles.sidebar} aria-label="Workspace navigation"
       onClick={event => { if (event.target instanceof Element && event.target.closest('a')) closeDrawer(); }}
@@ -93,7 +109,7 @@ export default function WorkspaceShell({ children, section, contentId = 'forecas
           <a href="/api/v1/docs" aria-label="API documentation" title="API documentation"><BookOpen size={17} strokeWidth={1.5} aria-hidden="true" /><span>API documentation</span></a>
           <Link href="/terms-of-service" aria-label="Terms of service" title="Terms of service" aria-current={pathname === "/terms-of-service" ? "page" : undefined}><Scale size={17} strokeWidth={1.5} aria-hidden="true" /><span>Terms of service</span></Link>
         </nav>
-        {account && <Account account={account} />}
+        {client && <Account user={client} />}
       </div>}
     </aside>
     <div className={styles.workspaceMain}>
@@ -109,11 +125,13 @@ export default function WorkspaceShell({ children, section, contentId = 'forecas
           </li>)}</ol>
         </nav>
         {!demo && !dashboard && <div className={styles.accountLinks}>
-          <Link className={styles.signInLink} href="/dashboard">Sign in</Link>
-          <Link className={styles.accessLink} href="/access">Get access</Link>
+          {user ? <Link className={styles.accessLink} href="/dashboard">Dashboard</Link> : <>
+            <Link className={styles.signInLink} href="/dashboard">Sign in</Link>
+            <Link className={styles.accessLink} href="/access">Get access</Link>
+          </>}
         </div>}
       </header>
-      {children}
+      <div id="content">{children}</div>
     </div>
   </div>;
 }

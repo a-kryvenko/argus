@@ -345,7 +345,7 @@ test("unavailable monitoring is visible and does not break the page", async ({
   await expect(page.getByRole("heading", { name: "Project overview", exact: true })).toBeVisible();
 });
 
-test('mobile member can open account and sign out from shared resources', async ({ page }) => {
+test('mobile member can open the account menu and sign out', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { writes } = await mockApi(page, client);
   await page.goto('/dashboard');
@@ -353,8 +353,9 @@ test('mobile member can open account and sign out from shared resources', async 
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   const menu = page.getByRole('complementary', { name: 'Workspace navigation' });
   await expect(menu.getByRole('link', { name: 'Users & access' })).toHaveCount(0);
-  await menu.getByRole('button', { name: 'Account menu' }).click();
-  await menu.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\/login$/);
   expect(writes.some(write => write.path === '/logout')).toBe(true);
 });

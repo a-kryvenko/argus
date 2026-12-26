@@ -91,6 +91,20 @@ def test_visitors_behind_one_cloudflare_address_have_separate_limits(edge):
     assert attempt('203.0.113.21') == 200
 
 
+@pytest.mark.parametrize(('network', 'neighbour'), [
+    ('2001:db8:1:2:{:x}::1', '2001:db8:1:3::1'),
+    ('2001:DB8:1::{:x}', '2001:db8:2::1'),
+])
+def test_one_ipv6_network_shares_the_login_limit(edge, network, neighbour):
+    def attempt(visitor):
+        return edge(client='172.71.123.192', headers={'CF-Connecting-IP': visitor})[0]
+
+    for number in range(1, 11):
+        assert attempt(network.format(number)) == 200
+    assert attempt(network.format(11)) == 429
+    assert attempt(neighbour) == 200
+
+
 def test_dashboard_receives_the_visitor_address(edge):
     forged = {'X-Real-IP': '203.0.113.9', 'CF-Connecting-IP': '203.0.113.8'}
 

@@ -75,7 +75,7 @@ export default function Register() {
             {busy ? "Creating account…" : "Create account"}
           </Button>
         </form>}
-        <p className="mt-6 text-xs leading-relaxed text-muted-foreground">By creating an account you accept the <Link className="text-primary underline" href="/terms-of-service">Terms of service</Link>. You can delete it at any time in Settings.</p>
+        <p className="mt-6 text-xs leading-relaxed text-muted-foreground">By creating an account you accept the <Link className="text-primary underline" href="/terms-of-service">Terms of service</Link>. They also explain <Link className="text-primary underline" href="/terms-of-service#personal-data">how we handle your data</Link>. You can delete it at any time in Settings.</p>
         <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Already registered? <Link className="text-primary underline" href="/dashboard/login">Sign in</Link> or <Link className="text-primary underline" href="/dashboard/reset-password">reset your password</Link>.</p>
       </div>
     </main>

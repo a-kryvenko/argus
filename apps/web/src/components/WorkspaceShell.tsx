@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BookOpen, ChevronRight, CircleHelp, Menu, LogOut, Play, Scale, ShieldCheck } from 'lucide-react';
+import { BookOpen, ChevronRight, CircleHelp, CircleUserRound, Menu, LogOut, Play, Scale, Settings as SettingsIcon } from 'lucide-react';
 import { clientNavigation, isGuestPage, roleName } from '../app/dashboard/navigation';
 import { dashboardRequest, useSession, useSetSession, type User } from '../app/dashboard/session';
 import { useDemo } from '../app/demo/_components/DemoContext';
@@ -25,11 +25,18 @@ function Account({ user }: { user: User }) {
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not sign out'); }
     finally { setSigningOut(false); }
   }
-  return <details className={styles.account}>
-    <summary role="button" aria-label="Account menu" title={user.username}><ShieldCheck size={16} aria-hidden="true" /><span>{user.username}<small>{roleName(user.groups)}</small></span></summary>
-    <button aria-label={signingOut ? 'Signing out…' : 'Sign out'} disabled={signingOut} onClick={logout}><LogOut size={14} aria-hidden="true" /><span>{signingOut ? 'Signing out…' : 'Sign out'}</span></button>
-    {error && <p className={styles.accountError} role="alert">{error}</p>}
-  </details>;
+  return <>
+    <button type="button" className={styles.accountButton} popoverTarget="account-menu" aria-label="Account menu" title={user.username}>
+      <CircleUserRound size={20} strokeWidth={1.5} aria-hidden="true" /><span>{user.username}</span>
+    </button>
+    {/* The browser closes a popover on Escape and on a click outside it. */}
+    <div id="account-menu" popover="auto" className={styles.accountMenu}>
+      <p>{user.username}<small>{roleName(user.groups)}</small></p>
+      <Link href="/dashboard/settings" onClick={event => event.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover()}><SettingsIcon size={16} strokeWidth={1.5} aria-hidden="true" />Settings</Link>
+      <button type="button" disabled={signingOut} onClick={logout}><LogOut size={16} strokeWidth={1.5} aria-hidden="true" />{signingOut ? 'Signing out…' : 'Sign out'}</button>
+      {error && <p className={styles.accountError} role="alert">{error}</p>}
+    </div>
+  </>;
 }
 
 export default function WorkspaceShell({ children }: { children: ReactNode }) {
@@ -105,7 +112,6 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
           <a href="/api/v1/docs" aria-label="API documentation" title="API documentation"><BookOpen size={17} strokeWidth={1.5} aria-hidden="true" /><span>API documentation</span></a>
           <Link href="/terms-of-service" aria-label="Terms of service" title="Terms of service" aria-current={pathname === "/terms-of-service" ? "page" : undefined}><Scale size={17} strokeWidth={1.5} aria-hidden="true" /><span>Terms of service</span></Link>
         </nav>
-        {client && <Account user={client} />}
       </div>}
     </aside>
     <div className={styles.workspaceMain}>
@@ -120,11 +126,12 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
               : <span aria-current={index === trail.length - 1 ? 'page' : undefined}>{item.label}</span>}
           </li>)}</ol>
         </nav>
-        {!demo && !dashboard && <div className={styles.accountLinks}>
-          {user ? <Link className={styles.accessLink} href="/dashboard">Dashboard</Link> : <>
-            <Link className={styles.signInLink} href="/dashboard">Sign in</Link>
-            <Link className={styles.accessLink} href="/access">Get access</Link>
-          </>}
+        {client ? <div className={styles.accountLinks}>
+          {!dashboard && <Link className={`${styles.accessLink} ${styles.dashboardLink}`} href="/dashboard">Dashboard</Link>}
+          <Account user={client} />
+        </div> : !demo && !dashboard && <div className={styles.accountLinks}>
+          <Link className={styles.signInLink} href="/dashboard">Sign in</Link>
+          <Link className={styles.accessLink} href="/access">Get access</Link>
         </div>}
       </header>
       <div id="content">{children}</div>

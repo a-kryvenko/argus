@@ -51,8 +51,20 @@ export default function Terms() {
           <p>The Service is provided “as is” and “as available”. Forecasts are uncertain, and data may be delayed, incomplete or wrong. Do not rely on the Service as the sole basis for decisions affecting safety, spacecraft or infrastructure. To the extent permitted by law, the Owner is not liable for loss arising from use of the Service.</p>
         </section>
 
+        <section id="personal-data">
+          <h2>7. Personal data</h2>
+          <p>The Owner is responsible for the personal data the Service holds. It is used only to run and protect the Service. It is not sold or used for advertising.</p>
+          <ul>
+            <li><strong>Account:</strong> your username, email, a one-way hash of your password, the registration date and your access groups. Client workspaces also hold the data you enter there. The email is used to sign you in, confirm your address and reset your password.</li>
+            <li><strong>Visits:</strong> the server log records the IP address, browser type, requested address, the page you came from and the time of each request. It is used to find faults, stop abuse and count traffic.</li>
+            <li><strong>Cookies:</strong> signing in sets one cookie, which keeps you signed in for up to 12 hours. Cloudflare may set its own cookies to tell people from bots.</li>
+          </ul>
+          <p>Some data passes through companies that help run the Service: Cloudflare (site traffic and the security check at registration), Resend (email delivery), and hosting and monitoring providers. Images and videos of the Sun load directly from NASA, which receives your IP address and browser type. These organizations may process the data in other countries.</p>
+          <p>Account data is kept until the account is deleted. You can change your email or delete a free account in Settings; backups may hold a copy until they are replaced. To delete a client account, or to get a copy of your data, correct it or object to its use, email <a href={`mailto:${contactEmail}`}>{contactEmail}</a>.</p>
+        </section>
+
         <section>
-          <h2>7. Changes and suspension</h2>
+          <h2>8. Changes and suspension</h2>
           <p>The Owner may change these terms by publishing a new version on this page with a new effective date, and may limit or block access that breaches them.</p>
         </section>
       </div>

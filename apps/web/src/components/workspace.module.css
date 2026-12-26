@@ -76,15 +76,20 @@
 
 .secondaryNavigation { padding-top: 8px; }
 .secondaryNavigation .navLabel { padding-top: 16px; text-transform: uppercase; }
-.account { margin: 12px 8px 0; border-top: 1px solid var(--color-border); color: var(--color-text-secondary); }
-.account summary { display: flex; align-items: center; gap: 10px; padding: 14px 10px; cursor: pointer; list-style: none; }
-.account summary::-webkit-details-marker { display: none; }
-.account summary > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--text-xs); }
-.account small { display: block; color: var(--color-text-muted); font-size: var(--text-xs); margin-top: 3px; }
-.account button { display: flex; align-items: center; gap: 8px; padding: 10px; width: 100%; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-pill); color: var(--color-text); font-size: var(--text-sm); }
-.account button:hover:not(:disabled) { background: var(--color-surface-hover); }
-.account button:disabled { opacity: .5; cursor: wait; }
-.accountError { margin: 0; padding: 8px 10px; color: var(--color-status-severe); font-size: var(--text-xs); }
+.accountButton { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 36px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-pill); background: none; color: var(--color-text-secondary); }
+.accountButton:hover { background: var(--color-surface-hover); color: var(--color-text); }
+.accountButton > svg { flex-shrink: 0; }
+.workspace .accountButton > span { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); }
+.accountMenu { position: fixed; inset: 56px var(--page-gutter) auto auto; width: 260px; margin: 0; padding: var(--space-2); background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border); border-radius: var(--radius); box-shadow: 0 8px 24px color-mix(in srgb, var(--color-text) 15%, transparent); font-size: var(--text-sm); }
+.accountMenu p { margin: 0; padding: var(--space-2) var(--space-3); overflow-wrap: anywhere; }
+.accountMenu small { display: block; color: var(--color-text-muted); font-size: var(--text-xs); }
+.workspace .accountMenu :is(a, button) { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 38px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: none; color: var(--color-text); font-size: var(--text-sm); }
+.workspace .accountMenu :is(a, button):hover:not(:disabled) { background: var(--color-surface-hover); }
+.accountMenu button:disabled { opacity: .5; cursor: wait; }
+.accountMenu .accountError { color: var(--color-status-severe); font-size: var(--text-xs); }
+/* Phones have room for the icon only; the menu shows the name, and the drawer links to the dashboard. */
+@media (max-width: 760px) { .accountButton > span { display: none; } }
+@media (max-width: 480px) { .dashboardLink { display: none; } }
 .workspace[data-demo="true"] .sidebar { top: var(--demo-panel-height); }
 .workspace[data-demo="true"] .commandBar { top: var(--demo-panel-height); }
 .workspace[data-demo="true"] { min-height: calc(100svh - var(--demo-panel-height)); }

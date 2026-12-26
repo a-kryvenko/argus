@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectAccessible } from './axe';
+import { captureScreenshot } from './screenshot';
 
 type User = { id: number; username: string; active: boolean; groups: string[]; permissions: string[] };
 const member: User = { id: 2, username: 'member', active: true, groups: ['constellations'], permissions: ['drag_risk.access'] };
@@ -64,10 +66,38 @@ test('public pages offer sign-in to a guest and the dashboard to a signed-in use
 test('a failed sign-out keeps the user signed in and says why', async ({ page }) => {
   await mockApi(page, { user: member });
   await page.goto('/dashboard');
-  await sidebar(page).getByRole('button', { name: 'Account menu' }).click();
-  await sidebar(page).getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(sidebar(page).getByRole('alert')).toHaveText('Sign-out is unavailable');
+  await banner(page).getByRole('button', { name: 'Account menu' }).click();
+  await banner(page).getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(banner(page).getByRole('alert')).toHaveText('Sign-out is unavailable');
   await expect(page).toHaveURL('/dashboard');
+});
+
+test('the account in the top bar opens a menu that closes on Escape, outside clicks and navigation', async ({ page }) => {
+  await mockApi(page, { user: member });
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/help');
+    const account = banner(page).getByRole('button', { name: 'Account menu' });
+    const signOut = banner(page).getByRole('button', { name: 'Sign out', exact: true });
+    await account.click();
+    await expect(signOut).toBeVisible();
+    await expect(banner(page).getByText('Member', { exact: true })).toBeVisible();
+    await expectAccessible(page);
+    await captureScreenshot(page, { path: `/tmp/argus-account-${width}.png` });
+    await page.keyboard.press('Escape');
+    await expect(signOut).toBeHidden();
+    await expect(account).toBeFocused();
+    await account.click();
+    // On a phone the menu covers the middle of the heading.
+    await page.getByRole('heading', { level: 1 }).click({ position: { x: 5, y: 5 } });
+    await expect(signOut).toBeHidden();
+    await account.click();
+    await banner(page).getByRole('link', { name: 'Settings' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+    await expect(signOut).toBeHidden();
+    await expect(account).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
 });
 
 test('returning to a page within a minute reuses public data; older data is requested again', async ({ page }) => {
@@ -149,7 +179,7 @@ test('a session changed in another tab updates a public page when the reader ret
   const session: { user: User | null } = { user: member };
   await mockApi(page, session);
   await page.goto('/help');
-  const account = sidebar(page).getByRole('button', { name: 'Account menu' });
+  const account = banner(page).getByRole('button', { name: 'Account menu' });
   await expect(account).toContainText('member');
   session.user = { ...member, id: 3, username: 'colleague', groups: ['energy'], permissions: ['gic_risk.access'] };
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -169,7 +199,7 @@ test('another account does not inherit data loaded for the previous one', async 
   const before = count('/dashboard/density-advisory');
   session.user = { ...member, id: 3, username: 'colleague' };
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(sidebar(page).getByRole('button', { name: 'Account menu' })).toContainText('colleague');
+  await expect(banner(page).getByRole('button', { name: 'Account menu' })).toContainText('colleague');
   await expect.poll(() => count('/dashboard/density-advisory')).toBe(before + 1);
 });
 

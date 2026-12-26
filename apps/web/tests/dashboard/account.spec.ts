@@ -90,6 +90,16 @@ test('a visitor registers after the security check and lands in the dashboard', 
   ]);
 });
 
+test('registration leads to the personal data section of the terms', async ({ page }) => {
+  await mockTurnstile(page);
+  await mockAccount(page, null);
+  await page.goto('/dashboard/register');
+  await page.getByRole('link', { name: 'how we handle your data' }).click();
+  await expect(page).toHaveURL('/terms-of-service#personal-data');
+  await expect(page.getByRole('heading', { name: '7. Personal data' })).toBeInViewport();
+  await captureScreenshot(page, { path: '/tmp/argus-personal-data.png', fullPage: true });
+});
+
 test('registration explains a closed service and a blocked security check', async ({ page }) => {
   const state = await mockAccount(page, null);
   state.failures['/dashboard/registration'] = { status: 503, message: 'Closed' };

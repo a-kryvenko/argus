@@ -60,6 +60,7 @@ export default function Help() {
             </div>
             <dl className={styles.definitions}>
               <div id="storm-scale"><dt>Storm level (G-scale)</dt><dd>The Now page reports geomagnetic conditions on the NOAA G-scale from the latest Kp: G1 (minor) at Kp 5 up to G5 (extreme) at Kp 9. Kp 4 is shown as active and Kp 0–3 as quiet. Ahead, a storm is called likely when its highest hourly chance is 50% or more, possible from 10%, and unlikely below that.</dd></div>
+              <div id="aurora"><dt>Aurora</dt><dd>The <Link href="/aurora">Aurora page</Link> uses NOAA’s rule of thumb: the edge of the aurora oval is near 66° magnetic latitude at Kp 0 and moves 2° towards the equator with each Kp level. A place gets the chance of the lowest forecast level (Kp 4, 5 or 6) that brings the edge there while the Sun is at least 8° below the horizon. Aurora is called common where Kp 2 is enough, including the polar cap, where it is rarer in practice. Low on the horizon it can be seen from farther away. Magnetic latitude is the corrected one (AACGM), which follows the real field lines.</dd></div>
               <div><dt>Issue time</dt><dd>The reference time from which a forecast is made.</dd></div>
               <div><dt>Lead time</dt><dd>How far ahead a prediction looks, in hours after issue time. Lead hour 24 refers to one day ahead.</dd></div>
               <div><dt>Valid time</dt><dd>The time a prediction applies to. The API exposes this as <code>valid_time</code> for each prediction.</dd></div>

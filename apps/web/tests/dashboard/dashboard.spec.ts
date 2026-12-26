@@ -117,7 +117,7 @@ test("overview, chart and shared workspace navigation", async ({
   await expect(workspace.getByRole('link', { name: 'Dashboard', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(workspace.getByRole('link', { name: 'Drag risk', exact: true })).toHaveAttribute('href', '/dashboard/risk/leo');
   await expect(workspace.getByRole('link', { name: 'GIC risk', exact: true })).toHaveAttribute('href', '/dashboard/risk/gic');
-  await expect(spaceWeather.getByRole('link')).toHaveText(['Now', 'Conditions & forecast', 'Accuracy']);
+  await expect(spaceWeather.getByRole('link')).toHaveText(['Now', 'Conditions & forecast', 'Aurora', 'Accuracy']);
   await expect(workspace.locator('svg')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Get access', exact: true })).toHaveCount(0);
   // Tablets use the drawer: the navigation stays out of view until the menu opens.

@@ -124,7 +124,7 @@ for (const { name, groups, permissions, workspace, examples } of [
     await page.goto(path);
     await expect(sidebar(page).getByRole('navigation', { name: 'My workspace' })).toBeVisible();
     expect(await menuLinks(page, 'My workspace')).toEqual(workspace);
-    expect(await menuLinks(page, 'Space weather')).toEqual(['Now', 'Conditions & forecast', 'Accuracy']);
+    expect(await menuLinks(page, 'Space weather')).toEqual(['Now', 'Conditions & forecast', 'Aurora', 'Accuracy']);
     expect(await menuLinks(page, 'Impacts')).toEqual(examples);
     expect(await menuLinks(page, 'Administration')).toBeNull();
     expect(await menuLinks(page, 'Resources')).toEqual(['Storm replay', 'Methodology', 'API documentation', 'Terms of service']);

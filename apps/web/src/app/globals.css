@@ -38,6 +38,16 @@
   --c-chance-3: 36 90% 79%;
   --c-chance-4: 24 83% 73%;
   --c-chance-5: 17 67% 63%;
+  /* Chance of aurora, low to high, and where it needs no storm. */
+  --c-aurora-1: 144 45% 88%;
+  --c-aurora-2: 147 42% 76%;
+  --c-aurora-3: 149 42% 62%;
+  --c-aurora-4: 152 45% 45%;
+  --c-aurora-common: 255 50% 86%;
+  --c-map-land: 210 33% 99%;
+  --c-map-water: 207 38% 90%;
+  --c-map-outline: 208 19% 38%;
+  --c-map-night: 217 32% 36%;
   --c-observed-bar: 212 8% 58%;
   --c-demo: 41 100% 47%;
   --c-demo-ink: 35 44% 10%;
@@ -74,6 +84,15 @@
   --color-chance-3: hsl(var(--c-chance-3));
   --color-chance-4: hsl(var(--c-chance-4));
   --color-chance-5: hsl(var(--c-chance-5));
+  --color-aurora-1: hsl(var(--c-aurora-1));
+  --color-aurora-2: hsl(var(--c-aurora-2));
+  --color-aurora-3: hsl(var(--c-aurora-3));
+  --color-aurora-4: hsl(var(--c-aurora-4));
+  --color-aurora-common: hsl(var(--c-aurora-common));
+  --color-map-land: hsl(var(--c-map-land));
+  --color-map-water: hsl(var(--c-map-water));
+  --color-map-outline: hsl(var(--c-map-outline));
+  --color-map-night: hsl(var(--c-map-night));
   --color-observed-bar: hsl(var(--c-observed-bar));
   --color-demo: hsl(var(--c-demo));
   --color-demo-ink: hsl(var(--c-demo-ink));

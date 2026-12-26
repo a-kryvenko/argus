@@ -8,6 +8,13 @@ export const chartColor = {
   series: [1, 2, 3, 4, 5].map(index => token(`chart-${index}`)),
   // Chance of reaching a level, from under 10% to over 75%.
   chance: [1, 2, 3, 4, 5].map(index => token(`chance-${index}`)),
+  // Chance of aurora, from 10–25% to over 75%, and where it needs no storm.
+  aurora: [1, 2, 3, 4].map(index => token(`aurora-${index}`)),
+  auroraCommon: token('aurora-common'),
+  land: token('map-land'),
+  water: token('map-water'),
+  outline: token('map-outline'),
+  night: token('map-night'),
   // Measurements stay neutral, so color always means a forecast.
   observed: token('text-secondary'),
   observedBar: token('observed-bar'),

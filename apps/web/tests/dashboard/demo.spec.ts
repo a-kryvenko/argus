@@ -208,7 +208,9 @@ test('the replay clock follows the event minute and limits while navigation reta
   await page.goto('/demo?offset=999');
   await expect(page.getByText('T+72 h · Since event')).toBeVisible();
   await page.getByLabel('Jump to').selectOption('0');
-  await expect(page.getByRole('heading', { name: 'Space weather now' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Storm \w+ (today|on \w+)$/);
+  await expect(page.getByRole('link', { name: 'See how it develops' })).toHaveAttribute('href', '/demo/january-2026/conditions?offset=0');
+  await expect(page.getByRole('group', { name: 'Day', exact: true }).getByRole('button')).toHaveText([/^Today/, /^Tuesday 20/, /^Wednesday 21/, /^Thursday 22/]);
   await expect(page.getByRole('region', { name: 'Demo time controls' }).locator('time'))
     .toHaveAttribute('datetime', '2026-01-19T19:38:00.000Z');
   await expect(page.getByText('441', { exact: true })).toBeVisible();

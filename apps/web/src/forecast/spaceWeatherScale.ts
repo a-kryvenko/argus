@@ -1,7 +1,6 @@
 export type StatusTone = 'ok' | 'watch' | 'warning' | 'severe' | 'extreme';
 
-// The summary API reports risk as 0 (none) to 4 (extreme).
-export const riskTones: StatusTone[] = ['ok', 'watch', 'warning', 'severe', 'extreme'];
+const riskTones: StatusTone[] = ['ok', 'watch', 'warning', 'severe', 'extreme'];
 
 export type GeomagneticLevel = { scale: string; label: string; tone: StatusTone };
 
@@ -20,6 +19,28 @@ export function geomagneticLevel(kp: number): GeomagneticLevel {
   if (whole >= 5) return { scale: `G${whole - 4}`, ...storms[whole - 5] };
   if (whole === 4) return { scale: 'G0', label: 'Active', tone: 'watch' };
   return { scale: 'G0', label: 'Quiet', tone: 'ok' };
+}
+
+/** How a chance of reaching storm level (Kp 5) reads in words. Uses the whole percent shown beside it. */
+export function chanceState(probability: number): { status: string; tone: StatusTone } {
+  const percent = Math.round(probability * 100);
+  if (percent >= 50) return { status: 'Storm likely', tone: 'warning' };
+  if (percent >= 10) return { status: 'Storm possible', tone: 'watch' };
+  return { status: 'Storm unlikely', tone: 'ok' };
+}
+
+export const worstTone = (a: StatusTone, b: StatusTone) => riskTones[Math.max(riskTones.indexOf(a), riskTones.indexOf(b))];
+
+const weekday = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'long' });
+
+/** The Now page's conclusion: a storm in progress first, then what the forecast says up to its last hour `until`. */
+export function stormHeadline(level: GeomagneticLevel | null, peak: { probability: number; time: string } | null, until: string | undefined, now: number): string {
+  if (level && level.scale !== 'G0') return `${level.label} in progress`;
+  if (!peak || !until) return level ? `${level.label} now` : 'Space weather now';
+  const { status, tone } = chanceState(peak.probability);
+  const time = tone === 'ok' ? until : peak.time;
+  if (new Date(time).toISOString().slice(0, 10) === new Date(now).toISOString().slice(0, 10)) return `${status} today`;
+  return `${status} ${tone === 'ok' ? 'through' : 'on'} ${weekday.format(new Date(time))}`;
 }
 
 // Speeds above about 500 km/s usually come from coronal holes or CMEs and can drive storms.

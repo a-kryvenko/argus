@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { LoaderCircle, Play, X } from 'lucide-react';
 import styles from './sdo.module.css';
@@ -9,6 +9,8 @@ type SolarImage = { channel: string; version: string };
 const channels = ['094', '131', '171', '193', '211', '304', '335', '1600', '1700'];
 const small = [256, 512];
 const large = [1024, 2048, 4096];
+// NASA replaces the images about every 15 minutes.
+const REFRESH_MS = 5 * 60_000;
 const nasaCode = (image: SolarImage) => image.channel.padStart(4, '0');
 // NASA replaces these files in place; the version makes an open page load the new ones.
 const nasaImage = (image: SolarImage, size: number) =>
@@ -79,24 +81,22 @@ function Viewer({ image }: { image: SolarImage }) {
   </>;
 }
 
-export default function SDOChannels({ version, onViewerOpenChange }: { version: string; onViewerOpenChange: (open: boolean) => void }) {
-  const [selected, setSelected] = useState<SolarImage | null>(null);
-  const [unavailable, setUnavailable] = useState(false);
+export type SunViewer = {
+  /** Undefined until the browser's clock is known. */
+  version: string | undefined;
+  open: (channel: string, opener: HTMLButtonElement) => void;
+  dialog: ReactNode;
+};
+
+/** The full-screen viewer that every Sun image on a page opens. Images keep their version while it is open. */
+export function useSunViewer(now: number | undefined): SunViewer {
+  const [selected, setSelected] = useState<string | null>(null);
+  const [version, setVersion] = useState<string>();
   const opener = useRef<HTMLButtonElement | null>(null);
-  if (unavailable) return null;
-  const images = channels.map(channel => ({ channel, version }));
-  return <section className={styles.section} aria-label="SDO AIA">
-    <div className={styles.strip} role="group" aria-label="SDO AIA channels">
-      {images.map(image => {
-        return <button key={image.channel} className={styles.channel} aria-label={`Open AIA ${image.channel} Å`}
-          onClick={event => { opener.current = event.currentTarget; setSelected(image); onViewerOpenChange(true); }}>
-          <span className={styles.thumbnail}><Picture image={image} onUnavailable={() => setUnavailable(true)} />
-            <span className={styles.channelName} aria-hidden="true">{image.channel} Å</span>
-          </span>
-        </button>;
-      })}
-    </div>
-    <Dialog.Root open={selected !== null} onOpenChange={open => { if (!open) setSelected(null); onViewerOpenChange(open); }}>
+  const latest = now === undefined ? undefined : new Date(Math.floor(now / REFRESH_MS) * REFRESH_MS).toISOString();
+  if (selected === null && version !== latest) setVersion(latest);
+  const open = (channel: string, button: HTMLButtonElement) => { opener.current = button; setSelected(channel); };
+  const dialog = <Dialog.Root open={selected !== null} onOpenChange={isOpen => { if (!isOpen) setSelected(null); }}>
       <Dialog.Portal><Dialog.Overlay className={styles.overlay} />
         <Dialog.Content className={styles.viewer} onKeyDown={event => {
           if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.currentTarget.querySelector('video')) return;
@@ -105,16 +105,45 @@ export default function SDOChannels({ version, onViewerOpenChange }: { version: 
           const direction = event.key === 'ArrowLeft' ? -1 : 1;
           setSelected(current => {
             if (!current) return current;
-            const index = images.findIndex(image => image.channel === current.channel);
-            return images[(index + direction + images.length) % images.length];
+            return channels[(channels.indexOf(current) + direction + channels.length) % channels.length];
           });
         }} onCloseAutoFocus={event => {
           event.preventDefault();
           opener.current?.focus();
         }}>
-          {selected && <Viewer image={selected} />}
+          {selected && version && <Viewer image={{ channel: selected, version }} />}
         </Dialog.Content>
       </Dialog.Portal>
-    </Dialog.Root>
+    </Dialog.Root>;
+  return { version, open, dialog };
+}
+
+/** The Sun as it looks now, in the wavelength that shows the corona best. Leaves the page when NASA's image fails. */
+export function SunCard({ viewer }: { viewer: SunViewer }) {
+  const [failedVersion, setFailedVersion] = useState<string>();
+  const { version } = viewer;
+  if (version && version === failedVersion) return null;
+  const image = version && { channel: '171', version };
+  return <button type="button" className={styles.sun} disabled={!version} onClick={event => viewer.open('171', event.currentTarget)}>
+    {/* eslint-disable-next-line @next/next/no-img-element */}
+    {image && <img src={nasaImage(image, 512)} srcSet={[512, 1024].map(size => `${nasaImage(image, size)} ${size}w`).join(', ')} sizes="(max-width: 900px) 100vw, 500px"
+      alt="" decoding="async" onError={() => setFailedVersion(version)} />}
+    <span><strong>The Sun today</strong> NASA SDO, 171 Å</span>
+  </button>;
+}
+
+export default function SDOChannels({ viewer: { version, open } }: { viewer: SunViewer }) {
+  const [failedVersion, setFailedVersion] = useState<string>();
+  if (!version || version === failedVersion) return null;
+  return <section className={styles.section} aria-label="SDO AIA">
+    <h2>The Sun in nine wavelengths</h2>
+    <div className={styles.strip} role="group" aria-label="SDO AIA channels">
+      {channels.map(channel => <button key={channel} className={styles.channel} aria-label={`Open AIA ${channel} Å`}
+        onClick={event => open(channel, event.currentTarget)}>
+        <span className={styles.thumbnail}><Picture key={version} image={{ channel, version }} onUnavailable={() => setFailedVersion(version)} />
+          <span className={styles.channelName} aria-hidden="true">{channel} Å</span>
+        </span>
+      </button>)}
+    </div>
   </section>;
 }

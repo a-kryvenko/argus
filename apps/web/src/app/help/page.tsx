@@ -59,7 +59,7 @@ export default function Help() {
               </article>
             </div>
             <dl className={styles.definitions}>
-              <div id="storm-scale"><dt>Storm level (G-scale)</dt><dd>The Now page reports geomagnetic conditions on the NOAA G-scale from the latest Kp: G1 (minor) at Kp 5 up to G5 (extreme) at Kp 9. Kp 4 is shown as active and Kp 0–3 as quiet.</dd></div>
+              <div id="storm-scale"><dt>Storm level (G-scale)</dt><dd>The Now page reports geomagnetic conditions on the NOAA G-scale from the latest Kp: G1 (minor) at Kp 5 up to G5 (extreme) at Kp 9. Kp 4 is shown as active and Kp 0–3 as quiet. Ahead, a storm is called likely when its highest hourly chance is 50% or more, possible from 10%, and unlikely below that.</dd></div>
               <div><dt>Issue time</dt><dd>The reference time from which a forecast is made.</dd></div>
               <div><dt>Lead time</dt><dd>How far ahead a prediction looks, in hours after issue time. Lead hour 24 refers to one day ahead.</dd></div>
               <div><dt>Valid time</dt><dd>The time a prediction applies to. The API exposes this as <code>valid_time</code> for each prediction.</dd></div>

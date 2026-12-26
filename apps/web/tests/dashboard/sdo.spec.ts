@@ -5,25 +5,44 @@ import { captureScreenshot } from './screenshot';
 const nasaSrcSet = (channel: string, sizes: number[], version: string) => sizes.map(size =>
   `https://sdo.gsfc.nasa.gov/assets/img/latest/latest_${size}_${channel.padStart(4, '0')}.jpg?v=${encodeURIComponent(version)} ${size}w`).join(', ');
 
-async function mock(page: Page, generatedAt = () => '2026-10-30T12:00:00Z') {
+/** The Sun images do not depend on our API, so it stays unavailable. */
+async function mock(page: Page) {
   await mockSDO(page);
-  await page.route('**/api/v1/summary', route => route.fulfill({ json: { success: true, error: null, data: {
-    generated_at: generatedAt(), cme_events: [], cme_events_available: true,
-    observations: Object.fromEntries(['plasma', 'geo', 'hmf', 'radio'].map(group => [group, { title: group, items: [] }])),
-  } } }));
+  await page.route('**/api/v1/**', route => route.fulfill({ status: 503, json: { success: false, data: null, error: null } }));
 }
 
 test('thumbnails and large images load directly from NASA', async ({ page }) => {
+  await page.clock.setFixedTime('2026-10-30T12:03:00Z');
   await mock(page);
   await page.goto('/');
   const strip = page.getByRole('group', { name: 'SDO AIA channels' });
   for (const channel of sdoChannels) {
     await expect(strip.getByRole('button', { name: `Open AIA ${channel} Å` }).locator('img'))
-      .toHaveAttribute('srcset', nasaSrcSet(channel, [256, 512], '2026-10-30T12:00:00Z'));
+      .toHaveAttribute('srcset', nasaSrcSet(channel, [256, 512], '2026-10-30T12:00:00.000Z'));
   }
   await strip.getByRole('button', { name: 'Open AIA 193 Å' }).click();
   await expect(page.getByRole('dialog').locator('img'))
-    .toHaveAttribute('srcset', nasaSrcSet('193', [1024, 2048, 4096], '2026-10-30T12:00:00Z'));
+    .toHaveAttribute('srcset', nasaSrcSet('193', [1024, 2048, 4096], '2026-10-30T12:00:00.000Z'));
+});
+
+test('the Sun card opens the same viewer and gives its place away when the image fails', async ({ page }) => {
+  await mock(page);
+  await page.goto('/');
+  const sun = page.getByRole('button', { name: 'The Sun today NASA SDO, 171 Å' });
+  await sun.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading')).toHaveText('SDO · AIA 171 Å');
+  await page.keyboard.press('ArrowRight');
+  await expect(dialog.getByRole('heading')).toHaveText('SDO · AIA 193 Å');
+  await page.keyboard.press('Escape');
+  await expect(sun).toBeFocused();
+
+  const hero = page.locator('main header');
+  const narrow = (await hero.boundingBox())!.width;
+  await page.route('https://sdo.gsfc.nasa.gov/assets/img/latest/latest_*_0171.jpg*', route => route.fulfill({ status: 404 }));
+  await page.reload();
+  await expect(sun).toHaveCount(0);
+  await expect.poll(async () => (await hero.boundingBox())!.width).toBeGreaterThan(narrow);
 });
 
 test('nine AIA thumbnails stay in one row on desktop and mobile', async ({ page }) => {
@@ -221,10 +240,8 @@ test('a browser autoplay rejection leaves a working play button instead of a loa
   await expect(dialog.getByRole('button', { name: 'Play video', exact: true })).toHaveCount(0);
 });
 
-test('summary polling pauses throughout video download and viewing, then resumes after closing', async ({ page }) => {
-  await page.clock.install();
-  let reads = 0;
-  page.on('request', request => { if (new URL(request.url()).pathname === '/api/v1/summary') reads++; });
+test('images stay the same throughout video download and viewing and are renewed after closing', async ({ page }) => {
+  await page.clock.install({ time: '2026-10-30T12:00:10Z' });
   await mock(page);
   let release!: () => void;
   const ready = new Promise<void>(resolve => { release = resolve; });
@@ -233,21 +250,22 @@ test('summary polling pauses throughout video download and viewing, then resumes
     await route.fulfill({ path: 'tests/fixtures/sdo.mp4', contentType: 'video/mp4' });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Open AIA 131 Å' }).click();
+  const button = page.getByRole('button', { name: 'Open AIA 131 Å' });
+  await button.click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Play 48h' }).click();
+  const poster = /latest_1024_0131\.jpg\?v=2026-10-30T12%3A00/;
   await expect(dialog.getByRole('status')).toBeVisible();
-  await page.clock.fastForward(10 * 60 * 1000);
-  expect(reads).toBe(1);
-  await expect(dialog).toBeVisible();
+  await page.clock.runFor(10 * 60 * 1000);
+  await expect(dialog.locator('video')).toHaveAttribute('poster', poster);
   release();
   await expect.poll(() => dialog.locator('video').evaluate((node: HTMLVideoElement) => !node.paused)).toBe(true);
-  await page.clock.fastForward(10 * 60 * 1000);
-  expect(reads).toBe(1);
+  await page.clock.runFor(10 * 60 * 1000);
+  await expect(dialog.locator('video')).toHaveAttribute('poster', poster);
   await expect(dialog.locator('video')).toBeVisible();
   await page.keyboard.press('Escape');
-  await page.clock.fastForward(5 * 60 * 1000);
-  await expect.poll(() => reads).toBe(2);
+  await expect(button.locator('img')).toHaveAttribute('srcset', /v=2026-10-30T12%3A20/);
+  await expect(button).toBeFocused();
 });
 
 test('a failed thumbnail hides the whole SDO block', async ({ page }) => {
@@ -256,28 +274,16 @@ test('a failed thumbnail hides the whole SDO block', async ({ page }) => {
   const failed = page.waitForResponse(response => response.url().includes('_0131.jpg') && response.status() === 404);
   await page.goto('/');
   await failed;
-  await expect(page.getByRole('region', { name: 'Current conditions', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Conditions now and next', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'SDO AIA', exact: true })).toHaveCount(0);
 });
 
 test('an open page periodically loads new images', async ({ page }) => {
-  await page.clock.install();
-  let reads = 0;
-  const requests: string[] = [];
-  page.on('request', request => {
-    const path = new URL(request.url()).pathname;
-    if (path === '/api/v1/summary') reads++;
-    if (path.startsWith('/api/v1/') && path !== '/api/v1/dashboard/me') requests.push(path);
-  });
-  let generatedAt = '2026-10-30T12:00:00Z';
-  await mock(page, () => generatedAt);
+  await page.clock.install({ time: '2026-10-30T12:00:10Z' });
+  await mock(page);
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Open AIA 094 Å' })).toBeEnabled();
-  expect(reads).toBe(1);
-  expect(requests.filter(path => !path.startsWith('/api/v1/forecasts/'))).toEqual(['/api/v1/summary']);
-  generatedAt = '2026-10-30T12:05:00Z';
-  await page.clock.fastForward(5 * 60 * 1000);
-  await expect.poll(() => reads).toBe(2);
-  await expect(page.getByRole('button', { name: 'Open AIA 094 Å' }).locator('img'))
-    .toHaveAttribute('srcset', nasaSrcSet('094', [256, 512], generatedAt));
+  const image = page.getByRole('button', { name: 'Open AIA 094 Å' }).locator('img');
+  await expect(image).toHaveAttribute('srcset', nasaSrcSet('094', [256, 512], '2026-10-30T12:00:00.000Z'));
+  await page.clock.runFor(5 * 60 * 1000);
+  await expect(image).toHaveAttribute('srcset', nasaSrcSet('094', [256, 512], '2026-10-30T12:05:00.000Z'));
 });

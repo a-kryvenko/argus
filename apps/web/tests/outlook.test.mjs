@@ -9,7 +9,7 @@ const moduleUrl = async (path, replace = text => text) => {
   return `data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`;
 };
 const format = await moduleUrl('../src/forecast/format.ts');
-const { peakChance, peakMedian, nextCmeArrival, forecastHeadline } = await import(
+const { peakChance, peakMedian, nextCmeArrival, forecastHeadline, dayOutlooks, isOverdue } = await import(
   await moduleUrl('../src/forecast/outlook.ts', text => text.replace("'./format'", `'${format}'`)));
 
 const point = (time, kp, v) => ({ valid_time: time, lead_hours: 1, variables: {
@@ -24,6 +24,26 @@ test('peaks pick the highest value at the requested threshold and keep the first
   assert.equal(peakChance(forecast, 'kp', 6), null);
   assert.deepEqual(peakMedian(forecast, 'v', 'lowest'), { value: 350, time: 'T1' });
   assert.equal(peakMedian({ predictions: [] }, 'v'), null);
+});
+
+test('each UTC day reports its own peaks and says where the storm forecast ends', () => {
+  const hour = Date.parse('2026-12-26T18:00:00Z');
+  const storm = { predictions: [point('2026-12-26T17:00:00Z', .9), point('2026-12-26T23:00:00Z', .1), point('2026-12-27T00:00:00Z', .3), point('2026-12-27T12:00:00Z', .2)] };
+  const wind = { predictions: [point('2026-12-26T20:00:00Z', 0, 400), point('2026-12-29T23:00:00Z', 0, 520), point('2026-12-30T00:00:00Z', 0, 900)] };
+  const days = dayOutlooks(storm, wind, hour);
+  assert.deepEqual(days.map(day => new Date(day.start).toISOString().slice(0, 10)), ['2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29']);
+  assert.deepEqual(days.map(day => day.from - day.start), [18 * 3_600_000, 0, 0, 0]);
+  assert.deepEqual(days.map(day => day.storm?.probability ?? null), [.1, .3, null, null]);
+  assert.deepEqual(days.map(day => day.stormUntil), [null, '2026-12-27T12:00:00.000Z', null, null]);
+  assert.deepEqual(days.map(day => day.wind?.value ?? null), [400, null, null, 520]);
+  assert.deepEqual(days.map(day => day.windUntil), ['2026-12-26T20:00:00.000Z', null, null, null]);
+  assert.ok(dayOutlooks(undefined, null, hour).every(day => day.storm === null && day.wind === null && day.stormUntil === null));
+});
+
+test('a release is overdue once newer hourly ones are clearly missing', () => {
+  const issued = Date.parse('2026-12-26T12:00:00Z'), release = { issue_time: '2026-12-26T12:00:00Z' };
+  assert.equal(isOverdue(release, issued + 3 * 3_600_000), false);
+  assert.equal(isOverdue(release, issued + 4 * 3_600_000), true);
 });
 
 test('the next CME arrival ignores elapsed, missed and non-ENLIL events', () => {

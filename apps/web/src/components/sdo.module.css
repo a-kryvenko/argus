@@ -1,5 +1,10 @@
-.section { margin-bottom: 16px; min-width: 0; overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); }
-.strip { display: grid; grid-template-columns: repeat(9, minmax(80px, 1fr)); gap: 6px; padding: 8px; overflow-x: auto; scrollbar-width: thin; }
+.section { margin-top: var(--space-8); min-width: 0; }
+.section h2 { margin-bottom: var(--space-3); font-size: var(--text-lg); font-weight: var(--weight-semibold); }
+.sun { position: relative; display: block; min-height: 290px; padding: 0; overflow: hidden; border: 0; border-radius: var(--radius); background: var(--color-media); cursor: pointer; }
+.sun img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sun span { position: absolute; left: var(--space-3); bottom: var(--space-3); padding: var(--space-1) var(--space-3); border-radius: var(--radius); background: color-mix(in srgb, var(--color-media) 70%, transparent); color: var(--color-media-text); font-size: var(--text-xs); text-align: left; }
+.sun strong { display: block; font-size: var(--text-md); font-weight: var(--weight-semibold); }
+.strip { border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); display: grid; grid-template-columns: repeat(9, minmax(80px, 1fr)); gap: 6px; padding: 8px; overflow-x: auto; scrollbar-width: thin; }
 .channel { display: block; min-width: 0; border: 0; border-radius: var(--radius); color: var(--color-text-secondary); background: none; }
 .channel:not(:disabled):hover { color: var(--color-text); }
 .thumbnail { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; overflow: hidden; background: var(--color-media); border-radius: var(--radius-sm); }

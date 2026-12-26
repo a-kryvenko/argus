@@ -1,13 +1,11 @@
 .section + .section { margin-top: var(--space-8); }
 .section h2 { font-size: var(--text-lg); font-weight: var(--weight-semibold); }
-.section > h2, .sectionHeading { margin-bottom: var(--space-3); }
-.sectionHeading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.section > h2 { margin-bottom: var(--space-3); }
 .outlook { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
 .drivers { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-3); }
 .outlook .more { margin-top: auto; padding-top: var(--space-2); }
 .more { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-link); font-size: var(--text-sm); }
 .more:hover { text-decoration: underline; }
-.sparkline { display: block; width: 100%; height: auto; aspect-ratio: 2; margin-top: auto; padding-top: var(--space-2); }
 @media (max-width: 1400px) {
   .drivers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

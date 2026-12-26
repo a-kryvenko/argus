@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { PageHeader } from '@/components/ui/Page';
 import { StatTile } from '@/components/ui/StatTile';
-import NowOutlook, { type EventForecast } from '@/components/NowOutlook';
+import type { EventForecast } from '@/components/NowHero';
+import NowOutlook from '@/components/NowOutlook';
 import { useGicOutlook } from '@/components/gic/useGicOutlook';
 import { useResource } from '@/hooks/useResource';
 import { DRAG_RISK, GIC_RISK } from '../navigation';
@@ -73,6 +74,6 @@ export default function ClientOverview() {
         {gic && <PowerLine />}
       </div>
     </section>}
-    <NowOutlook geomagnetic={geomagnetic} wind={wind} events={events} eventsNote="ENLIL arrival predictions" />
+    <NowOutlook geomagnetic={geomagnetic} wind={wind} events={events} />
   </>;
 }

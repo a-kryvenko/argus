@@ -1,11 +1,13 @@
 'use client';
-import NowOutlook from '../../../components/NowOutlook';
-import { PageHeader } from '../../../components/ui/Page';
+import { useMemo } from 'react';
+import NextDays from '../../../components/NextDays';
+import NowHero from '../../../components/NowHero';
 import { StatTile } from '../../../components/ui/StatTile';
-import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { formatMeasurement, formatShortTime } from '../../../forecast/format';
-import { conditionsSentence, geomagneticLevel } from '../../../forecast/spaceWeatherScale';
+import { remainingForecast } from '../../../forecast/layers';
+import { geomagneticLevel } from '../../../forecast/spaceWeatherScale';
 import { variables } from '../../../lib/variables';
+import { HOUR } from '../../../timeline/timeline';
 import type { DemoEventReport, DemoIssue } from '../_lib/replay';
 import styles from '../../../components/overview.module.css';
 
@@ -19,9 +21,8 @@ const drivers = [
   { key: 'dst', label: 'Dst index', unit: variables.dst.unit, note: 'Strongly negative values mark a storm' },
 ] as const;
 // The replay archive holds ENLIL arrival predictions only, so every event carries that source.
-// Releases are hourly: arrivals between the issue time and the simulated now have already happened.
-const enlilEvents = (report: DemoEventReport, now: number) => ({
-  issue_time: new Date(Math.max(Date.parse(report.issue_time), now)).toISOString(),
+const enlilEvents = (report: DemoEventReport) => ({
+  issue_time: report.issue_time,
   events: report.events.map(event => ({ ...event, source: 'DONKI/WSA-ENLIL' })),
 });
 
@@ -31,19 +32,19 @@ export default function DemoNow({ now, issue, loadFailed, href, eventDescription
 }) {
   const values = issue?.observations ?? {};
   const kp = values.kp?.value ?? null;
-  const level = kp == null ? null : geomagneticLevel(kp);
   const observedAt = values.v?.observed_at ?? values.kp?.observed_at;
   // A missing release for this hour is unavailable, not loading: the archive has no gaps to wait for.
-  const source = <T,>(data: T | null | undefined) => ({ data: data ?? null, error: issue && !data || loadFailed ? 'unavailable' : null });
+  const failed = !!issue || loadFailed;
+  const { geomagnetic, speed } = issue?.outlook ?? {};
+  const hour = Math.floor(now / HOUR) * HOUR;
+  const storm = useMemo(() => ({ data: geomagnetic && remainingForecast(geomagnetic, hour), failed }), [geomagnetic, hour, failed]);
+  const wind = useMemo(() => ({ data: speed && remainingForecast(speed, hour), failed }), [speed, hour, failed]);
   return <>
-    <PageHeader title="Space weather now"
-      badge={level && <StatusBadge tone={level.tone} large>{level.scale} · {level.label}</StatusBadge>}
-      description={conditionsSentence({ kp, speed: values.v?.value ?? null, bz: values.bs ? -values.bs.value : null })}
+    <NowHero now={now} href={href} storm={storm}
+      events={{ data: issue?.solar_events && enlilEvents(issue.solar_events), failed }}
+      measured={issue && { kp, speed: values.v?.value ?? null, bz: values.bs ? -values.bs.value : null }}
       status={observedAt ? `Observed ${formatShortTime(observedAt)}` : 'No observations at this hour'} />
-    <NowOutlook href={href}
-      geomagnetic={source(issue?.outlook?.geomagnetic)} wind={source(issue?.outlook?.speed)}
-      events={source(issue?.solar_events && enlilEvents(issue.solar_events, now))}
-      eventsNote={`ENLIL arrival predictions published before ${formatShortTime(new Date(now).toISOString())}`} />
+    <NextDays now={now} storm={storm} wind={wind} />
     <section className={styles.section} aria-labelledby="drivers-title">
       <h2 id="drivers-title">Current conditions</h2>
       <div className={styles.drivers}>{drivers.map(driver => {

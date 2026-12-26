@@ -11,6 +11,9 @@ type SummaryPoint = {
 export type Summary = Partial<Record<string, SummaryPoint | null>>;
 export type LiveSnapshot = QueryResult<Summary> & { now?: number };
 
+/** What the overview pages show. They share one request, so its order must not differ between them. */
+export const OVERVIEW_KEYS = ['v', 'n', 'bz', 'bt', 'kp', 'dst', 'f10_7'];
+
 const geomagneticDelays: Record<string, number> = { kp: 4, ap: 4, dst: 2 };
 const dailyFlux = ['f10_7', 's10', 'm10', 'y10'];
 

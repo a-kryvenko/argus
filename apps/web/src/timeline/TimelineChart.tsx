@@ -185,12 +185,16 @@ export default function TimelineChart({ label, window, height, data, marks, valu
 }
 
 /** The time axis above one chart or a stack of charts. */
-export function TimelineAxis({ window, hover, onHover }: { window: TimeWindow } & Pick<PointerProps, 'hover' | 'onHover'>) {
+export function TimelineAxis({ window, measured = true, hover, onHover }: {
+  window: TimeWindow;
+  /** Off when the charts below hold no measurements. */
+  measured?: boolean;
+} & Pick<PointerProps, 'hover' | 'onHover'>) {
   const [element, width] = useWidth<SVGSVGElement>();
   const now = timeToX(window.now, window, width), right = width - PLOT_RIGHT;
   const tag = hover === undefined ? 0 : Math.min(width - 164, Math.max(0, timeToX(hover, window, width) - 82));
   return <svg ref={element} className={styles.chart} height={46} aria-hidden="true" {...pointerHandlers({ onHover }, window, width)}>
-    {hover === undefined && now - PLOT_LEFT > 70 && <text className={styles.tick} x={now - 8} y={16} textAnchor="end">Measured</text>}
+    {measured && hover === undefined && now - PLOT_LEFT > 70 && <text className={styles.tick} x={now - 8} y={16} textAnchor="end">Measured</text>}
     {hover === undefined && right - now > 60 && <text className={styles.tick} x={now + 8} y={16}>Forecast</text>}
     {timeTicks(window, width, 64).map(time => {
       const x = timeToX(time, window, width);

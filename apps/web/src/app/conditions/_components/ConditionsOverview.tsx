@@ -1,20 +1,19 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
+import { FORECAST_REFRESH_MS } from '@/components/variableView';
 import { Page, PageAction, PageFooter, PageHeader } from '@/components/ui/Page';
 import { useClock } from '@/hooks/useClock';
 import { useLiveQuery } from '@/hooks/useLiveQuery';
 import { useObservationHistory } from '@/hooks/useObservationHistory';
-import type { Summary } from '@/observations/observations';
+import { OVERVIEW_KEYS, type Summary } from '@/observations/observations';
 import PeriodControls from '@/timeline/PeriodControls';
 import { timeWindow } from '@/timeline/timeline';
 import { ChanceLegend, legend, TimelineAxis, TimelineLegend } from '@/timeline/TimelineChart';
 import { usePointerTime } from '@/timeline/usePointerTime';
 import EventsRow, { visibleCmes, type EventRelease } from './EventsRow';
-import ProductRows, { FORECAST_REFRESH_MS, type RowContext } from './ProductRows';
+import ProductRows, { type RowContext } from './ProductRows';
 import styles from './conditions.module.css';
-
-const observed = ['v', 'n', 'bz', 'bt', 'kp', 'dst', 'f10_7'];
 
 /** Everything measured and expected on one time axis, from the Sun to Earth. */
 export default function ConditionsOverview() {
@@ -23,8 +22,8 @@ export default function ConditionsOverview() {
   const [nextHours, setNextHours] = useState(24);
   const window = useMemo(() => now === undefined ? undefined : timeWindow(now, pastHours, nextHours), [now, pastHours, nextHours]);
   const [hover, setHover] = usePointerTime(window);
-  const snapshot = useLiveQuery<Summary>(`/observations?observations=${observed.join(',')}`);
-  const history = useObservationHistory(observed, pastHours, now);
+  const snapshot = useLiveQuery<Summary>(`/observations?observations=${OVERVIEW_KEYS.join(',')}`);
+  const history = useObservationHistory(OVERVIEW_KEYS, pastHours, now);
   const events = useLiveQuery<EventRelease>('/forecasts/solar-wind-events', undefined, FORECAST_REFRESH_MS);
   const cmes = useMemo(() => events.data && window ? visibleCmes(events.data.events, window) : [], [events.data, window]);
   const marks = useMemo(() => ({ arrivals: cmes.map(event => Date.parse(event.arrival_at!)) }), [cmes]);

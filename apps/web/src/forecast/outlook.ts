@@ -25,6 +25,42 @@ export function peakMedian(forecast: Forecast, key: string, direction: 'highest'
   return peak;
 }
 
+const HOUR = 3_600_000;
+
+/** Releases are hourly; one older than this means newer ones are missing. */
+export const isOverdue = (forecast: Forecast, now: number) => now - Date.parse(forecast.issue_time) > 3 * HOUR;
+
+/** What a release says about one UTC day. `from` is later than `start` only for the day in progress. */
+export type DayOutlook = {
+  start: number; from: number;
+  storm: PeakChance | null;
+  wind: PeakValue | null;
+  /** The last prediction, when it comes before the end of the day. */
+  stormUntil: string | null;
+  windUntil: string | null;
+};
+
+/** The four UTC days starting with the one in progress. Days beyond a release have no peak. */
+export function dayOutlooks(geomagnetic: Forecast | null | undefined, wind: Forecast | null | undefined, hour: number): DayOutlook[] {
+  const today = Math.floor(hour / (24 * HOUR)) * 24 * HOUR;
+  return [0, 1, 2, 3].map(index => {
+    const start = today + index * 24 * HOUR, from = Math.max(hour, start), to = start + 24 * HOUR;
+    const within = (forecast: Forecast) => ({ ...forecast, predictions: forecast.predictions.filter(point => {
+      const time = Date.parse(point.valid_time);
+      return time >= from && time < to;
+    }) });
+    const until = (forecast: Forecast | null | undefined) => {
+      const last = forecast?.predictions.at(-1)?.valid_time;
+      return last && Date.parse(last) < to - HOUR ? new Date(last).toISOString() : null;
+    };
+    const storms = geomagnetic && within(geomagnetic), winds = wind && within(wind);
+    return {
+      start, from, storm: storms ? peakChance(storms, 'kp', 5) : null, wind: winds ? peakMedian(winds, 'v') : null,
+      stormUntil: until(storms), windUntil: until(winds),
+    };
+  });
+}
+
 /** What a product's one-line outlook reports: an extreme of the median, or the peak chance of a threshold. */
 export type HeadlineRule =
   | { key: string; kind: 'highest' | 'lowest'; unit: string; prefix?: string }

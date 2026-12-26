@@ -23,5 +23,5 @@ def test_readiness_checks_storage_and_returns_503_on_failure(monkeypatch, availa
         assert 'password' not in result.value.detail
     statement = str(db.execute.call_args.args[0])
     for table in ('dashboard_user', 'dashboard_group', 'dashboard_membership',
-                  'dashboard_session', 'dashboard_login_attempt'):
+                  'dashboard_session', 'dashboard_login_attempt', 'dashboard_email_token'):
         assert table in statement

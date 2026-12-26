@@ -25,6 +25,9 @@ LOGIN_LIMIT = 10
 LOGIN_WINDOW = timedelta(minutes=15)
 REGISTRATION_LIMIT = 5
 REGISTRATION_WINDOW = timedelta(hours=1)
+MAIL_LIMIT = 5
+MAIL_WINDOW = timedelta(hours=1)
+ATTEMPT_RETENTION = max(LOGIN_WINDOW, REGISTRATION_WINDOW, MAIL_WINDOW)
 DRAG_RISK = 'drag_risk.access'
 GIC_RISK = 'gic_risk.access'
 _PASSWORD_WORKERS = CapacityLimiter(2)
@@ -101,8 +104,8 @@ async def reserve_attempt(
         ),
     })
     count, slot = (await db.execute(stmt.returning(LoginAttempt.count, LoginAttempt.window))).one()
-    # Sign-ins and registrations share the table, so rows are kept for the longer window.
-    stale = (select(LoginAttempt.key).where(LoginAttempt.window < window - REGISTRATION_WINDOW)
+    # Every kind of attempt shares the table, so rows are kept for the longest window.
+    stale = (select(LoginAttempt.key).where(LoginAttempt.window < window - ATTEMPT_RETENTION)
              .order_by(LoginAttempt.window).limit(100).with_for_update(skip_locked=True))
     await db.execute(delete(LoginAttempt).where(LoginAttempt.key.in_(stale)).execution_options(synchronize_session=False))
     return count, slot
@@ -124,13 +127,22 @@ async def limit_password_attempts(db: AsyncSession, username: str):
                          message='Too many sign-in attempts. Try again in 15 minutes.')
 
 
-async def limit_registrations(db: AsyncSession, request: Request):
+def visitor_network(request: Request) -> str:
     # nginx always replaces X-Real-IP with the visitor's address.
     address = ip_address(request.headers.get('x-real-ip') or request.client.host)
     # One IPv6 subscriber usually holds a whole /64 network.
-    source = ip_network((address, 64), strict=False) if isinstance(address, IPv6Address) else address
-    await limit_attempts(db, f'register:{source}', limit=REGISTRATION_LIMIT, length=REGISTRATION_WINDOW,
+    return str(ip_network((address, 64), strict=False) if isinstance(address, IPv6Address) else address)
+
+
+async def limit_registrations(db: AsyncSession, request: Request):
+    await limit_attempts(db, f'register:{visitor_network(request)}', limit=REGISTRATION_LIMIT, length=REGISTRATION_WINDOW,
                          message='Too many registrations from your network. Try again in an hour.')
+
+
+async def limit_mail(db: AsyncSession, source: str):
+    """Limit the messages one source, such as an account or an address, can cause."""
+    await limit_attempts(db, f'mail:{source}', limit=MAIL_LIMIT, length=MAIL_WINDOW,
+                         message='Too many emails requested. Try again in an hour.')
 
 
 async def prune_expired_sessions(db: AsyncSession, now: datetime):

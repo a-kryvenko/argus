@@ -72,9 +72,11 @@ export default function Settings() {
   if (!user) return null;
 
   async function update(values: FormData, field: "email" | "password") {
-    setUser(await dashboardRequest<User>("/me", "PATCH", {
+    const updated = await dashboardRequest<User>("/me", "PATCH", {
       current_password: values.get("current_password"), [field]: values.get(field),
-    }));
+    });
+    setUser(updated);
+    return updated;
   }
   function leave(path: string) {
     setUser(null);
@@ -84,9 +86,16 @@ export default function Settings() {
   return <>
     <PageHeader title="Settings" description={<>Signed in as {user.username}.</>} />
     <Section title="Email" description={user.email
-      ? <>{user.email} · {user.email_verified ? "confirmed" : "not confirmed yet; we will offer confirmation by email later"}</>
-      : "No email yet. You will need one for notifications."}>
-      <ChangeForm action="Save email" save={async values => { await update(values, "email"); return "Email saved."; }}>
+      ? <>{user.email} · {user.email_verified ? "confirmed" : "not confirmed yet"}</>
+      : "No email yet. You will need one to reset a forgotten password."}>
+      {user.email && !user.email_verified && <ChangeForm action="Send confirmation email" save={async () => {
+        await dashboardRequest("/me/send-confirmation", "POST");
+        return `We sent a link to ${user.email}. It works for 3 days.`;
+      }} />}
+      <ChangeForm action="Save email" save={async values => {
+        const { email } = await update(values, "email");
+        return email === user.email ? "This is already your email." : "Email saved. Open the link we sent to confirm it.";
+      }}>
         <Field label="New email" name="email" type="email" autoComplete="email" maxLength={254} {...fullEmail} />
         <CurrentPassword />
       </ChangeForm>

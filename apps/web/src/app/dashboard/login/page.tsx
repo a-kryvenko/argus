@@ -6,7 +6,6 @@ import { ArrowRight, Loader2, LockKeyhole } from "lucide-react";
 import { Button } from "@/app/dashboard/_components/ui/button";
 import { Input } from "@/app/dashboard/_components/ui/input";
 import { Label } from "@/app/dashboard/_components/ui/label";
-import { contactEmail } from "@/contact";
 import { Message } from "../_components/presentation";
 import { dashboardRequest, useSetSession, type User } from "../session";
 
@@ -74,7 +73,7 @@ export default function Login() {
                   {!busy && <ArrowRight className="ml-2 size-4" />}
                 </Button>
               </form>
-        <p className="mt-6 text-xs leading-relaxed text-muted-foreground">No account? <Link className="text-primary underline" href="/dashboard/register">Create a free one</Link> or <Link className="text-primary underline" href="/access">request client access</Link>. Forgot your password? <a className="text-primary underline" href={`mailto:${contactEmail}`}>Contact us</a>.</p>
+        <p className="mt-6 text-xs leading-relaxed text-muted-foreground">No account? <Link className="text-primary underline" href="/dashboard/register">Create a free one</Link> or <Link className="text-primary underline" href="/access">request client access</Link>. Forgot your password? <Link className="text-primary underline" href="/dashboard/reset-password">Reset it</Link>.</p>
       </div>
     </main>
   );

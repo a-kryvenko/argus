@@ -69,12 +69,24 @@ def test_an_unavailable_check_creates_nothing(client, reply):
 
 def test_foreign_origins_cannot_register_or_change_accounts(client):
     headers = {'Origin': 'https://evil.example'}
-    for path in ('register', 'me/sign-out-everywhere', 'me/delete'):
+    for path in ('register', 'me/sign-out-everywhere', 'me/delete', 'me/send-confirmation', 'me/confirm-email',
+                 'password-reset', 'password-reset/confirm'):
         assert client.post(f'/api/v1/dashboard/{path}', json=BODY, headers=headers).status_code == 403
     assert client.patch('/api/v1/dashboard/me', json={}, headers=headers).status_code == 403
 
 
-@pytest.mark.parametrize('email', ['plain', 'a@b', 'a b@example.com', 'a@example.com\n', 'я@example.com', 'a@' + 'b' * 250 + '.com'])
+@pytest.mark.parametrize('missing', ['SMTP_HOST', 'MAIL_FROM'])
+def test_password_reset_is_unavailable_without_mail_settings(client, monkeypatch, missing):
+    monkeypatch.setenv('SMTP_HOST', 'smtp.test')
+    monkeypatch.setenv('MAIL_FROM', 'noreply@example.com')
+    monkeypatch.setenv(missing, '')
+    response = client.post('/api/v1/dashboard/password-reset', json={'email': 'visitor@example.com'})
+    assert response.status_code == 503
+    assert response.json()['error']['message'] == 'We cannot send email right now. Try again later.'
+
+
+@pytest.mark.parametrize('email', ['plain', 'a@b', 'a b@example.com', 'a@example.com\n', 'я@example.com', 'a@' + 'b' * 250 + '.com',
+                                   '=?utf-8?q?victim?=@example.com', '=?utf-8?q?a=0ab?=@example.com'])
 def test_invalid_emails_are_rejected(email):
     with pytest.raises(ValidationError):
         Registration(**{**BODY, 'email': email})

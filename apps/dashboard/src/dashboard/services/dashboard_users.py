@@ -8,7 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dashboard.db.models.dashboard import Group, Membership, Session, User
+from dashboard.db.models.dashboard import EmailToken, Group, Membership, Session, User
 from dashboard.schemas.dashboard import UserCreate, UserUpdate
 from dashboard.services.authentication import (
     COOKIE,
@@ -29,6 +29,8 @@ FREE = 'free'
 EMAIL_TAKEN = 'An account with this email already exists'
 WRONG_PASSWORD = 'Current password is incorrect'
 MANAGE_USERS = 'users.manage'
+# The purpose of an email link that sets a new password.
+RESET = 'reset'
 
 
 async def authorize_user_change(db: AsyncSession, token: str | None) -> Principal:
@@ -161,8 +163,6 @@ async def lock_own_account(db: AsyncSession, token: str | None, principal: Princ
 
 
 async def change_email(db: AsyncSession, user: User, email: str):
-    if email == user.email:
-        return
     # A self-registered account keeps signing in with its email.
     if user.username == user.email:
         user.username = email
@@ -195,4 +195,6 @@ async def reset_password(db: AsyncSession, username: str, password: str):
 
 
 async def revoke_sessions(db: AsyncSession, user_id: int):
+    """Sign the user out everywhere and void a pending password reset."""
     await db.execute(delete(Session).where(Session.user_id == user_id))
+    await db.execute(delete(EmailToken).where(EmailToken.user_id == user_id, EmailToken.purpose == RESET))

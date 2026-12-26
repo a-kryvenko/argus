@@ -21,6 +21,7 @@ Put local credentials and overrides in `.env.local`.
 | `OBSERVATIONS_SERVICE_TOKEN`, `FORECASTS_SERVICE_TOKEN`, `INTELLIGENCE_SERVICE_TOKEN` | Three distinct, nonempty tokens |
 | `DASHBOARD_ORIGINS`, `DASHBOARD_COOKIE_SECURE` | `http://argus.local`, `false` |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | [Test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) `1x00000000000000000000AA`, `1x0000000000000000000000000000000AA` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `MAIL_FROM` | `mailpit`, `1025`, `false`, `noreply@argus.local`. Read the mail at <http://127.0.0.1:8025>. |
 | `S3_ENDPOINT_URL`, `S3_PUBLIC_BASE_URL` | `http://storage:8333`, `http://argus.local:8333/argus-public` |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | `clio-dev` credentials from [SeaweedFS](.docker/seaweedfs/s3.json) |
 | `S3_READ_ACCESS_KEY_ID`, `S3_READ_SECRET_ACCESS_KEY` | `models-dev` credentials from the same file |
@@ -57,6 +58,10 @@ Open [Argus](http://argus.local). SeaweedFS creates `argus-private` and
   credentials and the `www_postgres_data` volume.
 - Create a Cloudflare Turnstile widget for the hostname and set `TURNSTILE_SITE_KEY`
   and `TURNSTILE_SECRET_KEY`. Registration stays closed without both.
+- Verify the sender domain in Resend, then set `SMTP_HOST=smtp.resend.com`,
+  `SMTP_USER=resend`, `SMTP_PASSWORD` to an API key, `MAIL_FROM` and `MAIL_REPLY_TO`.
+  Use `SMTP_PORT=2465` where the host blocks 465. No mail is sent without
+  `SMTP_HOST` and `MAIL_FROM`.
 - Configure production S3 endpoints, public URL and separate writer and reader
   keys. Prophet workers need list and delete access under
   `argus-private/prophet/forecasts/`. Set the Loki, Prometheus and monitoring

@@ -96,7 +96,7 @@ case "${1:-help}" in
     "$root/argus" db migrate
 
     if [[ "$mode" == dev ]]; then
-      "$root/argus" compose up -d --wait storage
+      "$root/argus" compose up -d --wait storage mailpit
     fi
 
     "$root/argus" compose up -d --wait ouroboros clio-worker prophet-worker intelligence-worker

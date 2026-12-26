@@ -11,6 +11,8 @@ const pageTitles: Record<string, string> = {
   '/conditions/solar-events': 'Solar events',
   '/dashboard/login': 'Sign in',
   '/dashboard/register': 'Create account',
+  '/dashboard/reset-password': 'Reset password',
+  '/dashboard/confirm-email': 'Confirm email',
   '/access': 'Client access',
   '/help': 'Methodology',
   '/terms-of-service': 'Terms of service',

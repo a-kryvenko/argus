@@ -58,7 +58,9 @@ export default function Register() {
         {closed ? <Message>{closed}</Message> : !siteKey ? <Pending /> : <form className="space-y-5" onSubmit={submit}>
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
-            <Input id="email" name="email" type="email" autoComplete="username" required maxLength={254} {...fullEmail} className="h-10" />
+            <Input id="email" name="email" type="email" autoComplete="username" required maxLength={254} {...fullEmail}
+              aria-describedby="email-hint" className="h-10" />
+            <p id="email-hint" className="text-xs text-muted-foreground">We will send a link to confirm it.</p>
           </div>
           <div className="space-y-2">
             <Label htmlFor="password">Password</Label>
@@ -74,7 +76,7 @@ export default function Register() {
           </Button>
         </form>}
         <p className="mt-6 text-xs leading-relaxed text-muted-foreground">By creating an account you accept the <Link className="text-primary underline" href="/terms-of-service">Terms of service</Link>. You can delete it at any time in Settings.</p>
-        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Already registered? <Link className="text-primary underline" href="/dashboard/login">Sign in</Link></p>
+        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Already registered? <Link className="text-primary underline" href="/dashboard/login">Sign in</Link> or <Link className="text-primary underline" href="/dashboard/reset-password">reset your password</Link>.</p>
       </div>
     </main>
   );

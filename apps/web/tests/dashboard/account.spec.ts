@@ -25,7 +25,9 @@ async function mockAccount(page: Page, initial: typeof visitor | null) {
       state.user = null;
       return succeed({ done: true });
     }
-    if (path === '/dashboard/me' || path === '/dashboard/register') {
+    if (path === '/dashboard/me/send-confirmation' || path.startsWith('/dashboard/password-reset')) return succeed({ done: true });
+    if (path === '/dashboard/me/confirm-email' && state.user) state.user = { ...state.user, email_verified: true };
+    if (['/dashboard/me', '/dashboard/register', '/dashboard/me/confirm-email'].includes(path)) {
       if (!state.user) return fail({ status: 401, message: 'Please sign in' });
       if (request.method() === 'PATCH') {
         const { email } = request.postDataJSON();
@@ -118,7 +120,7 @@ test('settings change the email and the password with the current password', asy
   await expect(email.getByRole('alert')).toHaveText('Current password is incorrect');
   await email.getByLabel('Current password').fill('long-enough-password');
   await email.getByRole('button', { name: 'Save email' }).click();
-  await expect(email.getByRole('status')).toHaveText('Email saved.');
+  await expect(email.getByRole('status')).toHaveText('Email saved. Open the link we sent to confirm it.');
   await expect(email).toContainText('new@example.com · not confirmed yet');
   await expect(page.getByRole('button', { name: 'Account menu' })).toContainText('new@example.com');
 
@@ -129,6 +131,105 @@ test('settings change the email and the password with the current password', asy
   await expect(password.getByRole('status')).toHaveText('Password changed.');
   await expect(password.getByLabel('Current password')).toHaveValue('');
   expect(state.writes.at(-1)).toEqual({ path: '/dashboard/me', body: { current_password: 'long-enough-password', password: 'another-long-password' } });
+});
+
+test('an unconfirmed email can get a new confirmation link', async ({ page }) => {
+  const state = await mockAccount(page, visitor);
+  await page.goto('/dashboard/settings');
+  const email = section(page, 'Email');
+  const send = email.getByRole('button', { name: 'Send confirmation email' });
+  state.failures['/dashboard/me/send-confirmation'] = { status: 503, message: 'We cannot send email right now. Try again later.' };
+  await send.click();
+  await expect(email.getByRole('alert')).toHaveText('We cannot send email right now. Try again later.');
+  await send.click();
+  await expect(email.getByRole('status')).toHaveText('We sent a link to visitor@example.com. It works for 3 days.');
+
+  state.user = { ...visitor, email_verified: true };
+  await page.reload();
+  await expect(email).toContainText('visitor@example.com · confirmed');
+  await expect(send).toHaveCount(0);
+});
+
+test('an emailed link confirms the email after a click', async ({ page }) => {
+  const state = await mockAccount(page, null);
+  await page.goto('/dashboard/confirm-email#secret');
+  const card = page.locator('.dashboard');
+  const confirm = page.getByRole('button', { name: 'Confirm email' });
+  await expect(confirm).toBeVisible();
+  // Mail scanners open links, so opening one must change nothing.
+  expect(state.writes).toEqual([]);
+  await confirm.click();
+  await expect(card.getByRole('alert')).toHaveText('Sign in to the account with this email first, then open the link again.');
+
+  state.user = visitor;
+  state.failures['/dashboard/me/confirm-email'] = { status: 400, message: 'This link is no longer valid. Request a new one.' };
+  await confirm.click();
+  await expect(card.getByRole('alert')).toHaveText('This link is no longer valid. Request a new one.');
+  await confirm.click();
+  await expect(card.getByRole('status')).toHaveText('visitor@example.com is confirmed.');
+  await expectAccessible(page);
+  await captureScreenshot(page, { path: '/tmp/argus-confirm-email.png' });
+  expect(state.writes.at(-1)).toEqual({ path: '/dashboard/me/confirm-email', body: { token: 'secret' } });
+  await page.getByRole('link', { name: 'Open the dashboard' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+});
+
+test('a forgotten password is reset through an emailed link', async ({ page }) => {
+  const state = await mockAccount(page, null);
+  await page.goto('/dashboard/login');
+  await page.getByRole('link', { name: 'Reset it' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Reset your password' })).toBeVisible();
+  await captureScreenshot(page, { path: '/tmp/argus-reset-request.png' });
+  await page.getByLabel('Email').fill('visitor@example.com');
+  await page.getByRole('button', { name: 'Send the link' }).click();
+  const card = page.locator('.dashboard');
+  await expect(card.getByRole('status')).toContainText('If an account uses this email, the link is on its way.');
+
+  await page.goto('/dashboard/reset-password#old');
+  await expect(page.getByRole('heading', { level: 1, name: 'Choose a new password' })).toBeVisible();
+  await expectAccessible(page);
+  await captureScreenshot(page, { path: '/tmp/argus-reset-password.png' });
+  state.failures['/dashboard/password-reset/confirm'] = { status: 400, message: 'This link is no longer valid. Request a new one.' };
+  await page.getByLabel('New password').fill('another-long-password');
+  await page.getByRole('button', { name: 'Change password' }).click();
+  await expect(card.getByRole('alert')).toHaveText('This link is no longer valid. Request a new one.');
+  await page.getByRole('link', { name: 'Request a new one' }).click();
+  await expect(page.getByLabel('Email')).toBeVisible();
+
+  await page.goto('/dashboard/reset-password#new');
+  await page.getByLabel('New password').fill('another-long-password');
+  await page.getByRole('button', { name: 'Change password' }).click();
+  await expect(card.getByRole('status')).toHaveText('Password changed. Sign in');
+  expect(state.writes).toEqual([
+    { path: '/dashboard/password-reset', body: { email: 'visitor@example.com' } },
+    { path: '/dashboard/password-reset/confirm', body: { token: 'old', password: 'another-long-password' } },
+    { path: '/dashboard/password-reset/confirm', body: { token: 'new', password: 'another-long-password' } },
+  ]);
+  await card.getByRole('status').getByRole('link', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL('/dashboard/login');
+});
+
+test('the skip link keeps the emailed link', async ({ page }) => {
+  const state = await mockAccount(page, null);
+  const skip = page.getByRole('link', { name: 'Skip to reset password' });
+  await page.goto('/dashboard/reset-password');
+  await expect(page.getByLabel('Email')).toBeVisible();
+  await skip.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#content$/);
+  await expect(page.getByLabel('Email')).toBeVisible();
+
+  await page.goto('/dashboard/reset-password#secret');
+  await page.getByLabel('New password').fill('another-long-password');
+  await skip.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#content$/);
+  await expect(page.getByLabel('New password')).toHaveValue('another-long-password');
+  await page.getByRole('button', { name: 'Change password' }).click();
+  await expect(page.locator('.dashboard').getByRole('status')).toHaveText('Password changed. Sign in');
+  expect(state.writes).toEqual([
+    { path: '/dashboard/password-reset/confirm', body: { token: 'secret', password: 'another-long-password' } },
+  ]);
 });
 
 test('signing out everywhere returns to sign-in', async ({ page }) => {

@@ -121,6 +121,14 @@ x-dashboard: &dashboard
     TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
     TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
 
+    SMTP_HOST: ${SMTP_HOST:-}
+    SMTP_PORT: ${SMTP_PORT:-465}
+    SMTP_TLS: ${SMTP_TLS:-true}
+    SMTP_USER: ${SMTP_USER:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    MAIL_FROM: ${MAIL_FROM:-}
+    MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
+
     <<: *upstream-environment
 
   volumes:

@@ -4,7 +4,16 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validat
 
 # The address syntax browsers accept in email inputs, with a required top-level domain.
 EMAIL_PATTERN = r"^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+$"
-Email = Annotated[str, Field(max_length=254, pattern=EMAIL_PATTERN), AfterValidator(str.lower)]
+
+
+def normalize_email(value: str) -> str:
+    # Mail headers decode "=?utf-8?q?name?=" into another address.
+    if '=?' in value:
+        raise ValueError('Unsupported email address')
+    return value.lower()
+
+
+Email = Annotated[str, Field(max_length=254, pattern=EMAIL_PATTERN), AfterValidator(normalize_email)]
 NewPassword = Annotated[str, Field(min_length=12, max_length=256)]
 
 
@@ -37,6 +46,18 @@ class Registration(BaseModel):
     email: Email
     password: NewPassword
     turnstile_token: str = Field(min_length=1, max_length=2048)
+
+
+class PasswordResetRequest(BaseModel):
+    email: Email
+
+
+class EmailLink(BaseModel):
+    token: str = Field(min_length=1, max_length=100)
+
+
+class PasswordReset(EmailLink):
+    password: NewPassword
 
 
 class PasswordConfirmation(BaseModel):

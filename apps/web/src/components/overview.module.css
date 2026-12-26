@@ -8,7 +8,7 @@
 .more { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-link); font-size: var(--text-sm); }
 .more:hover { text-decoration: underline; }
 .sparkline { display: block; width: 100%; height: auto; aspect-ratio: 2; margin-top: auto; padding-top: var(--space-2); }
-@media (max-width: 1350px) {
+@media (max-width: 1400px) {
   .drivers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 /* The three outlook tiles go from one row straight to one column, never 2 + 1. */

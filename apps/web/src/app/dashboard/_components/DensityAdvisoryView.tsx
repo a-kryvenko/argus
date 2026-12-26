@@ -9,11 +9,12 @@ import { EmptyState, Message } from './presentation';
 import { PageHeader } from '@/components/ui/Page';
 import { utc, spacecraftStatus, attentionLabel, statusLabel, type DensityItem, type DensityProfile, type DensityProfileInput, type DensityRun, type DensityRunSummary, type DensityEventPage } from './density-advisory';
 import TableScroll from '@/components/ui/TableScroll';
+import { chartColor } from '@/components/chartTheme';
 
 const endpoint = '/dashboard/density-advisory';
 const problem = (e: unknown) => e instanceof Error ? e.message : 'Density advisory is unavailable.';
 const density = (v: number | null | undefined) => v == null ? '—' : `${v.toExponential(3)} kg/m³`;
-const inputClass = 'w-full rounded-md border bg-background p-2 text-sm';
+const inputClass = 'w-full rounded-md border border-input bg-card p-2 text-sm';
 
 function Editor({ profile, save, cancel, busy }: { profile: DensityProfile | null; save: (body: DensityProfileInput) => Promise<void>; cancel: () => void; busy: boolean }) {
   const [name, setName] = useState(profile?.name ?? '');
@@ -78,16 +79,16 @@ function RunDetails({ run }: { run: DensityRun }) {
       <ResponsiveContainer width="100%" height="100%"><ScatterChart margin={{ top: 15, right: 20, bottom: 20, left: 5 }}>
         <CartesianGrid strokeDasharray="3 3" /><XAxis type="number" dataKey="time" domain={[Date.parse(a.samples[0]?.time ?? a.computed_at), Date.parse(a.samples.at(-1)?.time ?? a.computed_at)]} tickFormatter={v => new Date(v).toISOString().slice(11, 16)} name="UTC" />
         <YAxis type="number" dataKey="ratio" name="Density / reference" /><Tooltip labelFormatter={v => utc(new Date(Number(v)).toISOString())} />
-        <ReferenceLine y={run.profile_snapshot.policy.review_ratio} stroke="var(--color-status-watch)" label="Review" />
-        <ReferenceLine y={run.profile_snapshot.policy.high_ratio} stroke="var(--color-status-severe)" label="High" />
-        {watches.map((w, i) => w.start === w.end ? <ReferenceLine key={i} x={Date.parse(w.start)} stroke="var(--color-chart-4)" label="CME" /> : <ReferenceArea key={i} x1={Date.parse(w.start)} x2={Date.parse(w.end)} fill="var(--color-chart-4)" fillOpacity={0.15} />)}
+        <ReferenceLine y={run.profile_snapshot.policy.review_ratio} stroke="var(--color-status-watch)" label={{ value: 'Review', fill: chartColor.label }} />
+        <ReferenceLine y={run.profile_snapshot.policy.high_ratio} stroke="var(--color-status-severe)" label={{ value: 'High', fill: chartColor.label }} />
+        {watches.map((w, i) => w.start === w.end ? <ReferenceLine key={i} x={Date.parse(w.start)} stroke="var(--color-chart-4)" label={{ value: 'CME', fill: chartColor.label }} /> : <ReferenceArea key={i} x1={Date.parse(w.start)} x2={Date.parse(w.end)} fill="var(--color-chart-4)" fillOpacity={0.15} />)}
         <Scatter data={points} fill="var(--color-chart-1)" isAnimationActive={false} />
       </ScatterChart></ResponsiveContainer>
     </div>
     <p className="text-xs text-muted-foreground">{orbit ? "Dots show the largest density ratio across the orbital envelope at each forecast time. They do not show spacecraft position or exposure. Purple marks show separate CME arrival context." : "Dots are forecast values at supplied samples, not observations. Purple marks show separate CME arrival context. No continuous trajectory or sub-sample crossing is inferred."}</p>
     <h3 className="font-semibold">Attention intervals and reasons</h3>
     {!a.intervals.length && <p>No attention interval identified in this snapshot. Check data coverage and reference availability.</p>}
-    <ol className="space-y-3">{a.intervals.map((w, i) => <li key={i} className="rounded border p-3 text-sm">
+    <ol className="space-y-3">{a.intervals.map((w, i) => <li key={i} className="rounded-lg border p-3 text-sm">
       <p className="font-medium">{attentionLabel[w.attention]} · {utc(w.start)}{w.end !== w.start && ` — ${utc(w.end)}`}</p>
       <p>Peak density: {density(w.peak_density_kg_m3)} · peak ratio: {w.peak_ratio?.toFixed(2) ?? '—'} · {orbit ? 'forecast steps' : 'trajectory samples'}: {w.sample_count}</p>
       {w.sample_count > 0 && <p>{orbit ? 'Warning forecast steps span' : 'Warning samples span'} {w.sampled_duration_minutes ?? 0} minutes; {orbit ? 'spacecraft exposure is not established.' : 'continuous exposure between samples is not established.'}</p>}
@@ -209,7 +210,7 @@ export default function DensityAdvisoryView() {
     </div>}
     <Card className="space-y-3 p-5"><h2 className="text-lg font-semibold">Density advisory journal</h2><p className="text-sm text-muted-foreground">Attention and data-status changes; each entry opens its immutable source forecast.</p>
       {!events.items.length && <p>No recorded changes.</p>}
-      <ul className="space-y-3">{events.items.map(e => <li key={e.id} className="rounded border p-3 text-sm"><p>{utc(e.detected_at)} · {e.message}</p><div className="mt-2 flex gap-2">
+      <ul className="space-y-3">{events.items.map(e => <li key={e.id} className="rounded-lg border p-3 text-sm"><p>{utc(e.detected_at)} · {e.message}</p><div className="mt-2 flex gap-2">
         <Button variant="outline" disabled={busy} onClick={() => void action(() => open(e.profile_id, e.run_id))}>Open source forecast</Button>
         {e.acknowledged_at ? <span>Reviewed {utc(e.acknowledged_at)}</span> : <Button variant="outline" disabled={busy} onClick={() => void action(() => apiRequest(`${endpoint}/events/${e.id}/ack`, { method: 'POST' }))}>Mark reviewed</Button>}
       </div></li>)}</ul>

@@ -38,7 +38,7 @@ const screeningThreshold = 100;
 const rateFormat = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });
 const number = (value: number | null) => value === null ? '—' : rateFormat.format(value);
 const statusLabel = { fresh: 'Reporting', stale: 'Delayed', unavailable: 'Unavailable' };
-const statusColor = { fresh: 'text-emerald-300', stale: 'text-amber-300', unavailable: 'text-slate-400' };
+const statusColor = { fresh: 'text-status-ok', stale: 'text-status-watch', unavailable: 'text-muted-foreground' };
 
 function StationHistory({ station, generatedAt }: { station: Station; generatedAt: string }) {
   if (!station.series.length) {
@@ -87,7 +87,7 @@ export default function GicRiskView({ endpoint }: { endpoint: GicEndpoint }) {
         </Card>
         <Card className="space-y-1.5 p-4 shadow-none">
           <dt className="text-xs text-muted-foreground">Stations at or above {screeningThreshold} nT/min</dt>
-          <dd className={cn('text-2xl font-semibold tabular-nums', aboveThreshold.length > 0 && 'text-amber-300')}>
+          <dd className={cn('text-2xl font-semibold tabular-nums', aboveThreshold.length > 0 && 'text-status-watch')}>
             {recentPeaks.length ? aboveThreshold.length : '—'} <span className="text-sm font-normal text-muted-foreground">{recentPeaks.length > 0 && `/ ${recentPeaks.length}`}</span>
           </dd>
           <dd className="text-xs text-muted-foreground">30-minute screening window</dd>
@@ -137,7 +137,7 @@ export default function GicRiskView({ endpoint }: { endpoint: GicEndpoint }) {
               <TableCell className="hidden lg:table-cell">{station.country}</TableCell>
               <TableCell className={cn('hidden whitespace-nowrap text-xs lg:table-cell', statusColor[station.status])}>{statusLabel[station.status]}</TableCell>
               <TableCell className="text-right tabular-nums">{number(station.current_nt_per_min)}</TableCell>
-              <TableCell className={cn('pr-4 text-right tabular-nums sm:pr-5 lg:pr-2', (station.peak_30m_nt_per_min ?? 0) >= screeningThreshold && 'font-medium text-amber-300')}>
+              <TableCell className={cn('pr-4 text-right tabular-nums sm:pr-5 lg:pr-2', (station.peak_30m_nt_per_min ?? 0) >= screeningThreshold && 'font-medium text-status-watch')}>
                 <span title={station.peak_30m_at ? formatForecastTime(station.peak_30m_at) : undefined}>{number(station.peak_30m_nt_per_min)}</span>
               </TableCell>
               <TableCell className="hidden pr-5 text-right text-xs tabular-nums lg:table-cell">{observed ?? '—'}</TableCell>
@@ -146,7 +146,7 @@ export default function GicRiskView({ endpoint }: { endpoint: GicEndpoint }) {
         </Table>
       </Card>
     </>}
-    <details className="rounded border bg-card p-4 text-sm">
+    <details className="rounded-lg border bg-card p-4 text-sm">
       <summary className="cursor-pointer font-medium">Method and data sources</summary>
       <div className="mt-3 space-y-2 leading-relaxed text-muted-foreground">
         <p>{referenceLineMethod}</p>

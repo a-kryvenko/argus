@@ -177,12 +177,12 @@ export default function Users() {
                       variant="outline"
                       className={
                         user.active
-                          ? "border-emerald-500/20 bg-emerald-500/5 font-normal text-emerald-300"
+                          ? "border-status-ok/20 bg-status-ok/5 font-normal text-status-ok"
                           : "border-muted-foreground/20 font-normal text-muted-foreground"
                       }
                     >
                       <span
-                        className={`mr-1.5 size-1.5 rounded-full ${user.active ? "bg-emerald-400" : "bg-muted-foreground"}`}
+                        className={`mr-1.5 size-1.5 rounded-full ${user.active ? "bg-status-ok" : "bg-muted-foreground"}`}
                       />
                       {user.active ? "Active" : "Blocked"}
                     </Badge>

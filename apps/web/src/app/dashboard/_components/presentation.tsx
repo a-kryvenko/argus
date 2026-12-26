@@ -23,8 +23,8 @@ export function Message({
       className={cn(
         "flex items-start gap-3 rounded-lg border px-4 py-3 text-sm",
         success
-          ? "border-emerald-500/20 bg-emerald-500/5 text-emerald-300"
-          : "border-red-400/20 bg-red-400/5 text-red-300",
+          ? "border-status-ok/20 bg-status-ok/5 text-status-ok"
+          : "border-status-severe/20 bg-status-severe/5 text-status-severe",
       )}
     >
       <AlertCircle className="mt-0.5 size-4" />
@@ -149,4 +149,4 @@ export function MetricCard({
   );
 }
 export const selectClass =
-  "flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50";
+  "flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm shadow-sm focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50";

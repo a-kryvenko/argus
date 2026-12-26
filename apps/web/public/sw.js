@@ -2,7 +2,7 @@
 // responses are never cached: old forecasts must not look current, dashboard data
 // must not outlive its session, and old HTML may reference removed build assets.
 // Change the cache name whenever offline.html changes.
-const CACHE = 'offline-v1';
+const CACHE = 'offline-v2';
 const OFFLINE_URL = '/offline.html';
 
 self.addEventListener('install', event => {

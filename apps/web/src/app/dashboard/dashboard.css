@@ -19,8 +19,8 @@
   --muted-foreground: var(--c-text-muted);
   --accent: var(--c-selected);
   --accent-foreground: var(--c-text);
-  --destructive: var(--c-danger-solid);
-  --destructive-foreground: var(--c-text);
+  --destructive: var(--c-status-severe);
+  --destructive-foreground: var(--c-surface);
   --border: var(--c-border);
   --input: var(--c-border-strong);
   --ring: var(--c-accent);
@@ -36,7 +36,6 @@
   min-height: 100svh;
   color: hsl(var(--foreground));
   background: hsl(var(--background));
-  color-scheme: dark;
   font-size: var(--text-base);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -113,9 +112,9 @@
 /* Same box as ui/Page .page; children are spaced by the flex gap instead of header and footer margins. */
 .dashboard .dashboard-content { --page-header-gap: 0; --page-footer-gap: 0; display: flex; flex-direction: column; gap: var(--space-6); width: 100%; max-width: calc(var(--content-max) + 2 * var(--page-gutter)); margin: 0; padding: var(--space-6) var(--page-gutter) var(--space-8); }
 .dashboard .dashboard-pending { display: flex; min-height: calc(100svh - 52px); flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 24px; }
-.dashboard [role="dialog"] { border-radius: 4px; }
+.dashboard [role="dialog"] { border-radius: var(--radius); }
 .dashboard .dashboard-login { display: grid; place-items: center; min-height: calc(100svh - 52px); padding: 40px 20px; }
-.dashboard .login-card { width: 100%; max-width: 420px; padding: 28px; border: 1px solid hsl(var(--border)); background: hsl(var(--card)); border-radius: 4px; }
+.dashboard .login-card { width: 100%; max-width: 420px; padding: 28px; border: 1px solid hsl(var(--border)); background: hsl(var(--card)); border-radius: var(--radius); }
 @media (max-width: 760px) {
   .dashboard .dashboard-content { padding-top: var(--space-4); }
   .dashboard-pane, .dashboard .dashboard-login, .dashboard .dashboard-pending { min-height: calc(100svh - var(--mobile-header-height)); }

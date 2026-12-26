@@ -85,8 +85,8 @@ function Status({ value }: { value: string }) {
       variant="outline"
       className={
         good
-          ? "border-emerald-500/30 text-emerald-300"
-          : "border-amber-500/30 text-amber-200"
+          ? "border-status-ok/30 text-status-ok"
+          : "border-status-watch/30 text-status-watch"
       }
     >
       {labels[value] ?? value.replaceAll("_", " ")}
@@ -241,7 +241,7 @@ export default function ProjectOverview() {
                           {productLabels[item.product] ?? item.product}
                         </p>
                         {(item.error || item.latest_attempt?.error) && (
-                          <p className="mt-1 max-w-60 text-xs text-amber-200">
+                          <p className="mt-1 max-w-60 text-xs text-status-watch">
                             {item.error || item.latest_attempt?.error}
                           </p>
                         )}

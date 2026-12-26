@@ -40,7 +40,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
     return () => { disposed = true; window.clearInterval(timer); window.removeEventListener('focus', refresh); };
   }, [login, pathname, router, attempt, setUser]);
   const current = dashboardLinks.find(link => link.href === pathname);
-  return <div className="dashboard dark dashboard-pane">
+  return <div className="dashboard dashboard-pane">
     <div id="dashboard-portals" />
     {login ? children : !user ? <main className="dashboard-pending">
       <Orbit className="size-8 text-primary" />

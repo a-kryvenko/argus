@@ -51,7 +51,7 @@ export default function GicForecastChart({ rows, currentThreshold }: { rows: Gic
           <YAxis yAxisId="probability" domain={[0, axisTop]} ticks={[0, axisTop / 2, axisTop]} width={46}
             tickFormatter={value => axisPercent.format(value)} tick={axisTick} tickLine={false} axisLine={false} />
           {showCurrent && <YAxis yAxisId="current" orientation="right" domain={[0, Math.max(currentThreshold, ...rows.map(row => row.peakCurrentA ?? 0))]} width={52}
-            tickFormatter={formatCurrent} tick={{ ...axisTick, fill: currentColor }} tickLine={false} axisLine={false} />}
+            tickFormatter={formatCurrent} tick={axisTick} tickLine={false} axisLine={false} />}
           <Tooltip isAnimationActive={false} filterNull={false} contentStyle={tooltipStyle} itemStyle={{ color: lineColor }}
             cursor={{ stroke: chartColor.guide, strokeOpacity: .4 }}
             labelFormatter={value => {

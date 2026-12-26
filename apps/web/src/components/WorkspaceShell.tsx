@@ -85,9 +85,7 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
       {items.length > 0 && <nav className={styles.navigation} aria-label="Main navigation">
         {items.map(({ href, title }) => {
           const active = isActivePath(currentPath, href);
-          return <Link href={hrefFor(href)} key={href} aria-current={active ? 'page' : undefined}>
-            <span>{title}</span>{active && <span className={styles.navMarker} />}
-          </Link>;
+          return <Link href={hrefFor(href)} key={href} aria-current={active ? 'page' : undefined}><span>{title}</span></Link>;
         })}
       </nav>}
       {groups.length > 0 && <div className={styles.secondaryNavigation}>{groups.map(group => <div key={group.title}>
@@ -95,9 +93,7 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
         <nav className={styles.navigation} aria-label={group.title}>
           {group.items.map(({ href, title }) => {
             const active = dashboard ? pathname === href : isActivePath(currentPath, href);
-            return <Link href={hrefFor(href)} key={href} aria-current={active ? 'page' : undefined}>
-              <span>{title}</span>{active && <span className={styles.navMarker} />}
-            </Link>;
+            return <Link href={hrefFor(href)} key={href} aria-current={active ? 'page' : undefined}><span>{title}</span></Link>;
           })}
         </nav>
       </div>)}</div>}

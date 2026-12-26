@@ -140,7 +140,7 @@ test("create and edit dialogs preserve groups and submit correct mutations", asy
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog).toHaveCSS("position", "fixed");
-  await expect(dialog).toHaveCSS("background-color", "rgb(16, 23, 30)");
+  await expect(dialog).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await dialog.getByLabel("Username", { exact: true }).fill("newuser");
   await dialog
     .getByLabel("Password", { exact: true })

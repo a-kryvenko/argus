@@ -12,9 +12,6 @@ const exempt = [
   'app/dashboard/',
   // Rendered to PNG by next/og, which cannot read CSS variables.
   'app/observations/opengraph-image.tsx',
-  // Tailwind and canvas component, also shown on the public GIC page; its
-  // colors move to tokens with the dashboard phase.
-  'components/gic/GicStationMap.tsx',
 ];
 
 function files(directory) {
@@ -46,6 +43,13 @@ test('public stylesheets use the type scale instead of px font sizes', () => {
 test('public scripts use chart theme colors instead of hex values', () => {
   assert.deepEqual(violations('.tsx', /['"]#[0-9a-fA-F]{3,8}['"]/g), []);
   assert.deepEqual(violations('.ts', /['"]#[0-9a-fA-F]{3,8}['"]/g), []);
+});
+
+test('Tailwind classes use theme colors instead of the built-in palette', () => {
+  const palette = /\b(?:bg|text|border|ring|fill|stroke)-(?:black|white|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+)/g;
+  const found = files(source).filter(path => path.endsWith('.tsx'))
+    .flatMap(path => [...readFileSync(path, 'utf8').matchAll(palette)].map(match => `${relative(source, path)} ${match[0]}`));
+  assert.deepEqual(found, []);
 });
 
 test('public charts render no text below 12px', () => {

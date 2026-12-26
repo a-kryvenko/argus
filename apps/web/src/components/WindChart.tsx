@@ -37,10 +37,10 @@ export default function WindChart({ data, title = variables.v.label, unit = vari
     {(scenarios || hasQuantiles || hasL1 || hasActual) && <div className={styles.chartLegend}>
       {scenarios && <span><i className={styles.lineSwatch} />Background</span>}
       {hasQuantiles && <><span><i className={styles.lineSwatch} />{hasCME && !integrated ? 'Background, most likely' : 'Most likely'}</span><span><i className={styles.bandSwatch} />Likely range (8 in 10)</span></>}
-      {hasL1 && <span style={{ color: l1Color }}>● L1 speed update</span>}
-      {hasActual && <span className={styles.chartLegendAside} style={{ color: impactColor }}>┄ Actual outcome</span>}
+      {hasL1 && <span><i style={{ color: l1Color }}>●</i> L1 speed update</span>}
+      {hasActual && <span className={styles.chartLegendAside}><i style={{ color: impactColor }}>┄</i> Actual outcome</span>}
     </div>}
-    {hasCME && <div className={styles.chartLegend}><span style={{ color: impactColor }}>━ Expected CME impact</span><span style={{ color: earlyColor }}>┄ Early arrival</span><span style={{ color: lateColor }}>┄ Late arrival</span><span className={styles.chartLegendAside}>Shading: possible CME scenarios</span></div>}
+    {hasCME && <div className={styles.chartLegend}><span><i style={{ color: impactColor }}>━</i> Expected CME impact</span><span><i style={{ color: earlyColor }}>┄</i> Early arrival</span><span><i style={{ color: lateColor }}>┄</i> Late arrival</span><span className={styles.chartLegendAside}>Shading: possible CME scenarios</span></div>}
     {available ? <div className={styles.quantilePlot}>
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={rows} margin={{ top: 12, right: 52, bottom: 8, left: 0 }}
@@ -76,7 +76,7 @@ export default function WindChart({ data, title = variables.v.label, unit = vari
             <ReferenceDot x={timestamp} y={median!} r={4} fill={forecastColor} stroke="none" />
           </Fragment>)}
           {now != null && <ReferenceLine x={now} stroke={chartColor.now} label={{ value: 'Now', fill: chartColor.now, fontSize: CHART_FONT_SIZE }} />}
-          {eventTime != null && <ReferenceLine x={eventTime} stroke={impactColor} strokeDasharray="4 4" label={{ value: 'T0', fill: impactColor, fontSize: CHART_FONT_SIZE }} />}
+          {eventTime != null && <ReferenceLine x={eventTime} stroke={impactColor} strokeDasharray="4 4" label={{ value: 'T0', fill: chartColor.now, fontSize: CHART_FONT_SIZE }} />}
           {selectedTime && <ReferenceLine x={Date.parse(selectedTime)} stroke={chartColor.guide} strokeDasharray="3 3" />}
         </ComposedChart>
       </ResponsiveContainer>

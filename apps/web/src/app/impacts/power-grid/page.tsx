@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function GicPublicPage() {
   return (
-    <div className="dashboard dark dashboard-pane">
+    <div className="dashboard dashboard-pane">
       <main className="dashboard-content">
         <GicRiskView endpoint="/risk/gic" />
         <PageFooter>

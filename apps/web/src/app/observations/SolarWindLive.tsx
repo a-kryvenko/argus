@@ -43,8 +43,9 @@ export default function SolarWindLive({ hours, history }: {
               tick={axisTick} tickLine={false} axisLine={false} />
             <YAxis width={48} domain={['auto', 'auto']} tick={axisTick} tickFormatter={value => number(value)} tickLine={false} axisLine={false} />
             <Tooltip isAnimationActive={false} labelFormatter={value => timestamp(Number(value))}
-              contentStyle={tooltipStyle} />
-            {chart.metrics.length > 1 && <Legend wrapperStyle={{ fontSize: CHART_FONT_SIZE }} height={22} iconType="plainline" />}
+              contentStyle={tooltipStyle} itemStyle={{ color: chartColor.tooltipText }} />
+            {chart.metrics.length > 1 && <Legend wrapperStyle={{ fontSize: CHART_FONT_SIZE }} height={22} iconType="plainline"
+              formatter={value => <span style={{ color: chartColor.label }}>{value}</span>} />}
             {chart.metrics.includes('bz') && <ReferenceLine y={0} stroke={chartColor.guide} strokeDasharray="3 3" ifOverflow="extendDomain" />}
             {chart.metrics.map(metric => <Line key={metric} dataKey={metric} name={metric === 'bz' ? 'Bz · GSM' : metric === 'bt' ? 'Bt · total' : definition(metric).label} unit={` ${chart.unit}`}
               stroke={metricColors[metric]} type="linear" legendType="line" dot={false} connectNulls={false} isAnimationActive={false} strokeDasharray={metric === 'bt' ? '5 3' : undefined} strokeWidth={metric === 'bz' ? 1.8 : 1.5} />)}

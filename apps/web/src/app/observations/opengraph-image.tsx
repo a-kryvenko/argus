@@ -6,14 +6,14 @@ export const contentType = 'image/png';
 
 export default function Image() {
   return new ImageResponse(
-    <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: 64, background: '#10171f', color: '#e0edfa' }}>
-      <div style={{ display: 'flex', fontSize: 24, letterSpacing: 5, color: '#a5bdd0' }}>ARGUS SUNWATCH</div>
+    <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: 64, background: '#f6f7f8', color: '#1f2328' }}>
+      <div style={{ display: 'flex', fontSize: 24, letterSpacing: 5, color: '#565d66' }}>ARGUS SUNWATCH</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <div style={{ fontSize: 72, fontWeight: 700 }}>Live space weather</div>
-        <div style={{ fontSize: 30, color: '#a5bdd0' }}>Solar wind · Bz / Bt · Kp · Dst · F10.7</div>
+        <div style={{ fontSize: 30, color: '#565d66' }}>Solar wind · Bz / Bt · Kp · Dst · F10.7</div>
       </div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '2px solid #304656', paddingTop: 26, fontSize: 22 }}>
-        <span style={{ color: '#81c7b7' }}>Observations · History · JSON API</span>
+      <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '2px solid #dfe2e6', paddingTop: 26, fontSize: 22 }}>
+        <span style={{ color: '#1a66d0' }}>Observations · History · JSON API</span>
         <span>argussun.com/observations</span>
       </div>
     </div>,

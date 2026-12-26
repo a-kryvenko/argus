@@ -1,0 +1,5 @@
+.terms { display: grid; gap: var(--space-6); max-width: 72ch; color: var(--color-text-secondary); font-size: var(--text-sm); line-height: 1.55; overflow-wrap: anywhere; }
+.terms h2 { margin: 0 0 var(--space-2); color: var(--color-text); font-size: var(--text-lg); font-weight: var(--weight-semibold); }
+.terms ul { padding-left: var(--space-6); margin: var(--space-2) 0 0; }
+.terms li + li { margin-top: var(--space-2); }
+.terms p a { color: var(--color-link); text-decoration: underline; }

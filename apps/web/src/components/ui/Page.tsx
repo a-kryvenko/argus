@@ -48,6 +48,6 @@ export function PageAction(props: ActionLink | ActionButton) {
 export function PageFooter({ note = 'All times UTC', children }: { note?: ReactNode; children?: ReactNode }) {
   return <footer className={styles.footer}>
     <span>{note}</span>
-    {children && <span className={styles.footerLinks}>{children}</span>}
+    <span className={styles.footerLinks}>{children}<Link href="/terms-of-service">Terms of service</Link></span>
   </footer>;
 }

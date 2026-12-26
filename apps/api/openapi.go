@@ -22,7 +22,8 @@ func newOpenAPI() *huma.OpenAPI {
 		OpenAPI: "3.1.0",
 		Info: &huma.Info{
 			Title: "ARGUS SUNWATCH API", Version: "0.1.0",
-			Description: "Public observations, forecasts and orbital risk assessments. These operations are available without a dashboard account.",
+			Description:    "Public observations, forecasts and orbital risk assessments. These operations are available without a dashboard account. Personal, non-commercial use only; any other use requires the owner's explicit written permission. See the [terms of service](https://argussun.com/terms-of-service).",
+			TermsOfService: "https://argussun.com/terms-of-service",
 		},
 		Servers: []*huma.Server{{URL: prefix}},
 		Components: &huma.Components{

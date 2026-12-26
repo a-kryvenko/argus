@@ -27,6 +27,7 @@ const dataset = {
   url: `${origin}/observations`,
   inLanguage: 'en',
   isAccessibleForFree: true,
+  license: `${origin}/terms-of-service`,
   publisher: { '@type': 'Organization', name: 'Argus SunWatch', url: origin },
   isBasedOn: [
     { '@type': 'CreativeWork', name: 'NOAA SWPC observations', url: 'https://www.spaceweather.gov/' },

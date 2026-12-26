@@ -26,6 +26,9 @@ func TestGeneratedOpenAPIContract(t *testing.T) {
 	if !reflect.DeepEqual(got["servers"], want["servers"]) {
 		t.Errorf("public base paths changed: %v", got["servers"])
 	}
+	if terms := contractObject(got["info"])["termsOfService"]; terms != "https://argussun.com/terms-of-service" {
+		t.Errorf("unexpected terms of service: %v", terms)
+	}
 	wantPaths, gotPaths := contractObject(want["paths"]), contractObject(got["paths"])
 	gotSchemas := contractObject(contractObject(got["components"])["schemas"])
 	catalogFields := contractKeys(contractObject(gotSchemas["Catalog"])["properties"])

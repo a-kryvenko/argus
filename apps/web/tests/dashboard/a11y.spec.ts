@@ -4,7 +4,7 @@ import { expectAccessible } from './axe';
 // Public pages render their structure and error states here; demo pages add real fixture data.
 // Data-backed public and dashboard pages are checked in their own specs with expectAccessible.
 const pages = ['/', '/observations', '/forecasts', '/forecasts/solar-wind-speed', '/forecasts/solar-wind-speed/accuracy',
-  '/forecasts/solar-events', '/accuracy', '/impacts/satellite-drag', '/impacts/power-grid', '/access', '/help', '/dashboard/login',
+  '/forecasts/solar-events', '/accuracy', '/impacts/satellite-drag', '/impacts/power-grid', '/access', '/help', '/terms-of-service', '/dashboard/login',
   '/demo?offset=0', '/demo/forecasts?offset=0', '/demo/forecasts/geomagnetic-activity?offset=0', '/demo/impacts/satellite-drag?offset=0'];
 
 for (const width of [1440, 390]) for (const path of pages) {

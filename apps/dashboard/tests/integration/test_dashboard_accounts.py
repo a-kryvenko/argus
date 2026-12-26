@@ -4,6 +4,7 @@ import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
 
+import psycopg
 from common.db import session
 from dashboard.db.session import get_db_session
 from dashboard.services.authentication import (
@@ -51,3 +52,34 @@ def test_login_window_and_connection_lifetime(database, monkeypatch):
             await session.dispose_engine()
 
     asyncio.run(check())
+
+
+def test_client_groups_migration_keeps_existing_access(database):
+    dsns, _, environment = database
+
+    def alembic(*arguments):
+        subprocess.run([sys.executable, '-m', 'alembic', '-c', str(ROOT / 'apps/dashboard/alembic.ini'), *arguments],
+                       env=environment, cwd=ROOT, check=True, timeout=60)
+
+    alembic('upgrade', '20261101_drop_monitoring')
+    with psycopg.connect(dsns['api'], autocommit=True) as db:
+        db.execute("""INSERT INTO api.dashboard_user(id, username, password_hash, active)
+            VALUES (1, 'admin', '-', true), (2, 'client', '-', true), (3, 'ungrouped', '-', true)""")
+        db.execute("INSERT INTO api.dashboard_membership(user_id, group_name) VALUES (1, 'admins'), (2, 'clients')")
+
+        def groups():
+            return dict(db.execute('SELECT name, permissions FROM api.dashboard_group').fetchall())
+
+        def memberships():
+            return set(db.execute('SELECT user_id, group_name FROM api.dashboard_membership').fetchall())
+
+        before = groups()
+        alembic('upgrade', 'head')
+        assert groups() == {
+            'admins': ['users.manage', 'project_monitoring.read', 'drag_risk.access', 'gic_risk.access'],
+            'free': [], 'commercial': [], 'constellations': ['drag_risk.access'], 'energy': ['gic_risk.access'],
+        }
+        assert memberships() == {(1, 'admins'), (2, 'constellations'), (2, 'energy')}
+        alembic('downgrade', '20261101_drop_monitoring')
+        assert groups() == before
+        assert memberships() == {(1, 'admins'), (2, 'clients')}

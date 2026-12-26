@@ -6,7 +6,7 @@ from uuid import uuid4
 import httpx
 import pytest
 from dashboard.db.session import get_request_db_session
-from dashboard.routers import density_advisory
+from dashboard.routers import density_advisory, drag_monitor
 from dashboard.routers.density_advisory import request
 from dashboard.services.authentication import current_user
 from dashboard.services.upstream import intelligence_client
@@ -14,13 +14,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 
-def test_session_ownership_origin_and_exact_source_routes(monkeypatch):
+def test_session_ownership_origin_and_exact_source_routes(monkeypatch, database_with_permissions):
     app=FastAPI()
     app.include_router(density_advisory.router)
     app.dependency_overrides[intelligence_client] = lambda: None
-    async def no_database():
-        yield SimpleNamespace(rollback=AsyncMock())
-    app.dependency_overrides[get_request_db_session]=no_database
+    app.dependency_overrides[get_request_db_session]=database_with_permissions('drag_risk.access')
     calls=[]
     monkeypatch.setattr(density_advisory,'request',AsyncMock(side_effect=lambda _, *a, **k: calls.append((a, k)) or []))
     base='/dashboard/density-advisory'
@@ -47,6 +45,23 @@ def test_session_ownership_origin_and_exact_source_routes(monkeypatch):
         assert client.get(base+f'/{profile}/runs/{run}/inputs/unsupported').status_code==422
         assert client.get(base+'/events?page=2').status_code==200
         assert calls[-1][1]['params']=={'page':2}
+
+
+@pytest.mark.parametrize('router', [density_advisory.router, drag_monitor.router])
+def test_drag_routes_are_closed_without_drag_permission(database_with_permissions, router):
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[intelligence_client] = lambda: None
+    app.dependency_overrides[current_user] = lambda: SimpleNamespace(id=7)
+    app.dependency_overrides[get_request_db_session] = database_with_permissions('gic_risk.access')
+    headers = {'Origin': 'http://localhost:3000'}
+    routes = [(method, route.path) for route in router.routes for method in route.methods]
+    assert len(routes) >= 8
+    with TestClient(app) as client:
+        for method, path in routes:
+            url = path.format(profile_id=uuid4(), run_id=uuid4(), event_id=uuid4(), product='atmospheric-density')
+            response = client.request(method, url, headers=headers)
+            assert (response.status_code, response.json()['detail']) == (403, 'Access denied'), (method, path)
 
 
 @pytest.mark.parametrize('status,expected',[(422,422),(404,404),(409,409),(500,503)])
@@ -89,10 +104,11 @@ def test_density_validation_errors_describe_spacecraft_and_hide_upstream_inputs(
 
 
 @pytest.mark.parametrize('method', ['POST', 'PUT'])
-def test_spacecraft_writes_need_orbit_but_no_trajectory(monkeypatch, method):
+def test_spacecraft_writes_need_orbit_but_no_trajectory(monkeypatch, database_with_permissions, method):
     app = FastAPI()
     app.include_router(density_advisory.router)
     app.dependency_overrides[intelligence_client] = lambda: None
+    app.dependency_overrides[get_request_db_session] = database_with_permissions('drag_risk.access')
     app.dependency_overrides[current_user] = lambda: SimpleNamespace(id=7)
     calls = []
     monkeypatch.setattr(density_advisory, 'request', AsyncMock(side_effect=lambda _, *a, **k: calls.append((a, k)) or {}))

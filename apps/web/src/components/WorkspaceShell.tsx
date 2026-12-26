@@ -3,11 +3,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { BookOpen, ChevronRight, CircleHelp, Menu, LogOut, Play, Scale, ShieldCheck } from 'lucide-react';
-import { permittedNavigation, roleName } from '../app/dashboard/navigation';
+import { clientNavigation, roleName } from '../app/dashboard/navigation';
 import { dashboardRequest, useSession, useSetSession, type User } from '../app/dashboard/session';
 import { useDemo } from '../app/demo/_components/DemoContext';
 import { breadcrumbs, pageTitle } from './breadcrumbs';
-import { demoNavigation, impactsNavigation, isActivePath, primaryNavigation, spaceWeatherNavigation } from './navigation';
+import { demoNavigation, impactsNavigation, isActivePath, primaryNavigation } from './navigation';
 import styles from './workspace.module.css';
 
 function Account({ user }: { user: User }) {
@@ -39,10 +39,10 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
   const hrefFor = (href: string) => demo ? demo.href(href) : href;
   const currentPath = demo?.sectionPath ?? pathname;
   const dashboard = pathname === '/dashboard' || pathname.startsWith('/dashboard/');
-  const client = dashboard && pathname !== '/dashboard/login' ? user : null;
-  // The dashboard leads with the client's own groups; public pages and the replay show the impact examples.
-  const items = dashboard ? [] : demo ? demoNavigation : primaryNavigation;
-  const groups = dashboard ? [...(client ? permittedNavigation(client.permissions) : []), spaceWeatherNavigation] : [impactsNavigation];
+  const client = !demo && pathname !== '/dashboard/login' ? user : null;
+  // A signed-in client keeps one menu on every page; guests and the replay see the public pages and the impact examples.
+  const items = client ? [] : demo ? demoNavigation : primaryNavigation;
+  const groups = client ? clientNavigation(client.permissions) : [impactsNavigation];
   const trail = breadcrumbs(currentPath);
   // On narrow screens the sidebar is a drawer. It belongs to the path it was opened on,
   // so any navigation (link, back button) closes it without an effect.
@@ -104,7 +104,7 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
       {!demo && <div className={styles.sidebarBottom}>
         <div className={styles.navLabel}>RESOURCES</div>
         <nav className={styles.navigation} aria-label="Resources">
-          {!dashboard && <Link href="/demo" aria-label="Storm replay" title="Storm replay"><Play size={17} strokeWidth={1.5} aria-hidden="true" /><span>Storm replay</span></Link>}
+          <Link href="/demo" aria-label="Storm replay" title="Storm replay"><Play size={17} strokeWidth={1.5} aria-hidden="true" /><span>Storm replay</span></Link>
           <Link href="/help" aria-label="Methodology" title="Methodology" aria-current={pathname === "/help" ? "page" : undefined}><CircleHelp size={17} strokeWidth={1.5} aria-hidden="true" /><span>Methodology</span></Link>
           <a href="/api/v1/docs" aria-label="API documentation" title="API documentation"><BookOpen size={17} strokeWidth={1.5} aria-hidden="true" /><span>API documentation</span></a>
           <Link href="/terms-of-service" aria-label="Terms of service" title="Terms of service" aria-current={pathname === "/terms-of-service" ? "page" : undefined}><Scale size={17} strokeWidth={1.5} aria-hidden="true" /><span>Terms of service</span></Link>

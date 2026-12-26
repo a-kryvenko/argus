@@ -20,7 +20,7 @@ export const impactsNavigation: NavigationGroup = {
 // The historical replay has no observation history or accuracy pages: it shows each hour as it was.
 export const demoNavigation: NavigationItem[] = primaryNavigation.filter(item => item.href === '/' || item.href === '/forecasts');
 
-// Inside the dashboard the public pages follow the client's own sections as one group.
+// For a signed-in client the public pages follow the client's own sections as one group.
 export const spaceWeatherNavigation: NavigationGroup = { title: 'Space weather', items: primaryNavigation };
 
 export function isActivePath(currentPath: string, href: string) {

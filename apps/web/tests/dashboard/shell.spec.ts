@@ -1,10 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const member = { id: 2, username: 'member', active: true, groups: [], permissions: [] };
+type User = { id: number; username: string; active: boolean; groups: string[]; permissions: string[] };
+const member: User = { id: 2, username: 'member', active: true, groups: ['constellations'], permissions: ['drag_risk.access'] };
 const envelope = (data: unknown) => ({ success: true, data, error: null });
 
 /** Answers every API request and counts them by path. */
-async function mockApi(page: Page, session: { user: typeof member | null }) {
+async function mockApi(page: Page, session: { user: User | null }) {
   const requests: string[] = [];
   const count = (path: string) => requests.filter(item => item === path).length;
   await page.route('**/api/v1/**', route => {
@@ -34,7 +35,7 @@ test('the menu stays mounted from public pages into the dashboard and back', asy
   await expect(page.getByRole('heading', { level: 1, name: 'Accuracy' })).toBeVisible();
   await expect(sidebar(page).getByRole('link', { name: 'Accuracy', exact: true })).toHaveAttribute('aria-current', 'page');
   await banner(page).getByRole('link', { name: 'Dashboard', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'My overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'My workspace' })).toBeVisible();
   await sidebar(page).getByRole('link', { name: 'Methodology' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Reading charts and data' })).toBeVisible();
@@ -42,7 +43,7 @@ test('the menu stays mounted from public pages into the dashboard and back', asy
 });
 
 test('public pages offer sign-in to a guest and the dashboard to a signed-in user', async ({ page }) => {
-  const session: { user: typeof member | null } = { user: null };
+  const session: { user: User | null } = { user: null };
   const { count } = await mockApi(page, session);
   await page.goto('/help');
   await expect.poll(() => count('/dashboard/me')).toBe(1);
@@ -54,7 +55,7 @@ test('public pages offer sign-in to a guest and the dashboard to a signed-in use
   await page.getByLabel('Username').fill('member');
   await page.getByLabel('Password').fill('correct password');
   await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'My overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
   await sidebar(page).getByRole('link', { name: 'Methodology' }).click();
   await expect(banner(page).getByRole('link', { name: 'Dashboard', exact: true })).toHaveAttribute('href', '/dashboard');
   await expect(banner(page).getByRole('link', { name: 'Sign in', exact: true })).toHaveCount(0);
@@ -99,7 +100,7 @@ test('returning to a page within a minute reuses public data; older data is requ
 
 test('account data is never reused between visits', async ({ page }) => {
   const { count } = await mockApi(page, { user: member });
-  const overview = page.getByRole('heading', { level: 1, name: 'My overview' });
+  const overview = page.getByRole('heading', { level: 1, name: 'Dashboard' });
   await page.goto('/dashboard');
   await expect(overview).toBeVisible();
   await expect.poll(() => count('/dashboard/density-advisory')).toBe(1);
@@ -107,6 +108,96 @@ test('account data is never reused between visits', async ({ page }) => {
   await banner(page).getByRole('link', { name: 'Dashboard', exact: true }).click();
   await expect(overview).toBeVisible();
   await expect.poll(() => count('/dashboard/density-advisory')).toBe(2);
+});
+
+const menuLinks = async (page: Page, name: string) => {
+  const group = sidebar(page).getByRole('navigation', { name, exact: true });
+  return await group.count() ? group.getByRole('link').allTextContents() : null;
+};
+
+for (const { name, groups, permissions, workspace, examples } of [
+  { name: 'free', groups: ['free'], permissions: [], workspace: ['Dashboard'], examples: ['Satellite drag', 'Power grid'] },
+  { name: 'constellations', groups: ['constellations'], permissions: ['drag_risk.access'], workspace: ['Dashboard', 'Drag risk'], examples: ['Power grid'] },
+  { name: 'energy', groups: ['energy'], permissions: ['gic_risk.access'], workspace: ['Dashboard', 'GIC risk'], examples: ['Satellite drag'] },
+  { name: 'both', groups: ['constellations', 'energy'], permissions: ['drag_risk.access', 'gic_risk.access'], workspace: ['Dashboard', 'Drag risk', 'GIC risk'], examples: null },
+]) test(`menu, overview and sections follow the groups: ${name}`, async ({ page }) => {
+  const { count } = await mockApi(page, { user: { ...member, groups, permissions } });
+  for (const path of ['/help', '/dashboard']) {
+    await page.goto(path);
+    await expect(sidebar(page).getByRole('navigation', { name: 'My workspace' })).toBeVisible();
+    expect(await menuLinks(page, 'My workspace')).toEqual(workspace);
+    expect(await menuLinks(page, 'Space weather')).toEqual(['Now', 'Observations', 'Forecasts', 'Accuracy']);
+    expect(await menuLinks(page, 'Impacts')).toEqual(examples);
+    expect(await menuLinks(page, 'Administration')).toBeNull();
+    expect(await menuLinks(page, 'Resources')).toEqual(['Storm replay', 'Methodology', 'API documentation', 'Terms of service']);
+  }
+  const drag = permissions.includes('drag_risk.access'), gic = permissions.includes('gic_risk.access');
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Geomagnetic storm (Kp ≥ 5)' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Your assets' })).toHaveCount(drag || gic ? 1 : 0);
+  await expect(page.getByRole('region', { name: 'Spacecraft', exact: true })).toHaveCount(drag ? 1 : 0);
+  await expect(page.getByRole('region', { name: 'Power line · western Montana reference' })).toHaveCount(gic ? 1 : 0);
+  for (const [path, title, allowed] of [['/dashboard/risk/leo', 'Drag risk', drag], ['/dashboard/risk/gic', 'GIC risk', gic]] as const) {
+    await page.goto(path);
+    if (allowed) await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+    else await expect(page.getByRole('main').getByRole('alert')).toHaveText('You do not have access to this section.');
+  }
+  // A closed section is not requested at all, neither by the overview nor by its own address.
+  expect(count('/dashboard/density-advisory') > 0).toBe(drag);
+  expect(count('/dashboard/risk/gic') > 0).toBe(gic);
+});
+
+test('a session changed in another tab updates a public page when the reader returns', async ({ page }) => {
+  const session: { user: User | null } = { user: member };
+  await mockApi(page, session);
+  await page.goto('/help');
+  const account = sidebar(page).getByRole('button', { name: 'Account menu' });
+  await expect(account).toContainText('member');
+  session.user = { ...member, id: 3, username: 'colleague', groups: ['energy'], permissions: ['gic_risk.access'] };
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(account).toContainText('colleague');
+  await expect(sidebar(page).getByRole('link', { name: 'GIC risk', exact: true })).toBeVisible();
+  session.user = null;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(banner(page).getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
+  await expect(account).toHaveCount(0);
+});
+
+test('another account does not inherit data loaded for the previous one', async ({ page }) => {
+  const session: { user: User | null } = { user: member };
+  const { count } = await mockApi(page, session);
+  await page.goto('/dashboard');
+  await expect(page.getByRole('region', { name: 'Spacecraft', exact: true })).toContainText('None yet');
+  const before = count('/dashboard/density-advisory');
+  session.user = { ...member, id: 3, username: 'colleague' };
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(sidebar(page).getByRole('button', { name: 'Account menu' })).toContainText('colleague');
+  await expect.poll(() => count('/dashboard/density-advisory')).toBe(before + 1);
+});
+
+test('a failing dashboard service leaves public pages unaffected', async ({ page }) => {
+  await mockApi(page, { user: null });
+  await page.route('**/api/v1/dashboard/me', route => route.fulfill({ status: 500, body: 'Internal Server Error' }));
+  const checked = page.waitForResponse(response => response.url().endsWith('/dashboard/me'));
+  await page.goto('/forecasts');
+  await checked;
+  await expect(page.getByText('No CME arrivals expected')).toBeVisible();
+  await expect(banner(page).getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
+  await expect(page.getByText('not responding')).toHaveCount(0);
+  await expect(page).toHaveURL('/forecasts');
+});
+
+test('a clock moved back does not keep an old response current', async ({ page }) => {
+  await page.clock.install();
+  const { count } = await mockApi(page, { user: null });
+  await page.goto('/forecasts');
+  await expect(page.getByText('No CME arrivals expected')).toBeVisible();
+  await sidebar(page).getByRole('link', { name: 'Methodology' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Reading charts and data' })).toBeVisible();
+  const before = count('/forecasts/solar-wind-events');
+  await page.clock.setSystemTime(Date.now() - 3_600_000);
+  await sidebar(page).getByRole('link', { name: 'Forecasts', exact: true }).click();
+  await expect.poll(async () => { await page.clock.runFor(100); return count('/forecasts/solar-wind-events'); }).toBe(before + 1);
 });
 
 test('the skip link names the page and unknown addresses keep the menu', async ({ page }) => {

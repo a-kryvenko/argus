@@ -22,6 +22,6 @@ immutable source runs; acknowledgment records review only. Older trajectory
 profiles/history remain readable; saving a profile switches it to orbital parameters.
 
 API: `/api/v1/dashboard/density-advisory` (direct Uvicorn: omit `/api/v1`).
-Session-owned CRUD/assessment/history/journal routes; writes require dashboard Origin.
+Session-owned CRUD/assessment/history/journal routes require `drag_risk.access`; writes require dashboard Origin.
 `DELETE /{id}?revision=N` removes the spacecraft, saved runs and journal; shared releases remain retained.
 Worker polls every 60 seconds. [Operation](../apps/intelligence/README.md).

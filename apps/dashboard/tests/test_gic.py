@@ -2,7 +2,6 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
 from urllib.parse import parse_qs
 from zipfile import ZipFile
 
@@ -136,7 +135,7 @@ def test_reference_baseline_retains_observed_induction_and_expires():
     assert not baseline_reference_fields(minutes, end)
 
 
-def test_public_and_authenticated_snapshots_share_cache_when_one_station_fails(monkeypatch):
+def test_public_and_authenticated_snapshots_share_cache_when_one_station_fails(monkeypatch, database_with_permissions):
     application = create_app()
     now = datetime(2026, 1, 19, 19, 38, tzinfo=UTC)
 
@@ -164,9 +163,6 @@ def test_public_and_authenticated_snapshots_share_cache_when_one_station_fails(m
             ]}}}],
         })
 
-    async def no_database():
-        yield SimpleNamespace(rollback=AsyncMock())
-
     async def session_user():
         return SimpleNamespace(id=1)
 
@@ -188,7 +184,7 @@ def test_public_and_authenticated_snapshots_share_cache_when_one_station_fails(m
             return httpx.Response(200, content=usgs_reference_file(now - MINUTE))
         return httpx.Response(200, content=fmi_file(start))
 
-    application.dependency_overrides[get_request_db_session] = no_database
+    application.dependency_overrides[get_request_db_session] = database_with_permissions('drag_risk.access')
     path = '/api/v1/dashboard/risk/gic'
 
     async def verify_snapshot():
@@ -215,6 +211,8 @@ def test_public_and_authenticated_snapshots_share_cache_when_one_station_fails(m
             assert outlook['peak']['probability'] == pytest.approx(0.41700711)
             public_refresh_requests = len(calls)
             application.dependency_overrides[current_user] = session_user
+            assert (await client.get(path)).status_code == 403
+            application.dependency_overrides[get_request_db_session] = database_with_permissions('gic_risk.access')
             response = await client.get(path)
             assert response.status_code == 200
             assert response.headers['Cache-Control'] == 'no-store'

@@ -66,7 +66,7 @@ async function mockGeomagneticForecast(page: Page, missingIndex?: number) {
 
 async function mockSession(page: Page) {
   await page.route('**/api/v1/dashboard/me', route => route.fulfill({
-    json: envelope({ id: 2, username: 'member', active: true, groups: [], permissions: [] }),
+    json: envelope({ id: 2, username: 'member', active: true, groups: ['energy'], permissions: ['gic_risk.access'] }),
   }));
 }
 
@@ -74,7 +74,7 @@ test('shows station screening and lets the reader inspect unavailable coverage',
   await mockSession(page);
   await page.route('**/api/v1/dashboard/risk/gic', route => route.fulfill({ json: envelope(snapshot) }));
   await page.goto('/dashboard/risk/gic');
-  await expect(page.getByRole('heading', { level: 1, name: 'Power-grid GIC', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'GIC risk', exact: true })).toBeVisible();
   const model = page.getByRole('region', { name: 'Montana reference line' });
   await expect(model.getByText('Western Montana, USA · Illustrative transmission corridor')).toBeVisible();
   await expect(model.getByText('Estimate available')).toBeVisible();

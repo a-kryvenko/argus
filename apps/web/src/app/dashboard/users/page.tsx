@@ -226,8 +226,9 @@ export default function Users() {
       <div className="flex gap-3 rounded-lg border border-dashed p-4">
         <ShieldCheck className="mt-0.5 size-4 text-muted-foreground" />
         <p className="text-xs leading-relaxed text-muted-foreground">
-          Only administrators can create accounts. Users without assigned
-          permissions can sign in but cannot access dashboard data.
+          Only administrators can create accounts. Drag risk needs the
+          constellations group and GIC risk the energy group; administrators
+          have both.
         </p>
       </div>
       <Dialog

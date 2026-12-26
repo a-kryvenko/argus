@@ -2,7 +2,7 @@ import asyncio
 
 from dashboard.schemas.gic import GicOutlook, GicSnapshot
 from dashboard.schemas.response import ApiResponse, success_response
-from dashboard.services.authentication import current_user
+from dashboard.services.authentication import GIC_RISK, require
 from dashboard.services.gic import MagnetometerMonitor
 from dashboard.services.gic_outlook import kp_release, reference_risk_model
 from dashboard.services.upstream import MonitoringClient
@@ -12,7 +12,7 @@ from gic import outlook
 router = APIRouter()
 
 
-@router.get('/dashboard/risk/gic', tags=['dashboard'], dependencies=[Depends(current_user)],
+@router.get('/dashboard/risk/gic', tags=['dashboard'], dependencies=[Depends(require(GIC_RISK))],
             response_model=ApiResponse[GicSnapshot])
 @router.get('/risk/gic', tags=['risk'], response_model=ApiResponse[GicSnapshot])
 async def gic_snapshot(request: Request, response: Response, client: MonitoringClient):

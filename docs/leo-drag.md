@@ -32,7 +32,7 @@ Density spread and user-limit categories are not calibrated risk probabilities.
 
 ## Saved loss monitor
 
-Session-owned routes under `/api/v1/dashboard/drag-monitor`; writes require Origin.
+Session-owned routes under `/api/v1/dashboard/drag-monitor` require `drag_risk.access`; writes require Origin.
 Maximum 100 profiles/account and five constant-area/Cd modes/profile.
 
 | Method / suffix | Result |

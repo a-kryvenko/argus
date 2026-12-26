@@ -5,13 +5,20 @@ from uuid import UUID
 
 from dashboard.schemas.drag_monitor import DragProfileInput
 from dashboard.schemas.response import success_response
-from dashboard.services.authentication import Principal, check_origin, current_user
+from dashboard.services.authentication import (
+    DRAG_RISK,
+    Principal,
+    check_origin,
+    current_user,
+    require,
+)
 from dashboard.services.intelligence.profiles import profile_response
 from dashboard.services.intelligence.profiles import request as forward
 from dashboard.services.upstream import IntelligenceClient
 from fastapi import APIRouter, Depends, Query
 
-router = APIRouter(prefix='/dashboard/drag-monitor', tags=['dashboard'])
+router = APIRouter(prefix='/dashboard/drag-monitor', tags=['dashboard'],
+                   dependencies=[Depends(require(DRAG_RISK))])
 
 
 async def request(client, method, owner_id, suffix, response_type, **kwargs):

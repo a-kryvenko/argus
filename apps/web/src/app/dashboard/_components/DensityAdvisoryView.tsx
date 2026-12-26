@@ -149,7 +149,7 @@ export default function DensityAdvisoryView() {
     setSelected(run ?? null);
   }
   return <div className="space-y-5">
-    <PageHeader title="Spacecraft drag" description="Density warnings across the altitude and latitude range of your orbit, relative to the published model background, with separate CME arrival context." actions={<Button onClick={() => setEditor(null)}>Add spacecraft</Button>} />
+    <PageHeader title="Drag risk" description="Density warnings across the altitude and latitude range of your orbit, relative to the published model background, with separate CME arrival context." actions={<Button onClick={() => setEditor(null)}>Add spacecraft</Button>} />
     {error && <Message>{error}</Message>}
     {editor !== undefined && <Editor key={editor?.id ?? 'new'} profile={editor} busy={busy} cancel={() => setEditor(undefined)} save={async body => {
       setBusy(true);

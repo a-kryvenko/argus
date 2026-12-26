@@ -14,13 +14,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 
-def test_session_owner_and_write_origin(monkeypatch):
+def test_session_owner_and_write_origin(monkeypatch, database_with_permissions):
     app = FastAPI()
     app.include_router(drag_monitor.router)
     app.dependency_overrides[intelligence_client] = lambda: None
-    async def no_database():
-        yield SimpleNamespace(rollback=AsyncMock())
-    app.dependency_overrides[get_request_db_session] = no_database
+    app.dependency_overrides[get_request_db_session] = database_with_permissions('drag_risk.access')
     calls = []
     monkeypatch.setattr(drag_monitor, 'request', AsyncMock(side_effect=lambda _, *a, **k: calls.append((a, k)) or []))
     with TestClient(app) as client:

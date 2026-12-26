@@ -1,11 +1,18 @@
-// The client's own workspace comes first; the public space weather pages follow in the shared shell.
-export const navigation = [
+import { impactsNavigation, spaceWeatherNavigation, type NavigationGroup } from "../../components/navigation";
+
+export const DRAG_RISK = "drag_risk.access";
+export const GIC_RISK = "gic_risk.access";
+
+type DashboardItem = { href: string; title: string; permission: string | null; example?: string };
+
+// `example` is the public reference page that the client's own section replaces in the menu.
+const navigation: { title: string; items: DashboardItem[] }[] = [
   {
     title: "My workspace",
     items: [
-      { href: "/dashboard", title: "My overview", permission: null },
-      { href: "/dashboard/risk/leo", title: "Spacecraft drag", permission: null },
-      { href: "/dashboard/risk/gic", title: "Power-grid GIC", permission: null },
+      { href: "/dashboard", title: "Dashboard", permission: null },
+      { href: "/dashboard/risk/leo", title: "Drag risk", permission: DRAG_RISK, example: "/impacts/satellite-drag" },
+      { href: "/dashboard/risk/gic", title: "GIC risk", permission: GIC_RISK, example: "/impacts/power-grid" },
     ],
   },
   {
@@ -15,10 +22,16 @@ export const navigation = [
     ],
   },
 ];
-export const dashboardLinks = navigation.flatMap<(typeof navigation)[number]["items"][number]>((group) => group.items);
+export const dashboardLinks = navigation.flatMap(group => group.items);
 
-export const permittedNavigation = (permissions: string[]) => navigation
-  .map(group => ({ ...group, items: group.items.filter(item => !item.permission || permissions.includes(item.permission)) }))
-  .filter(group => group.items.length > 0);
+/** The signed-in menu: own sections, the public pages, then the examples the client has no own section for. */
+export function clientNavigation(permissions: string[]): NavigationGroup[] {
+  const permitted = navigation.map(group => ({
+    ...group, items: group.items.filter(item => !item.permission || permissions.includes(item.permission)),
+  }));
+  const replaced = permitted.flatMap(group => group.items).map(item => item.example);
+  const examples = { ...impactsNavigation, items: impactsNavigation.items.filter(item => !replaced.includes(item.href)) };
+  return [...permitted, spaceWeatherNavigation, examples].filter(group => group.items.length > 0);
+}
 
 export const roleName = (groups: string[]) => groups.includes("admins") ? "Administrator" : "Member";

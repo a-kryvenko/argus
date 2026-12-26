@@ -17,7 +17,7 @@ const SessionContext = createContext<{ user: User | null; setUser: (user: User |
 export const useSession = () => useContext(SessionContext).user;
 export const useSetSession = () => useContext(SessionContext).setUser;
 
-/** Holds the signed-in user for the whole site. Public pages check once; the dashboard keeps checking in DashboardShell. */
+/** Holds the signed-in user for the whole site. Public pages check on entry and on return to the tab; the dashboard keeps checking in DashboardShell. */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const area = usePathname().split("/")[1];
@@ -25,13 +25,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!publicPage) return;
     let disposed = false;
-    dashboardRequest<User>("/me").then(value => {
+    const check = () => dashboardRequest<User>("/me").then(value => {
       if (!disposed) setUser(value);
     }).catch((e: unknown) => {
       // A public page works without the dashboard service, so other failures change nothing.
       if (!disposed && e instanceof ApiError && e.status === 401) setUser(null);
     });
-    return () => { disposed = true; };
+    void check();
+    // Another account may have signed in or out in a different tab.
+    window.addEventListener("focus", check);
+    return () => { disposed = true; window.removeEventListener("focus", check); };
   }, [publicPage]);
   const session = useMemo(() => ({ user, setUser }), [user]);
   return <SessionContext value={session}>{children}</SessionContext>;

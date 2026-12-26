@@ -8,7 +8,11 @@ export const FRESH_MS = 60_000;
 // Lives as long as the tab, so returning to a page does not repeat its requests.
 const resources = new Map<string, Resource<unknown>>();
 
-const isFresh = (resource: Resource<unknown>) => Date.now() - resource.receivedAt < FRESH_MS;
+const isFresh = (resource: Resource<unknown>) => {
+  const age = Date.now() - resource.receivedAt;
+  // A negative age means the clock moved back, so the real age is unknown.
+  return age >= 0 && age < FRESH_MS;
+};
 
 export function freshResource<T>(path: string): Resource<T> | undefined {
   const resource = resources.get(path);

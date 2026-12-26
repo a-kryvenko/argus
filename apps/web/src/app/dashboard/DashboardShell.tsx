@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Orbit } from 'lucide-react';
 import { Button } from '@/app/dashboard/_components/ui/button';
 import { ApiError } from '../../lib/http';
@@ -51,7 +51,9 @@ export default function DashboardShell({ children }: { children: React.ReactNode
         </div></> : <Pending label="Opening your workspace…" />}
     </main> : <main className="dashboard-content">
       {error && <Message>{error}</Message>}
-      {current?.permission && !user.permissions.includes(current.permission) ? <Message>You do not have access to this section.</Message> : children}
+      {current?.permission && !user.permissions.includes(current.permission) ? <Message>You do not have access to this section.</Message>
+        // Another account must not inherit data the page loaded for the previous one.
+        : <Fragment key={user.id}>{children}</Fragment>}
       <PageFooter note={`ARGUS Sunwatch · ${roleName(user.groups)} workspace · all times UTC`} />
     </main>}
   </div>;

@@ -16,7 +16,8 @@ from dashboard.db.session import get_db_session
 from dashboard.schemas.dashboard import UserCreate
 from dashboard.services.authentication import digest
 from dashboard.services.dashboard_users import create_user
-from httpx import ASGITransport, AsyncClient
+from dashboard.services.gic import MagnetometerMonitor
+from httpx import ASGITransport, AsyncClient, MockTransport, Response
 from sqlalchemy import update
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -64,6 +65,8 @@ def dashboard_stack():
         path = Path(directory)
         with provisioned_database(path) as (_, urls, environment):
             copyfile(ROOT / 'configs/project.yaml', path / 'configs/project.yaml')
+            (path / 'configs/models').mkdir()
+            copyfile(ROOT / 'configs/models/gic-reference-line-v1.json', path / 'configs/models/gic-reference-line-v1.json')
             environment.update(
                 OBSERVATIONS_SERVICE_TOKEN='test-token', PYTHONPATH='', DEBUG='false',
                 DASHBOARD_ORIGINS='https://dashboard.test', DASHBOARD_COOKIE_SECURE='true',
@@ -140,6 +143,19 @@ async def verify():
                 assert (await login(secondary, 'reader', 'reader-password')).status_code == 200
                 for path in ['users', 'groups']:
                     assert (await secondary.get('/api/v1/dashboard/'+path)).status_code == 403
+                # Magnetometer stations are public services; answer them locally as unavailable.
+                offline = AsyncClient(transport=MockTransport(lambda _: Response(503)))
+                app.state.magnetometer_monitor = MagnetometerMonitor(offline)
+                # Allowed drag requests reach the unconfigured assessment service, which answers 503.
+                for groups, drag, gic in ([], 403, 403), (['free', 'commercial'], 403, 403), \
+                                         (['constellations'], 503, 403), (['energy'], 403, 200), \
+                                         (['constellations', 'energy'], 503, 200):
+                    assert (await client.patch(f"/api/v1/dashboard/users/{reader['id']}", json={'groups': groups})).status_code == 200
+                    assert (await login(secondary, 'reader', 'reader-password')).status_code == 200
+                    for path in ['density-advisory', 'drag-monitor']:
+                        assert (await secondary.get('/api/v1/dashboard/'+path)).status_code == drag, (groups, path)
+                    response = await secondary.get('/api/v1/dashboard/risk/gic')
+                    assert response.status_code == gic, (groups, response.text)
                 assert (await client.patch(f"/api/v1/dashboard/users/{reader['id']}", json={'groups': ['admins']})).status_code == 200
                 assert (await secondary.get('/api/v1/dashboard/me')).status_code == 401
                 assert (await login(secondary, 'reader', 'reader-password')).status_code == 200

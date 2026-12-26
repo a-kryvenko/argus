@@ -6,13 +6,20 @@ from uuid import UUID
 
 from dashboard.schemas.density_advisory import AdvisorySpacecraftInput
 from dashboard.schemas.response import success_response
-from dashboard.services.authentication import Principal, check_origin, current_user
+from dashboard.services.authentication import (
+    DRAG_RISK,
+    Principal,
+    check_origin,
+    current_user,
+    require,
+)
 from dashboard.services.intelligence.profiles import profile_response
 from dashboard.services.intelligence.profiles import request as forward
 from dashboard.services.upstream import IntelligenceClient
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-router = APIRouter(prefix='/dashboard/density-advisory', tags=['dashboard'])
+router = APIRouter(prefix='/dashboard/density-advisory', tags=['dashboard'],
+                   dependencies=[Depends(require(DRAG_RISK))])
 SPACECRAFT_VALIDATION_ERROR = 'Invalid spacecraft parameters. Check orbital parameters, optional properties and density ratio thresholds.'
 VALIDATION_MESSAGES = {
     'High density ratio must exceed review density ratio': 'High density ratio must exceed review density ratio.',

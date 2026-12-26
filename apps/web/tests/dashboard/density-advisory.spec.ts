@@ -23,7 +23,7 @@ const run = { id: runId, profile_id: id, profile_revision: 1, profile_snapshot: 
 const envelope = (data: unknown) => ({ success: true, data, error: null });
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/api/v1/dashboard/me', route => route.fulfill({ json: envelope({ id: 2, username: 'member', active: true, groups: [], permissions: [] }) }));
+  await page.route('**/api/v1/dashboard/me', route => route.fulfill({ json: envelope({ id: 2, username: 'member', active: true, groups: ['constellations'], permissions: ['drag_risk.access'] }) }));
   await page.route('**/api/v1/dashboard/density-advisory/events?*', route => route.fulfill({ json: envelope({ items: [], total: 0 }) }));
 });
 
@@ -38,7 +38,7 @@ test('density advisories are default and save spacecraft without trajectory or r
     return route.fulfill({ json: envelope(saved ? [{ profile, latest: null, attention: 'not_assessed', data_status: 'unavailable' }] : []) });
   });
   await page.goto('/dashboard/risk/leo');
-  await expect(page.getByRole('heading', { level: 1, name: 'Spacecraft drag' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Drag risk' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Experimental loss monitoring' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Calculator', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Add spacecraft', exact: true }).click();

@@ -1,3 +1,5 @@
+# FastAPI interprets Depends defaults as route metadata.
+# ruff: noqa: B008
 """Dashboard credentials, sessions and permissions."""
 import hashlib
 import hmac
@@ -20,6 +22,8 @@ SESSION_LIFETIME = timedelta(hours=12)
 LOGIN_LIMIT = 10
 LOGIN_WINDOW_MINUTES = 15
 LOGIN_WINDOW = timedelta(minutes=LOGIN_WINDOW_MINUTES)
+DRAG_RISK = 'drag_risk.access'
+GIC_RISK = 'gic_risk.access'
 _PASSWORD_WORKERS = CapacityLimiter(2)
 
 # Unknown users still pay the same verification cost.

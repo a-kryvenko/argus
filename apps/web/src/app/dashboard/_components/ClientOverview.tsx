@@ -5,8 +5,9 @@ import { PageHeader } from '@/components/ui/Page';
 import { StatTile } from '@/components/ui/StatTile';
 import NowOutlook, { type EventForecast } from '@/components/NowOutlook';
 import { useGicOutlook } from '@/components/gic/useGicOutlook';
-import type { GicOutlook } from '@/components/gic/gicOutlook';
 import { useResource } from '@/hooks/useResource';
+import { DRAG_RISK, GIC_RISK } from '../navigation';
+import { useSession } from '../session';
 import { formatProbability, formatShortTime } from '@/forecast/format';
 import type { StatusTone } from '@/forecast/spaceWeatherScale';
 import type { Forecast } from '@/forecast/types';
@@ -33,7 +34,7 @@ const more = (href: string, label: string) =>
 
 function Spacecraft() {
   const { data, error } = useResource<DensityItem[]>('/dashboard/density-advisory');
-  if (!data) return <StatTile label="Spacecraft" value="—" note={error ? 'Drag assessments could not be loaded.' : 'Loading…'}>{more('/dashboard/risk/leo', 'Spacecraft drag')}</StatTile>;
+  if (!data) return <StatTile label="Spacecraft" value="—" note={error ? 'Drag assessments could not be loaded.' : 'Loading…'}>{more('/dashboard/risk/leo', 'Drag risk')}</StatTile>;
   if (!data.length) return <StatTile label="Spacecraft" value="None yet" note="Add a spacecraft to monitor its drag risk.">{more('/dashboard/risk/leo', 'Add spacecraft')}</StatTile>;
   return data.map(item => {
     const level = attention[item.attention];
@@ -42,35 +43,36 @@ function Spacecraft() {
     const tone = level.tone === 'ok' && warning ? 'watch' : level.tone;
     return <StatTile key={item.profile.id} label={item.profile.name} value={level.value} unit="drag" tone={tone}
       note={details[0] ?? (item.latest ? `Assessed ${formatShortTime(item.latest.computed_at)}` : undefined)}>
-      {more('/dashboard/risk/leo', 'Spacecraft drag')}
+      {more('/dashboard/risk/leo', 'Drag risk')}
     </StatTile>;
   });
 }
 
-function PowerLine({ outlook }: { outlook: GicOutlook }) {
-  const { peak, thresholdA, status } = outlook;
+function PowerLine() {
+  const { peak, thresholdA, status } = useGicOutlook('/dashboard/risk/gic').outlook;
   return <StatTile label="Power line · western Montana reference" value={peak?.probability != null ? formatProbability(peak.probability) : '—'}
     unit={peak ? `peak chance of ≥ ${thresholdA} A` : undefined} tone={peak?.probability != null ? gicTone(peak.probability) : 'ok'}
     note={peak ? `Highest ${formatShortTime(peak.start)}` : status === 'loading' ? 'Loading…' : 'GIC outlook unavailable'}>
-    {more('/dashboard/risk/gic', 'Power-grid GIC')}
+    {more('/dashboard/risk/gic', 'GIC risk')}
   </StatTile>;
 }
 
 /** A client's answer-first overview: each monitored asset's status, then the space weather that drives it. */
 export default function ClientOverview() {
-  const { outlook } = useGicOutlook('/dashboard/risk/gic');
+  const permissions = useSession()?.permissions ?? [];
+  const drag = permissions.includes(DRAG_RISK), gic = permissions.includes(GIC_RISK);
   const geomagnetic = useResource<Forecast>('/forecasts/geomagnetic-activity');
   const wind = useResource<Forecast>('/forecasts/solar-wind-speed');
   const events = useResource<EventForecast>('/forecasts/solar-wind-events');
   return <>
-    <PageHeader title="My overview" description="The status of your monitored assets, then the space weather outlook that drives them." />
-    <section className={styles.section} aria-labelledby="assets-title">
+    <PageHeader title="Dashboard" description={drag || gic ? 'The status of your monitored assets, then the space weather outlook that drives them.' : 'The current space weather outlook.'} />
+    {(drag || gic) && <section className={styles.section} aria-labelledby="assets-title">
       <h2 id="assets-title">Your assets</h2>
       <div className={styles.outlook}>
-        <Spacecraft />
-        <PowerLine outlook={outlook} />
+        {drag && <Spacecraft />}
+        {gic && <PowerLine />}
       </div>
-    </section>
+    </section>}
     <NowOutlook geomagnetic={geomagnetic} wind={wind} events={events} eventsNote="ENLIL arrival predictions" />
   </>;
 }

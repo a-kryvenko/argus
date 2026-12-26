@@ -67,7 +67,7 @@ export default function GicRiskView({ endpoint }: { endpoint: GicEndpoint }) {
       ? <PageHeader title="Power grid"
         description="Reference example: estimated geomagnetically induced current in an illustrative western Montana transmission line, with live magnetometer observations."
         actions={<PageAction href="/access">Get access</PageAction>} />
-      : <PageHeader title="Power-grid GIC"
+      : <PageHeader title="GIC risk"
         description="Estimated geomagnetically induced current in the reference western Montana line, with live magnetometer observations." />}
     <GicForecastView outlook={outlook} station={referenceRiskModel.provenance.magnetometer.name} />
     {loading && <Pending label="Loading magnetometer observations…" />}

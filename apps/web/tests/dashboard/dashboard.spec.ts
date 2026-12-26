@@ -10,8 +10,11 @@ const admin = {
   permissions: [
     "users.manage",
     "project_monitoring.read",
+    "drag_risk.access",
+    "gic_risk.access",
   ],
 };
+const client = { ...admin, groups: ["constellations", "energy"], permissions: ["drag_risk.access", "gic_risk.access"] };
 const checkedAt = new Date().toISOString();
 const project = {
   status: "ok",
@@ -110,19 +113,19 @@ test("overview, chart and shared workspace navigation", async ({
   const workspace = page.getByRole('navigation', { name: 'My workspace' });
   const spaceWeather = page.getByRole('navigation', { name: 'Space weather' });
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0);
-  await expect(workspace.getByRole('link')).toHaveText(['My overview', 'Spacecraft drag', 'Power-grid GIC']);
-  await expect(workspace.getByRole('link', { name: 'My overview', exact: true })).toHaveAttribute('aria-current', 'page');
-  await expect(workspace.getByRole('link', { name: 'Spacecraft drag', exact: true })).toHaveAttribute('href', '/dashboard/risk/leo');
-  await expect(workspace.getByRole('link', { name: 'Power-grid GIC', exact: true })).toHaveAttribute('href', '/dashboard/risk/gic');
+  await expect(workspace.getByRole('link')).toHaveText(['Dashboard', 'Drag risk', 'GIC risk']);
+  await expect(workspace.getByRole('link', { name: 'Dashboard', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(workspace.getByRole('link', { name: 'Drag risk', exact: true })).toHaveAttribute('href', '/dashboard/risk/leo');
+  await expect(workspace.getByRole('link', { name: 'GIC risk', exact: true })).toHaveAttribute('href', '/dashboard/risk/gic');
   await expect(spaceWeather.getByRole('link')).toHaveText(['Now', 'Observations', 'Forecasts', 'Accuracy']);
   await expect(workspace.locator('svg')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Get access', exact: true })).toHaveCount(0);
   // Tablets use the drawer: the navigation stays out of view until the menu opens.
   await page.setViewportSize({ width: 900, height: 1000 });
-  await expect(workspace.getByText('Power-grid GIC', { exact: true })).toBeHidden();
+  await expect(workspace.getByText('GIC risk', { exact: true })).toBeHidden();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await expect(spaceWeather.getByText('Now', { exact: true })).toBeVisible();
-  await expect(workspace.getByText('Power-grid GIC', { exact: true })).toBeVisible();
+  await expect(workspace.getByText('GIC risk', { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -183,8 +186,8 @@ test("mobile workspace menu closes on navigation; users remain contained", async
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await expect(menu).toBeVisible();
   await expect(menu.getByRole('navigation', { name: 'Space weather' }).getByText('Now', { exact: true })).toBeVisible();
-  await expect(menu.getByRole('link', { name: 'Spacecraft drag', exact: true })).toBeVisible();
-  await expect(menu.getByRole('link', { name: 'Power-grid GIC', exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Drag risk', exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'GIC risk', exact: true })).toBeVisible();
   await menu.getByRole('link', { name: 'Users & access', exact: true }).click();
   await expect(menu).toBeHidden();
   await expect(
@@ -274,18 +277,14 @@ test("dashboard styles do not change public typography after client navigation",
 });
 
 test("client landing never requests project monitoring", async ({ page }) => {
-  const { reads } = await mockApi(page, {
-    ...admin,
-    groups: ["clients"],
-    permissions: [],
-  });
+  const { reads } = await mockApi(page, client);
   await page.route('**/api/v1/dashboard/density-advisory', route => route.fulfill({ json: { success: true, data: [], error: null } }));
   await page.goto("/dashboard");
-  await expect(page.getByRole("heading", { level: 1, name: "My overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
   const spacecraft = page.getByRole('region', { name: 'Spacecraft', exact: true });
   await expect(spacecraft).toContainText('None yet');
   await expect(spacecraft.getByRole('link', { name: 'Add spacecraft' })).toHaveAttribute('href', '/dashboard/risk/leo');
-  await expect(page.getByRole('region', { name: 'Power line · western Montana reference' }).getByRole('link', { name: 'Power-grid GIC' })).toHaveAttribute('href', '/dashboard/risk/gic');
+  await expect(page.getByRole('region', { name: 'Power line · western Montana reference' }).getByRole('link', { name: 'GIC risk' })).toHaveAttribute('href', '/dashboard/risk/gic');
   await expect(page.getByRole('region', { name: 'Geomagnetic storm (Kp ≥ 5)' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Users & access', exact: true })).toHaveCount(0);
   await captureScreenshot(page, { path: '/tmp/argus-member-workspace.png', fullPage: true });
@@ -298,7 +297,7 @@ test("client landing never requests project monitoring", async ({ page }) => {
 test("multiple groups use monitoring permission and show observation and forecast timestamps", async ({
   page,
 }) => {
-  await mockApi(page, { ...admin, groups: ["clients", "admins"] });
+  await mockApi(page, { ...admin, groups: ["energy", "admins"] });
   await page.goto("/dashboard");
   await expect(page.getByText("Observations and forecasts are current")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Clio · Observations", exact: true })).toBeVisible();
@@ -347,9 +346,9 @@ test("unavailable monitoring is visible and does not break the page", async ({
 
 test('mobile member can open account and sign out from shared resources', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const { writes } = await mockApi(page, { ...admin, groups: ['clients'], permissions: [] });
+  const { writes } = await mockApi(page, client);
   await page.goto('/dashboard');
-  await expect(page.getByRole('heading', { name: 'My overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   const menu = page.getByRole('complementary', { name: 'Workspace navigation' });
   await expect(menu.getByRole('link', { name: 'Users & access' })).toHaveCount(0);
@@ -360,7 +359,7 @@ test('mobile member can open account and sign out from shared resources', async 
 });
 
 test('restricted sections do not fetch protected data for a member', async ({ page }) => {
-  const { reads } = await mockApi(page, { ...admin, groups: ['clients'], permissions: [] });
+  const { reads } = await mockApi(page, client);
   for (const path of ['/dashboard/users']) {
     await page.goto(path);
     await expect(page.locator('.dashboard').getByRole('alert')).toContainText('You do not have access');
@@ -369,7 +368,7 @@ test('restricted sections do not fetch protected data for a member', async ({ pa
 });
 
 test('each monitored spacecraft shows its drag level, and data problems raise attention', async ({ page }) => {
-  await mockApi(page, { ...admin, groups: ['clients'], permissions: [] });
+  await mockApi(page, client);
   const profile = (id: string, name: string) => ({ id, name, revision: 1, updated_at: checkedAt, enabled: true, apoapsis_km: 520, periapsis_km: 500, inclination_deg: 97 });
   await page.route('**/api/v1/dashboard/density-advisory', route => route.fulfill({ json: { success: true, error: null, data: [
     { profile: profile('a', 'Sentinel'), latest: null, attention: 'review', data_status: 'current', cme_status: 'current', details: ['Forecast density reaches 2.4× the reference.'] },
@@ -389,7 +388,7 @@ test('each monitored spacecraft shows its drag level, and data problems raise at
 
 test('an unresponsive dashboard service keeps the visitor on the page with a retry', async ({ page }) => {
   let failing = true;
-  await mockApi(page, { ...admin, groups: ['clients'], permissions: [] });
+  await mockApi(page, client);
   await page.route('**/api/v1/dashboard/me', route => failing
     ? route.fulfill({ status: 500, body: 'Internal Server Error' })
     : route.fallback());
@@ -399,17 +398,17 @@ test('an unresponsive dashboard service keeps the visitor on the page with a ret
   await expect(page.getByRole('link', { name: 'Sign in again' })).toHaveAttribute('href', '/dashboard/login');
   failing = false;
   await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'My overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
 });
 
 test('a failed background session check keeps a signed-in page and its content', async ({ page }) => {
   let failing = false;
-  await mockApi(page, { ...admin, groups: ['clients'], permissions: [] });
+  await mockApi(page, client);
   await page.route('**/api/v1/dashboard/me', route => failing
     ? route.fulfill({ status: 500, body: 'Internal Server Error' })
     : route.fallback());
   await page.goto('/dashboard');
-  const heading = page.getByRole('heading', { level: 1, name: 'My overview' });
+  const heading = page.getByRole('heading', { level: 1, name: 'Dashboard' });
   await expect(heading).toBeVisible();
   failing = true;
   const checked = page.waitForResponse(response => response.url().endsWith('/api/v1/dashboard/me') && response.status() === 500);

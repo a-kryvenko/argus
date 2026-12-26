@@ -171,6 +171,30 @@ test('the mouse wheel zooms the globe and scrolls the page once the globe cannot
   expect(await spread()).toBeLessThan(initial);
 });
 
+test('the globe stops moving on a device that draws it too slowly', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.addInitScript(() => {
+    let frames = 0;
+    window.requestAnimationFrame = callback => window.setTimeout(() => { frames++; callback(performance.now()); }, 200);
+    Object.defineProperty(window, 'frames_drawn', { get: () => frames });
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+  });
+  await mockReleases(page, at(0), { failed: true });
+  await page.goto('/aurora');
+  await page.getByRole('tab', { name: 'Globe' }).click();
+  await expect(view(page).locator('div[data-selected="true"]')).toHaveCSS('transform', /matrix/);
+  const frames = () => page.evaluate(() => Reflect.get(window, 'frames_drawn') as number);
+  // Slow frames in a hidden tab say nothing about the device.
+  const hidden = await frames();
+  await expect.poll(frames).toBeGreaterThan(hidden + 6);
+  await page.evaluate(() => Object.defineProperty(document, 'hidden', { value: false }));
+  await expect.poll(async () => { const before = await frames(); await page.waitForTimeout(1_000); return await frames() - before; }).toBe(0);
+  // It still answers the reader.
+  const before = await frames();
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect.poll(frames).toBeGreaterThan(before);
+});
+
 test('a browser without WebGL keeps the map', async ({ page }) => {
   await page.addInitScript(() => {
     const original = HTMLCanvasElement.prototype.getContext;

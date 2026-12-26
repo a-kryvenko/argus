@@ -6,7 +6,8 @@ const demoDirectory = fileURLToPath(new URL('./tests/fixtures/demo', import.meta
 export default defineConfig({
   testDir: "./tests/dashboard",
   fullyParallel: true,
-  workers: 8,
+  // The CI machine has 4 processors and draws the aurora globe without a graphics card.
+  workers: process.env.CI ? 4 : 8,
   timeout: 30000,
   expect: { timeout: 10000 },
   use: {

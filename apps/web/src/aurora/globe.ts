@@ -25,6 +25,8 @@ export type AuroraGlobe = {
 };
 
 const TEXTURE_WIDTH = 4096, CURTAIN_SHELLS = 20;
+/** After this many frames in a row slower than this, the device cannot animate the globe without freezing the page. */
+const SLOW_FRAMES = 5, SLOW_FRAME_MILLISECONDS = 150;
 const limit = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
 
 const surfaceVertex = `varying vec2 q; varying vec3 n, a, b;
@@ -50,12 +52,23 @@ void main() {
   float alpha = clamp(band * rays * exp(-height * 3.) * night * .34, 0., .6);
   gl_FragColor = vec4(mix(vec3(.16, .93, .56), vec3(.55, .42, .85), smoothstep(.35, 1., height)), alpha); }`;
 
-/** A sphere that carries the absolute magnetic latitude of each vertex. */
+/**
+ * A sphere that carries the absolute magnetic latitude of each vertex. It has faces only where the oval can be:
+ * every curtain shell draws it again, which takes most of the time without a graphics card.
+ */
 function curtainSphere(): SphereGeometry {
-  const sphere = new SphereGeometry(1, 160, 120), position = sphere.getAttribute('position');
-  sphere.setAttribute('magnetic', new Float32BufferAttribute(Array.from({ length: position.count }, (_, index) => Math.abs(magneticLatitude({
+  const sphere = new SphereGeometry(1, 120, 90), position = sphere.getAttribute('position');
+  const magnetic = Array.from({ length: position.count }, (_, index) => Math.abs(magneticLatitude({
     latitude: Math.asin(limit(position.getY(index), -1, 1)) / RADIAN, longitude: Math.atan2(-position.getZ(index), position.getX(index)) / RADIAN,
-  }))), 1));
+  })));
+  sphere.setAttribute('magnetic', new Float32BufferAttribute(magnetic, 1));
+  // The light fades out within 5° below the edge of the oval, which is lowest at the top of the Kp scale.
+  const lowest = ovalEdge(9) - 5, corners = sphere.index!.array, faces: number[] = [];
+  for (let index = 0; index < corners.length; index += 3) {
+    const face = [...corners.slice(index, index + 3)];
+    if (face.some(corner => magnetic[corner] > lowest)) faces.push(...face);
+  }
+  sphere.setIndex(faces);
   return sphere;
 }
 
@@ -84,7 +97,7 @@ function groundTexture(land: Outlines['land'], colors: GlobeColors): CanvasTextu
 
 /** Throws where the browser has no WebGL. */
 export function createGlobe(canvas: HTMLCanvasElement, outlines: Outlines, colors: GlobeColors, { still, onDraw }: {
-  /** The curtains do not move, so the globe draws only when something changes. */
+  /** The curtains do not move, so the globe draws only when something changes. A slow device ends up here too. */
   still: boolean;
   /** Called after each picture to place labels over it. */
   onDraw: (locate: Locate) => void;
@@ -135,10 +148,17 @@ export function createGlobe(canvas: HTMLCanvasElement, outlines: Outlines, color
     position.project(camera);
     return [(position.x + 1) / 2 * width, (1 - position.y) / 2 * height];
   };
+  let animated = !still, slowFrames = 0, previous = 0;
   function draw(milliseconds: number) {
-    request = still || !onScreen ? 0 : requestAnimationFrame(draw);
+    if (animated) {
+      // Browsers may slow the frames of a hidden tab on purpose.
+      slowFrames = !document.hidden && milliseconds - previous > SLOW_FRAME_MILLISECONDS ? slowFrames + 1 : 0;
+      previous = milliseconds;
+      animated = slowFrames < SLOW_FRAMES;
+    }
+    request = animated && onScreen ? requestAnimationFrame(draw) : 0;
     if (!width) return;
-    shared.seconds.value = still ? 0 : milliseconds / 1000;
+    if (animated) shared.seconds.value = milliseconds / 1000;
     camera.position.copy(point(direction(latitude, longitude))).multiplyScalar(distance);
     camera.lookAt(0, 0, 0);
     camera.updateMatrixWorld();

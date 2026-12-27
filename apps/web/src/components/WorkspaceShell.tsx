@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { BookOpen, ChevronRight, CircleHelp, CircleUserRound, Menu, LogOut, Play, Scale, Settings as SettingsIcon } from 'lucide-react';
 import { clientNavigation, isGuestPage, roleName } from '../app/dashboard/navigation';
 import { dashboardRequest, useSession, useSetSession, type User } from '../app/dashboard/session';
-import { useDemo } from '../app/demo/_components/DemoContext';
+import { useDemo, useSiteHref } from '../app/demo/_components/DemoContext';
 import { breadcrumbs, pageTitle } from './breadcrumbs';
 import { demoNavigation, impactsNavigation, isActivePath, primaryNavigation } from './navigation';
 import styles from './workspace.module.css';
@@ -43,10 +43,11 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const demo = useDemo();
   const user = useSession();
-  const hrefFor = (href: string) => demo ? demo.href(href) : href;
+  const hrefFor = useSiteHref();
   const currentPath = demo?.sectionPath ?? pathname;
   const dashboard = pathname === '/dashboard' || pathname.startsWith('/dashboard/');
-  const client = !demo && !isGuestPage(pathname) ? user : null;
+  const account = isGuestPage(pathname) ? null : user;
+  const client = demo ? null : account;
   // A signed-in client keeps one menu on every page; guests and the replay see the public pages and the impact examples.
   const items = client ? [] : demo ? demoNavigation : primaryNavigation;
   const groups = client ? clientNavigation(client.permissions) : [impactsNavigation];
@@ -104,7 +105,7 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
           })}
         </nav>
       </div>)}</div>}
-      {!demo && <div className={styles.sidebarBottom}>
+      <div className={styles.sidebarBottom}>
         <div className={styles.navLabel}>RESOURCES</div>
         <nav className={styles.navigation} aria-label="Resources">
           <Link href="/demo" aria-label="Storm replay" title="Storm replay"><Play size={17} strokeWidth={1.5} aria-hidden="true" /><span>Storm replay</span></Link>
@@ -112,7 +113,7 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
           <a href="/api/v1/docs" aria-label="API documentation" title="API documentation"><BookOpen size={17} strokeWidth={1.5} aria-hidden="true" /><span>API documentation</span></a>
           <Link href="/terms-of-service" aria-label="Terms of service" title="Terms of service" aria-current={pathname === "/terms-of-service" ? "page" : undefined}><Scale size={17} strokeWidth={1.5} aria-hidden="true" /><span>Terms of service</span></Link>
         </nav>
-      </div>}
+      </div>
     </aside>
     <div className={styles.workspaceMain}>
       <header className={styles.commandBar}>
@@ -126,10 +127,10 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
               : <span aria-current={index === trail.length - 1 ? 'page' : undefined}>{item.label}</span>}
           </li>)}</ol>
         </nav>
-        {client ? <div className={styles.accountLinks}>
+        {account ? <div className={styles.accountLinks}>
           {!dashboard && <Link className={`${styles.accessLink} ${styles.dashboardLink}`} href="/dashboard">Dashboard</Link>}
-          <Account user={client} />
-        </div> : !demo && !dashboard && <div className={styles.accountLinks}>
+          <Account user={account} />
+        </div> : !dashboard && <div className={styles.accountLinks}>
           <Link className={styles.signInLink} href="/dashboard">Sign in</Link>
           <Link className={styles.accessLink} href="/access">Get access</Link>
         </div>}

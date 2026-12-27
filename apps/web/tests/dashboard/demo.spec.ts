@@ -15,6 +15,9 @@ test('the data route serves exactly one published snapshot and validates the eve
     expect(response.ok()).toBe(true);
     expect(await response.text()).toBe(readFileSync(new URL(`snapshots/dst/${file}.json`, archive), 'utf8'));
   }
+  const together = await (await get({ section: '/conditions' })).json();
+  expect(Object.keys(together.forecasts)).toHaveLength(6);
+  expect(together.forecasts.dst).toEqual(JSON.parse(readFileSync(new URL('snapshots/dst/t-0.json', archive), 'utf8')).forecast);
   expect((await get({ event: '../january-2026' })).status()).toBe(400);
   expect((await get({ event: 'missing' })).status()).toBe(404);
   expect((await get({ section: '/conditions/../dst' })).status()).toBe(400);
@@ -77,9 +80,9 @@ test('scrubbing preserves the displayed forecast and observations until the late
   try {
     await page.goto('/demo/january-2026/conditions/dst?offset=-1');
     const forecast = page.getByRole('region', { name: 'Dst Index workspace' });
-    const issueTime = forecast.locator('time');
+    const issueTime = forecast.getByText('Forecast issued').locator('time');
     const observed = forecast.getByRole('term').filter({ hasText: 'Actual outcome' });
-    const chart = forecast.getByRole('region', { name: 'Dst Index forecast and actual outcome' });
+    const chart = forecast.getByRole('region', { name: 'Dst Index measured and forecast' });
     const clock = page.getByRole('region', { name: 'Demo time controls' }).locator('time');
     const slider = page.getByRole('slider', { name: 'Hours relative to event' });
     await expect(chart).toBeVisible();
@@ -124,9 +127,9 @@ test('a failed hour keeps the displayed forecast until retry succeeds', async ({
   await page.goto('/demo/january-2026/conditions/dst?offset=-1');
   const slider = page.getByRole('slider', { name: 'Hours relative to event' });
   const forecast = page.getByRole('region', { name: 'Dst Index workspace' });
-  const chart = forecast.getByRole('region', { name: 'Dst Index forecast and actual outcome' });
+  const chart = forecast.getByRole('region', { name: 'Dst Index measured and forecast' });
   const clock = page.getByRole('region', { name: 'Demo time controls' }).locator('time');
-  const issueTime = forecast.locator('time');
+  const issueTime = forecast.getByText('Forecast issued').locator('time');
 
   await slider.fill('1');
   const alert = page.getByRole('alert').filter({ hasText: 'The selected demo hour could not be loaded.' });
@@ -213,11 +216,11 @@ test('the replay clock follows the event minute and limits while navigation reta
   await expect(page.getByRole('group', { name: 'Day', exact: true }).getByRole('button')).toHaveText([/^Today/, /^Tuesday 20/, /^Wednesday 21/, /^Thursday 22/]);
   await expect(page.getByRole('region', { name: 'Demo time controls' }).locator('time'))
     .toHaveAttribute('datetime', '2026-01-19T19:38:00.000Z');
-  await expect(page.getByText('441', { exact: true })).toBeVisible();
+  await expect(page.getByText(/The solar wind is calm at 441 km\/s/)).toBeVisible();
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Conditions & forecast' }).click();
   await expect(page).toHaveURL('/demo/january-2026/conditions?offset=0');
   await expect(page.getByRole('link', { name: /Solar Wind Temperature/ })).toHaveCount(0);
-  await page.getByRole('link', { name: /Dst Index/ }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Dst index' }).click();
   await expect(page).toHaveURL(dst);
   await expect(page.getByText('26 nT', { exact: true }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Play replay' }).click();
@@ -229,19 +232,36 @@ test('the replay clock follows the event minute and limits while navigation reta
 for (const slug of ['dst', 'solar-wind-speed', 'solar-wind-density', 'solar-radiation', 'hmf', 'geomagnetic-activity', 'solar-events']) {
   test(`archived ${slug} compares the forecast with actual data`, async ({ page }) => {
     await page.goto(`/demo/${event}/conditions/${slug}?offset=0`);
-    const chart = page.getByRole('img', { name: slug === 'solar-events' ? /^CME speed scenarios and the actual outcome/ : /forecast and actual outcome/ });
-    await expect(chart.locator('[stroke="var(--color-text-secondary)"][stroke-dasharray], circle[fill="var(--color-text-secondary)"]').first()).toBeVisible();
+    const chart = page.getByRole('img', { name: slug === 'solar-events' ? /^Solar wind speed at Earth, measured and expected/ : /measured and forecast/ });
+    // A constant daily index draws a level line, which has no height and so never counts as visible.
+    await expect(chart.locator('[stroke="var(--color-text-secondary)"][stroke-dasharray], circle[fill="var(--color-text-secondary)"]').first()).toBeAttached();
+    // A curve and the outcome are each joined to the last measurement; Kp is drawn as bars, and Bt has levels instead of a curve.
+    await expect(chart.locator('[data-join]')).toHaveCount(slug === 'geomagnetic-activity' ? 0 : slug === 'hmf' ? 1 : 2);
     await expect(page.getByRole('main').getByText('Actual outcome', { exact: true }).first()).toBeVisible();
     await expect(page.getByRole('checkbox', { name: 'Show actual future values' })).toHaveCount(0);
     if (slug === 'geomagnetic-activity') await expect(page.getByLabel('Fast L1 replay')).toBeVisible();
-    if (slug === 'solar-events') await expect(page.getByText('ENLIL CME arrivals · Earth')).toBeVisible();
+    if (slug === 'solar-events') await expect(page.getByRole('heading', { name: 'Expected CME arrivals' })).toBeVisible();
   });
 }
 
-test('impact pages use the archived assessments without live API requests', async ({ page }) => {
+test('the replay is the site at an earlier hour: same menu and pages, no live API requests', async ({ page }) => {
   const calls: string[] = [];
+  const errors: string[] = [];
   page.on('request', request => { if (request.url().includes('/api/v1/')) calls.push(request.url()); });
+  page.on('pageerror', error => errors.push(error.message));
   await page.goto('/demo/january-2026?offset=0');
+  await expect(page.getByRole('heading', { name: 'Conditions now and next' })).toBeVisible();
+  const menu = page.getByRole('navigation', { name: 'Main navigation' });
+  await expect(page.getByRole('navigation', { name: 'Resources' }).getByRole('link')).toHaveText(['Storm replay', 'Methodology', 'API documentation', 'Terms of service']);
+  await menu.getByRole('link', { name: 'Conditions & forecast' }).click();
+  await expect(page.getByRole('group', { name: 'Kp index' })).toContainText('Up to 25% chance of Kp ≥ 5');
+  await expect(page.getByRole('main').getByRole('link', { name: 'Speed' })).toHaveAttribute('href', '/demo/january-2026/conditions/solar-wind-speed?offset=0');
+  await menu.getByRole('link', { name: 'Aurora' }).click();
+  await expect(page).toHaveURL('/demo/january-2026/aurora?offset=0');
+  await expect(page.getByRole('heading', { name: 'Best chance by place' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Map' }).press('ArrowRight');
+  await expect(page.getByRole('tab', { name: 'Globe' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('slider', { name: 'Hours relative to event' })).toHaveValue('0');
   const impacts = page.getByRole('navigation', { name: 'Impacts' });
   await impacts.getByRole('link', { name: 'Satellite drag' }).click();
   await expect(page).toHaveURL('/demo/january-2026/impacts/satellite-drag?offset=0');
@@ -254,7 +274,11 @@ test('impact pages use the archived assessments without live API requests', asyn
   await expect(page).toHaveURL('/demo/january-2026/impacts/power-grid?offset=0');
   await expect(page.getByRole('heading', { name: 'GIC risk outlook' })).toBeVisible();
   await expect(page.getByLabel('Fast L1 replay')).toBeVisible();
-  await expect(page.getByText(/Modelled current at simulated now/)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Montana reference line' }).getByText('1.72 A')).toBeVisible();
+  await expect(page.getByText('European station coverage')).toHaveCount(0);
+  await page.reload(); // The server render must match the browser's.
+  await expect(page.getByRole('slider', { name: 'Hours relative to event' })).toBeEnabled();
+  expect(errors).toEqual([]);
   expect(calls).toEqual([]);
 });
 
@@ -272,7 +296,8 @@ test('a replaced event keeps the last displayed snapshot and asks for a reload',
 test('daily radiation forecasts stay visible across gaps and respect the selected horizon', async ({ page }) => {
   await page.goto('/demo/january-2026/conditions/solar-radiation?offset=0');
   await page.getByRole('button', { name: /S10/ }).click();
-  const points = page.getByRole('img', { name: /^S10 forecast and actual outcome/ }).locator('circle[fill="var(--color-chart-1)"]');
+  const points = page.getByRole('img', { name: /^S10 measured and forecast/ }).locator('circle[fill="var(--color-chart-1)"]');
+  await page.getByRole('button', { name: 'Next 48 hours' }).click();
   await expect(points).toHaveCount(2);
   await expect(points.first()).toBeVisible();
   await expect(points.last()).toBeVisible();

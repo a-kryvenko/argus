@@ -39,7 +39,7 @@ export default function MeasurementDetails({ observed, label, snapshot, coverage
 }) {
   const { point, measuredAt, status } = measurement(observed, snapshot);
   const source = point?.source_product ? sources[point.source_product] ?? { label: point.source_product } : undefined;
-  const delay = delayedAfter(observed);
+  const delay = delayedAfter(observed, snapshot.archived);
   return <details className={styles.details}>
     <summary>About the measurements <span>{label}</span></summary>
     <div className={styles.body}>
@@ -51,7 +51,7 @@ export default function MeasurementDetails({ observed, label, snapshot, coverage
         <div><dt>Delayed after</dt><dd>{delay < 3600 ? `${delay / 60} min` : `${delay / 3600} h`}</dd></div>
       </dl>
       {coverage && <HistoryCoverage coverage={coverage} />}
-      <a href={`/api/v1/observations/history?observations=${observed}&limit=168`}>Measurement data · JSON<ArrowUpRight size={12} aria-hidden="true" /></a>
+      {!snapshot.archived && <a href={`/api/v1/observations/history?observations=${observed}&limit=168`}>Measurement data · JSON<ArrowUpRight size={12} aria-hidden="true" /></a>}
     </div>
   </details>;
 }

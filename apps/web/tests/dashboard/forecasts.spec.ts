@@ -76,6 +76,7 @@ test('the time slider supports the keyboard and chart clicks do not take focus',
   await mockForecasts(page);
   await page.goto('/conditions/solar-wind-speed');
   const slider = sliderOf(page);
+  await page.getByRole('button', { name: 'Next 96 hours', exact: true }).click();
   await expect(slider).toHaveAttribute('max', '95');
   await slider.press('End');
   await expect(slider).toHaveValue('95');
@@ -132,6 +133,7 @@ test('hours of the release that have passed are left out', async ({ page }) => {
   await mockForecasts(page);
   await page.clock.setSystemTime(new Date('2026-09-30T10:20:00Z'));
   await page.goto('/conditions/dst');
+  await page.getByRole('button', { name: 'Next 48 hours', exact: true }).click();
   await expect(sliderOf(page)).toHaveAttribute('aria-valuetext', /10:00 UTC · \+10 hours$/);
   await expect(sliderOf(page)).toHaveAttribute('max', '38');
 });
@@ -155,6 +157,7 @@ test('HMF retains different variable horizons and resets selected time when filt
   const inspector = inspectorOf(page);
   await expect(inspector).toContainText('Bz ≤ −10 nT');
   await variables(page).getByRole('button', { name: 'Total HMF' }).click();
+  await page.getByRole('button', { name: 'Next 48 hours', exact: true }).click();
   await sliderOf(page).fill('29');
   await expect(inspector).toContainText('No values for Total HMF at this forecast time');
   await expect(inspector).not.toContainText('Bt ≥ 5 nT');

@@ -4,28 +4,42 @@ import Link from 'next/link';
 import { Pause, Play } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import WorkspaceShell from '../../../components/WorkspaceShell';
-import { Page, PageFooter, PageHeader } from '../../../components/ui/Page';
-import ForecastBoard from '../../../components/ForecastBoard';
+import { Page } from '../../../components/ui/Page';
+import ObservationOverview from '../../../components/ObservationOverview';
+import GicExample from '../../../components/gic/GicExample';
+import AuroraForecast from '../../aurora/_components/AuroraForecast';
+import ConditionProduct from '../../conditions/_components/ConditionProduct';
+import ConditionsOverview from '../../conditions/_components/ConditionsOverview';
+import SolarEvents from '../../conditions/solar-events/SolarEvents';
 import { DragAssessmentView } from '../../impacts/satellite-drag/DragRiskView';
-import DemoCME from './DemoCME';
 import DemoFastL1 from './DemoFastL1';
-import DemoGicRisk from './DemoGicRisk';
 import { productsBySlug } from '../../../forecast/products';
-import ProductSummary from '../../../components/ProductSummary';
-import ProductCatalog from '../../../components/ProductCatalog';
-import DemoNow from './DemoNow';
 import { formatForecastTime } from '../../../forecast/format';
-import { countdown, demoHref, REPLAY_OFFSETS, parseOffset, replayTime, type DemoPageBundle } from '../_lib/replay';
+import { countdown, demoHref, hasDemoPage, REPLAY_OFFSETS, parseOffset, replayTime, type DemoIssue, type DemoObservation, type DemoPageBundle } from '../_lib/replay';
+import { readReplay } from '../_lib/source';
 import { DemoContext } from './DemoContext';
+import type { HistoryWindow } from '../../../hooks/useLiveQuery';
 import { useDemoIssue } from './useDemoIssue';
 import styles from './demo.module.css';
 
 const subscribeToHydration = () => () => {};
 const PLAYBACK_INTERVAL_MS = 500;
 const REPLAY_SHORTCUTS = [-72, -48, -24, -12, -6, -3, -1, 0, 12, 24, 48];
-const ReplayForecastBoard = memo(ForecastBoard);
-const ReplayCME = memo(DemoCME);
-const ReplayGicRisk = memo(DemoGicRisk);
+const noActuals: DemoObservation[] = [];
+
+/** The site's own page for this section. Its data hooks read the replay instead of the live service. */
+const Section = memo(function Section({ path, assessment }: { path: string; assessment: DemoIssue['assessment'] }) {
+  if (path === '/') return <ObservationOverview />;
+  if (path === '/conditions') return <ConditionsOverview />;
+  if (path === '/conditions/solar-events') return <SolarEvents />;
+  if (path === '/aurora') return <AuroraForecast />;
+  if (path === '/impacts/power-grid') return <GicExample />;
+  if (path === '/impacts/satellite-drag') return <Page>
+    <DragAssessmentView assessment={assessment ?? undefined} error={assessment ? undefined : 'No satellite drag assessment is available for this hour.'} />
+  </Page>;
+  const slug = path.slice('/conditions/'.length);
+  return <ConditionProduct key={slug} product={productsBySlug[slug]} />;
+});
 
 function signedHour(hour: number) {
   return hour === 0 ? '0' : `${hour < 0 ? '−' : '+'}${Math.abs(hour)}`;
@@ -47,10 +61,16 @@ export default function DemoWorkspace({ bundle, sectionPath }: { bundle: DemoPag
   const { issue, displayedOffset, error, loading, retry } = useDemoIssue(bundle, sectionPath, offset);
   const now = issue ? Date.parse(issue.as_of) : bundle ? replayTime(bundle, displayedOffset) : undefined;
   const eventId = bundle?.event.id;
-  const href = useCallback((path: string) => eventId ? demoHref(path, eventId, displayedOffset) : path, [eventId, displayedOffset]);
-  const context = useMemo(() => bundle && now != null
-    ? { sectionPath, actuals: issue?.actuals ?? [], eventTime: Date.parse(bundle.event.starts_at), now, href }
-    : null, [bundle, sectionPath, issue, now, href]);
+  const context = useMemo(() => {
+    if (!bundle || now === undefined) return null;
+    const has = (path: string) => hasDemoPage(bundle.event, path);
+    return {
+      sectionPath, now, has, retry, actuals: issue?.actuals ?? noActuals,
+      eventTime: Date.parse(bundle.event.starts_at), eventDescription: bundle.event.description,
+      href: (path: string) => has(path) ? demoHref(path, bundle.event.id, displayedOffset) : path,
+      read: (path: string, range?: HistoryWindow) => readReplay(issue, bundle.observations, now, path, range),
+    };
+  }, [bundle, sectionPath, issue, now, displayedOffset, retry]);
   const setOffset = useCallback((value: number) => {
     if (eventId) window.history.replaceState(null, '', demoHref(sectionPath, eventId, value));
   }, [eventId, sectionPath]);
@@ -98,40 +118,15 @@ export default function DemoWorkspace({ bundle, sectionPath }: { bundle: DemoPag
     }, delay);
     return () => window.clearTimeout(timer);
   }, [playing, offset, bundle, endOffset, loading, error, setOffset]);
-  const selectedProduct = bundle?.product ? productsBySlug[bundle.product] : undefined;
-  const nowPage = sectionPath === '/';
-  const catalog = sectionPath === '/conditions';
-  const density = sectionPath === '/impacts/satellite-drag';
-  const gic = sectionPath === '/impacts/power-grid';
-  const solarEvents = sectionPath === '/conditions/solar-events';
-  const eventReport = issue?.solar_events ?? null;
-  const forecast = issue?.forecast ?? null;
-  const forecastResource = useMemo(() => ({ data: forecast, error: forecast ? null : 'No demo release is available at this time.', retry }), [forecast, retry]);
-  // Titles match the live pages so the replay reads as the same product at an earlier time.
-  const header = solarEvents ? { title: 'Solar events', description: 'Archived ENLIL arrival predictions as they were published.' }
-    : density ? { title: 'Satellite drag', description: undefined }
-      : gic ? { title: 'Power grid', description: 'Reference example: induced current risk for a power line during the event.' }
-        : catalog ? { title: 'Conditions & forecast', description: 'The forecasts that were available at the simulated time.' }
-          : selectedProduct ? { title: selectedProduct.title,
-            description: <ProductSummary product={selectedProduct} forecast={forecast} /> }
-            : { title: 'Forecast unavailable', description: undefined };
   const content = bundle && now != null ? <WorkspaceShell>
-    <Page>
-      {!nowPage && !density && <PageHeader title={header.title} description={header.description} />}
+    {(error || issue?.l1_front) && <div className={styles.notices}>
       {error && <div className="state-message" role="alert">
         <p>{error.reload ? 'A new demo dataset was published. Reload to continue.' : 'The selected demo hour could not be loaded.'}</p>
         <button type="button" className="retry-button" onClick={error.reload ? () => window.location.reload() : retry}>{error.reload ? 'Reload demo' : 'Try again'}</button>
       </div>}
-      {(gic || selectedProduct?.slug === 'geomagnetic-activity') && issue?.l1_front && <DemoFastL1 front={issue.l1_front} />}
-      {nowPage ? <DemoNow now={now} issue={issue} loadFailed={!!error} href={href} eventDescription={bundle.event.description} />
-        : solarEvents ? <ReplayCME report={eventReport} actuals={issue?.actuals} />
-        : density ? <DragAssessmentView assessment={issue?.assessment ?? undefined}
-          error={issue?.assessment ? undefined : 'No satellite drag assessment is available for this hour.'} />
-        : gic ? <ReplayGicRisk gic={issue?.gic} />
-        : catalog ? <ProductCatalog href={href} available={product => bundle.event.pages.includes(product.slug)} />
-        : selectedProduct && <ReplayForecastBoard key={selectedProduct.slug} product={selectedProduct} resource={forecastResource} now={now} />}
-      <PageFooter note="Historical replay · all times UTC" />
-    </Page>
+      {issue?.l1_front && <DemoFastL1 front={issue.l1_front} />}
+    </div>}
+    <Section path={sectionPath} assessment={issue?.assessment} />
   </WorkspaceShell> : <main className={styles.unavailable}><h1>Historical demo is not published yet</h1><p>The event, historical observations and model forecasts are being prepared. Return to the live site for current conditions.</p></main>;
   return <div className={styles.root} style={{ '--demo-panel-height': `${panelHeight}px` } as CSSProperties}>
     <section ref={panel} className={styles.panel} aria-label="Demo time controls">

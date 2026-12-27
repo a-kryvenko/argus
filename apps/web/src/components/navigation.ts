@@ -17,8 +17,8 @@ export const impactsNavigation: NavigationGroup = {
   ],
 };
 
-// The historical replay has no accuracy pages, because it shows each hour as it was, and no aurora page.
-export const demoNavigation: NavigationItem[] = primaryNavigation.filter(item => item.href !== '/accuracy' && item.href !== '/aurora');
+// The historical replay has no accuracy pages, because it shows each hour as it was.
+export const demoNavigation: NavigationItem[] = primaryNavigation.filter(item => item.href !== '/accuracy');
 
 // For a signed-in client the public pages follow the client's own sections as one group.
 export const spaceWeatherNavigation: NavigationGroup = { title: 'Space weather', items: primaryNavigation };

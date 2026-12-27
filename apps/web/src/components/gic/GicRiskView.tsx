@@ -49,7 +49,7 @@ function StationHistory({ station, generatedAt }: { station: Station; generatedA
 }
 
 export default function GicRiskView({ endpoint }: { endpoint: GicEndpoint }) {
-  const { snapshot: { data, failed, loading }, outlook } = useGicOutlook<Snapshot>(endpoint);
+  const { snapshot: { data, failed, loading, archived }, outlook } = useGicOutlook<Snapshot>(endpoint);
   const [selectedCode, setSelectedCode] = useState<string>();
   const stations = (data?.stations ?? []).map(station => failed
     ? { ...station, status: station.status === 'fresh' ? 'stale' as const : station.status, current_nt_per_min: null, peak_30m_nt_per_min: null, peak_30m_at: null }
@@ -65,15 +65,17 @@ export default function GicRiskView({ endpoint }: { endpoint: GicEndpoint }) {
   return <>
     {endpoint === '/risk/gic'
       ? <PageHeader title="Power grid"
-        description="Reference example: estimated geomagnetically induced current in an illustrative western Montana transmission line, with live magnetometer observations."
+        description={`Reference example: estimated geomagnetically induced current in an illustrative western Montana transmission line${archived ? '.' : ', with live magnetometer observations.'}`}
         actions={<PageAction href="/access">Get access</PageAction>} />
       : <PageHeader title="GIC risk"
         description="Estimated geomagnetically induced current in the reference western Montana line, with live magnetometer observations." />}
-    <GicForecastView outlook={outlook} station={referenceRiskModel.provenance.magnetometer.name} />
+    {/* The replay knows the current that followed, so its chart shows it beside the forecast. */}
+    <GicForecastView outlook={outlook} station={referenceRiskModel.provenance.magnetometer.name} showCurrent={archived} />
     {loading && <Pending label="Loading magnetometer observations…" />}
     {failed && <Message>{data ? 'Refresh failed. The last available observation history is shown.' : 'Magnetometer data could not be loaded. Retrying automatically.'}</Message>}
     {!loading && <GicReferenceLine snapshot={data} failed={failed} />}
-    {data && <>
+    {/* The replay's archive has no European stations. */}
+    {data && !archived && <>
       <dl className="grid gap-4 md:grid-cols-3">
         <Card className="space-y-1.5 p-4 shadow-none">
           <dt className="text-xs text-muted-foreground">Reporting stations</dt>
@@ -150,12 +152,14 @@ export default function GicRiskView({ endpoint }: { endpoint: GicEndpoint }) {
       <summary className="cursor-pointer font-medium">Method and data sources</summary>
       <div className="mt-3 space-y-2 leading-relaxed text-muted-foreground">
         <p>{referenceLineMethod}</p>
-        <p>Station dB/dt is the magnitude of the horizontal magnetic field change between consecutive minutes. The {screeningThreshold} nT/min reference flags rapid changes. The 30-minute peaks use available samples, and gaps in the charts indicate missing values. Reporting windows follow each provider’s publishing cadence.</p>
+        {!archived && <p>Station dB/dt is the magnitude of the horizontal magnetic field change between consecutive minutes. The {screeningThreshold} nT/min reference flags rapid changes. The 30-minute peaks use available samples, and gaps in the charts indicate missing values. Reporting windows follow each provider’s publishing cadence.</p>}
         <ul className="flex flex-wrap gap-x-4 gap-y-1">
           {sources.map(source => <li key={source.url}><a className="text-primary hover:underline" href={source.url}>{source.name}</a> · <a className="hover:underline" href={source.license_url}>{source.license}</a></li>)}
-          <li><a className="text-primary hover:underline" href="https://doi.org/10.1029/2023JA031804">dB/dt threshold study</a></li>
-          <li><a className="text-primary hover:underline" href="https://swe.ssa.esa.int/pow_pow">ESA power grid products</a></li>
-          <li><a className="text-primary hover:underline" href="https://www.naturalearthdata.com/downloads/50m-physical-vectors/">Natural Earth basemap</a></li>
+          {!archived && <>
+            <li><a className="text-primary hover:underline" href="https://doi.org/10.1029/2023JA031804">dB/dt threshold study</a></li>
+            <li><a className="text-primary hover:underline" href="https://swe.ssa.esa.int/pow_pow">ESA power grid products</a></li>
+            <li><a className="text-primary hover:underline" href="https://www.naturalearthdata.com/downloads/50m-physical-vectors/">Natural Earth basemap</a></li>
+          </>}
           <li><a className="text-primary hover:underline" href="/api/v1/risk/gic">GIC risk API (JSON)</a></li>
         </ul>
       </div>

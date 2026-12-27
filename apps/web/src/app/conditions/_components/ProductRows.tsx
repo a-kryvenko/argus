@@ -1,6 +1,7 @@
 'use client';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { useSiteHref } from '@/app/demo/_components/DemoContext';
 import { FORECAST_REFRESH_MS, useVariableView, type VariableSources } from '@/components/variableView';
 import { productApiPath, productsBySlug, type ProductVariable } from '@/forecast/products';
 import type { Forecast } from '@/forecast/types';
@@ -16,8 +17,9 @@ export type RowContext = Omit<VariableSources, 'forecast'> & {
 };
 
 export function Row({ href, title, label, children }: { href: string; title: string; label: ReactNode; children: ReactNode }) {
+  const hrefFor = useSiteHref();
   return <div className={styles.row} role="group" aria-label={title}>
-    <div className={styles.label}><h3><Link href={href}>{title}</Link></h3>{label}</div>
+    <div className={styles.label}><h3><Link href={hrefFor(href)}>{title}</Link></h3>{label}</div>
     {children}
   </div>;
 }

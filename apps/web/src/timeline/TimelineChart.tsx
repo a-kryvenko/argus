@@ -4,7 +4,7 @@ import { chartColor } from '@/components/chartTheme';
 import { axisTimeParts, formatMeasurement, formatProbability, formatShortTime } from '@/forecast/format';
 import type { CmeScenarios } from '@/forecast/layers';
 import { useWidth } from '@/hooks/useWidth';
-import { chanceStep, HOUR, hourAtX, levelBlocks, PLOT_LEFT, PLOT_RIGHT, segments, timeTicks, timeToX, valueDomain,
+import { chanceStep, HOUR, hourAtX, joinEnds, levelBlocks, PLOT_LEFT, PLOT_RIGHT, segments, timeTicks, timeToX, valueDomain,
   type ChanceLevel, type Quantile, type Reading, type TimeWindow } from './timeline';
 import styles from './timeline.module.css';
 
@@ -56,6 +56,11 @@ function Line({ points, x, y, ...stroke }: { points: Reading[]; x: (time: number
     : <circle key={part[0].time} cx={x(part[0].time)} cy={y(part[0].value!)} r={2.5} fill={stroke.stroke} />);
 }
 
+/** Leads the eye from the last measurement to the curve that follows. Thin and dotted, because it is not data. */
+function Join({ ends, x, y, stroke }: { ends: [Reading, Reading] | undefined; x: (time: number) => number; y: (value: number) => number; stroke: string }) {
+  return ends && <path data-join d={path(ends, x, index => y(ends[index].value!))} stroke={stroke} strokeWidth={1.5} strokeDasharray="2 3" />;
+}
+
 function Band({ points, x, y, fill, opacity }: { points: Quantile[]; x: (time: number) => number; y: (value: number) => number; fill: string; opacity: number }) {
   return segments(points, usableQuantile).map(part => part.length > 1
     ? <path key={part[0].time} fill={fill} opacity={opacity} d={`${path(part, x, index => y(part[index].high!))}${path([...part].reverse(), x, index => y(part[part.length - 1 - index].low!)).replace('M', 'L')}Z`} />
@@ -69,6 +74,7 @@ const Plot = memo(function Plot({ window, width, height, data, marks, valueAxis 
   const visible = <T extends { time: number }>(points: T[] | undefined, from = window.from) => (points ?? []).filter(point => point.time >= from && point.time <= window.to);
   const observed = visible(data.observed);
   const quantiles = visible(data.quantiles, window.hour);
+  const medians = quantiles.map(point => ({ time: point.time, value: point.median }));
   const updates = visible(data.updates, window.hour);
   const outcome = visible(data.outcome, window.hour);
   const scenarios = data.scenarios && {
@@ -106,7 +112,11 @@ const Plot = memo(function Plot({ window, width, height, data, marks, valueAxis 
       <Line points={scenarios.late} x={x} y={y} stroke={lateColor} strokeWidth={1.5} strokeDasharray="4 3" />
       <Line points={scenarios.nominal} x={x} y={y} stroke={nominalColor} />
     </>}
-    <Line points={quantiles.map(point => ({ time: point.time, value: point.median }))} x={x} y={y} stroke={forecastColor} />
+    {!data.bars && <>
+      <Join ends={joinEnds(observed, medians)} x={x} y={y} stroke={forecastColor} />
+      <Join ends={joinEnds(observed, outcome)} x={x} y={y} stroke={chartColor.observed} />
+    </>}
+    <Line points={medians} x={x} y={y} stroke={forecastColor} />
     <Line points={outcome} x={x} y={y} stroke={chartColor.observed} strokeDasharray="5 3" />
     {updates.map(point => point.value != null && <circle key={point.time} cx={x(point.time)} cy={y(point.value)} r={3} fill={updateColor} />)}
     {rows.length > 0 && <>

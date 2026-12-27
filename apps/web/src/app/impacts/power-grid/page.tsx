@@ -1,8 +1,5 @@
 import type { Metadata } from 'next';
-import GicRiskView from '@/components/gic/GicRiskView';
-import Link from 'next/link';
-import { PageFooter } from '@/components/ui/Page';
-import '@/app/dashboard/dashboard.css';
+import GicExample from '@/components/gic/GicExample';
 
 export const metadata: Metadata = {
   title: 'Power grid',
@@ -10,15 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function GicPublicPage() {
-  return (
-    <div className="dashboard dashboard-pane">
-      <main className="dashboard-content">
-        <GicRiskView endpoint="/risk/gic" />
-        <PageFooter>
-          <Link href="/access">Add power-grid GIC to your workspace</Link>
-          <a href="/api/v1/docs">API documentation</a>
-        </PageFooter>
-      </main>
-    </div>
-  );
+  return <GicExample />;
 }

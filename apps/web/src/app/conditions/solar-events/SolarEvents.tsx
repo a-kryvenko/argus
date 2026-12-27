@@ -1,6 +1,8 @@
 'use client';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useDemo, useSiteHref } from '@/app/demo/_components/DemoContext';
+import { outcomeReadings } from '@/app/demo/_lib/replay';
 import styles from '@/components/forecast.module.css';
 import ResourceState from '@/components/ResourceState';
 import { Page, PageFooter, PageHeader } from '@/components/ui/Page';
@@ -20,14 +22,18 @@ import { usePointerTime } from '@/timeline/usePointerTime';
 import ConditionsNav from '../_components/ConditionsNav';
 
 type Event = { event_id: string; kind: string; status: string; source: string; arrival_at: string | null; source_url: string | null; glancing_blow?: boolean | null };
-type SpeedEvent = { event_id: string; arrival_early: string; arrival_late: string; peak_speed: number; peak_time: string };
+/** The replay's archive has no arrival window. */
+type SpeedEvent = { event_id: string; arrival_early?: string; arrival_late?: string; peak_speed: number; peak_time: string };
 type EventForecast = { issue_time: string; events: Event[]; source_status: Record<string, { state: string }>; cme_speed?: { state: string; points: CmeSpeedPoint[]; events: SpeedEvent[]; excluded_events: { event_id: string; reason: string }[] } | null };
 const number = (v: number) => Math.round(v).toLocaleString('en-US');
 const [speedVariable] = productsBySlug['solar-wind-speed'].variables;
 
 export default function SolarEvents() {
+  const demo = useDemo();
+  const hrefFor = useSiteHref();
   const now = useClock();
-  const [pastHours, setPastHours] = useState(72);
+  // A CME takes days to arrive, so both parts open with a week instead of the usual day.
+  const [pastHours, setPastHours] = useState(168);
   const [nextHours, setNextHours] = useState(168);
   const { data, error, retry } = useResource<EventForecast>('/forecasts/solar-wind-events');
   const history = useObservationHistory(['v'], pastHours, now);
@@ -39,9 +45,10 @@ export default function SolarEvents() {
     observed: historyReadings(history.data, 'v'), range: speedVariable.range, unit: speedVariable.unit,
     quantiles: data ? backgroundSpeed(data.cme_speed?.points ?? []) : undefined,
     scenarios: data?.cme_speed?.points.length ? cmeScenarios(data.cme_speed.points) : undefined,
-  }), [history.data, data]);
+    outcome: demo ? outcomeReadings(demo.actuals, 'v') : undefined,
+  }), [history.data, data, demo]);
   const impacts = useMemo(() => predictedCmeArrivals(data?.events ?? []), [data]);
-  const marks = useMemo(() => ({ arrivals: impacts.map(e => Date.parse(e.arrival_at!)) }), [impacts]);
+  const marks = useMemo(() => ({ arrivals: impacts.map(e => Date.parse(e.arrival_at!)), event: demo?.eventTime }), [impacts, demo]);
   const upcoming = data ? upcomingCmeArrivals(data.events, data.issue_time) : [];
   const past = impacts.filter(e => !upcoming.includes(e)).reverse();
   const next = upcoming[0];
@@ -52,7 +59,7 @@ export default function SolarEvents() {
       return <tr key={e.event_id}>
         <th scope="row">{e.source_url?.startsWith('https://') ? <a href={e.source_url} target="_blank" rel="noreferrer">{e.event_id}</a> : e.event_id}</th>
         <td>{e.arrival_at ? formatForecastTime(e.arrival_at) : <Missing />}</td>
-        <td>{impact ? `${formatForecastTime(impact.arrival_early)} – ${formatForecastTime(impact.arrival_late)}` : <Missing />}</td>
+        <td>{impact?.arrival_early && impact.arrival_late ? `${formatForecastTime(impact.arrival_early)} – ${formatForecastTime(impact.arrival_late)}` : <Missing />}</td>
         <td>{impact ? number(impact.peak_speed) : <Missing />}</td>
       </tr>;
     })}</tbody>
@@ -72,7 +79,7 @@ export default function SolarEvents() {
       <section className={styles.chart} aria-label="Solar wind speed at Earth">
         <div className={styles.chartHeading}><h2>Solar wind speed at Earth <small>km/s</small></h2></div>
         <div className={styles.chartLegend}>
-          <TimelineLegend items={[legend.observed, ...(points.length ? [legend.background, ...legend.scenarios] : []), legend.arrival]} />
+          <TimelineLegend items={[legend.observed, ...(points.length ? [legend.background, ...legend.scenarios] : []), ...(demo ? [legend.outcome] : []), legend.arrival]} />
         </div>
         {window && <>
           <TimelineAxis window={window} hover={hover} onHover={setHover} />
@@ -89,10 +96,11 @@ export default function SolarEvents() {
       {points.length > 0 && <details className={styles.dataTable}><summary>Hourly speed forecast <span>km/s · UTC</span></summary><TableScroll className={styles.tableScroll} label="Hourly speed forecast"><table><thead><tr><th scope="col">Time · UTC</th><th scope="col">Background</th><th scope="col">Expected impact</th><th scope="col">Early</th><th scope="col">Late</th><th scope="col">Scenario range</th></tr></thead><tbody>{points.map(p => <tr key={p.valid_time}><th scope="row">{formatForecastTime(p.valid_time)}</th><td>{number(p.speed_background)}</td><td>{number(p.speed_nominal)}</td><td>{number(p.speed_early)}</td><td>{number(p.speed_late)}</td><td>{number(p.scenario_lower)}–{number(p.scenario_upper)}</td></tr>)}</tbody></table></TableScroll></details>}
       <details className={styles.methodDetails}><summary>About this forecast</summary>
         <p>Arrival times come from NASA CCMC WSA–ENLIL model runs (source status: {data.source_status.WSAEnlilSimulations?.state ?? 'unavailable'}). High-speed streams from coronal holes are not included.</p>
+        {demo && <p>The replay uses the predictions published by the simulated time. Notices about several CMEs at once are left out.</p>}
         <p>Speeds on impact are scenarios that assume the predicted CME reaches Earth; they are not probabilities.</p>
       </details>
     </>}
-    <PageFooter><Link href="/conditions/solar-wind-speed">Solar wind speed</Link></PageFooter>
+    <PageFooter><Link href={hrefFor('/conditions/solar-wind-speed')}>Solar wind speed</Link></PageFooter>
   </Page>;
 }
 

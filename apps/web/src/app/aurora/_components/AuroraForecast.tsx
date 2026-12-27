@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { Pause, Play } from 'lucide-react';
+import { useSiteHref } from '@/app/demo/_components/DemoContext';
 import { places, pointPlace } from '@/aurora/places';
 import type { Hemisphere } from '@/aurora/projection';
 import { auroraHours, bestOf, magneticLatitude, isDark, KP_LEVELS, neededKp, nights, reach, type AuroraHour, type Night, type Place } from '@/aurora/visibility';
@@ -92,7 +93,8 @@ const tabs = [{ id: 'map', title: 'Map' }, { id: 'globe', title: 'Globe' }] as c
 /** Where aurora may be seen while the Kp forecast lasts: on a map, on a globe and night by night at one place. */
 export default function AuroraForecast() {
   const now = useClock();
-  const { data, failed } = useLiveQuery<Forecast>(forecastPath, undefined, FORECAST_REFRESH_MS);
+  const hrefFor = useSiteHref();
+  const { data, failed, archived } = useLiveQuery<Forecast>(forecastPath, undefined, FORECAST_REFRESH_MS);
   const [place, setPlace] = useState(places[0]);
   // The views centre on the last place chosen by name; a point picked on them does not move them.
   const [focus, setFocus] = useState(places[0]);
@@ -144,6 +146,7 @@ export default function AuroraForecast() {
   }
   function onTabKey(event: KeyboardEvent<HTMLButtonElement>) {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault(); // The replay moves its clock on unhandled arrow keys.
     const other = tab === 'map' ? 'globe' : 'map';
     document.getElementById(`tab-${other}`)?.focus();
     open(other);
@@ -153,7 +156,7 @@ export default function AuroraForecast() {
   return <Page>
     <PageHeader title="Aurora forecast" description="Where the northern and southern lights may be seen while the Kp forecast lasts, two days ahead. Choose a place, or click a point on the map or the globe."
       status={data && now !== undefined ? isOverdue(data, now) ? `Old forecast · issued ${formatShortTime(data.issue_time)}` : `Issued ${formatShortTime(data.issue_time)}` : undefined} statusWarning={!!data && now !== undefined && isOverdue(data, now)}
-      actions={<PageAction href={`/api/v1${forecastPath}`} external aria-label="Kp forecast API (JSON)">API</PageAction>} />
+      actions={!archived && <PageAction href={`/api/v1${forecastPath}`} external aria-label="Kp forecast API (JSON)">API</PageAction>} />
     {unavailable && <p className="state-message" role="alert">No current Kp forecast is available. Retrying automatically.</p>}
     <section ref={card} className={styles.card} aria-label="Aurora map and globe">
       <div className={styles.tabs} role="tablist" aria-label="View">
@@ -220,7 +223,7 @@ export default function AuroraForecast() {
     </section>}
     <PageFooter note="All times UTC. Clouds, moonlight and city lights are not included.">
       <Link href="/help#aurora">How this is estimated</Link>
-      <Link href="/conditions/geomagnetic-activity">Kp forecast</Link>
+      <Link href={hrefFor('/conditions/geomagnetic-activity')}>Kp forecast</Link>
     </PageFooter>
   </Page>;
 }

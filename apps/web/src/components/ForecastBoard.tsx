@@ -2,7 +2,7 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, ChevronDown, Clock3, Crosshair } from 'lucide-react';
-import { useDemo } from '../app/demo/_components/DemoContext';
+import { useDemo, useSiteHref } from '../app/demo/_components/DemoContext';
 import { outcomeReadings } from '../app/demo/_lib/replay';
 import { formatForecastTime, formatMeasurement, formatProbability } from '../forecast/format';
 import { chanceLevels, cmeScenarios, quantiles, remainingForecast } from '../forecast/layers';
@@ -12,7 +12,7 @@ import type { QueryResult } from '../hooks/useLiveQuery';
 import { historyReadings, type ObservationHistory } from '../observations/history';
 import MeasurementDetails from '../observations/MeasurementDetails';
 import type { LiveSnapshot } from '../observations/observations';
-import PeriodControls, { NEXT_HOURS } from '../timeline/PeriodControls';
+import PeriodControls, { DEFAULT_HOURS, NEXT_HOURS } from '../timeline/PeriodControls';
 import { HOUR, timeWindow, type Reading } from '../timeline/timeline';
 import TimelineChart, { ChanceLegend, legend, TimelineAxis, TimelineLegend, type TimelineData } from '../timeline/TimelineChart';
 import TimeSlider, { type Moment } from '../timeline/TimeSlider';
@@ -23,7 +23,7 @@ import TableScroll from './ui/TableScroll';
 import styles from './forecast.module.css';
 
 export type ForecastResource = { data: Forecast | null; error: string | null; retry: () => void };
-/** Live measurements before the forecast. A replay has none: its archive starts at the simulated time. */
+/** Measurements before the forecast. */
 export type Measured = {
   pastHours: number;
   onPastHours: (hours: number) => void;
@@ -41,26 +41,26 @@ export default function ForecastBoard({ product, resource, now, measured }: {
   product: ProductConfig; resource: ForecastResource;
   /** Undefined until the browser's clock is known. */
   now: number | undefined;
-  measured?: Measured;
+  measured: Measured;
 }) {
   const { data: forecast, error, retry } = resource;
   const demo = useDemo();
-  const hrefFor = (href: string) => demo ? demo.href(href) : href;
+  const hrefFor = useSiteHref();
   const [variableKey, setVariableKey] = useState(product.variables[0].key);
-  const [chosenHours, setChosenHours] = useState<number>();
+  const [chosenHours, setChosenHours] = useState(DEFAULT_HOURS);
   const [selectedTime, setSelectedTime] = useState<number>();
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const variable = product.variables.find(item => item.key === variableKey) ?? product.variables[0];
 
   const nextOptions = NEXT_HOURS.filter(hours => hours <= (forecast?.horizon_hours ?? 96));
-  const nextHours = chosenHours !== undefined && nextOptions.includes(chosenHours) ? chosenHours : nextOptions.at(-1) ?? NEXT_HOURS[0];
-  const pastHours = measured?.pastHours ?? 0;
+  const nextHours = nextOptions.includes(chosenHours) ? chosenHours : nextOptions.at(-1) ?? DEFAULT_HOURS;
+  const { pastHours } = measured;
   const window = useMemo(() => now === undefined ? undefined : timeWindow(now, pastHours, nextHours), [now, pastHours, nextHours]);
   const [hover, setHover] = usePointerTime(window);
   const hour = window?.hour, end = window?.to;
   const remaining = useMemo(() => forecast && hour !== undefined ? remainingForecast(forecast, hour) : null, [forecast, hour]);
   const predictions = useMemo(() => remaining?.predictions.filter(point => Date.parse(point.valid_time) <= end!) ?? [], [remaining, end]);
-  const history = measured?.history.data;
+  const history = measured.history.data;
   const observed = useMemo(() => historyReadings(history, variable.observed), [history, variable]);
   const outcome = useMemo(() => demo ? outcomeReadings(demo.actuals, variable.observed) : [], [demo, variable]);
 
@@ -73,7 +73,7 @@ export default function ForecastBoard({ product, resource, now, measured }: {
     return value == null ? [] : [{ time: Date.parse(point.valid_time), value }];
   }) : undefined, [remaining, variable]);
   const main = useMemo<TimelineData>(() => ({
-    observed: demo ? undefined : observed, bars: variable.key === 'kp', range: variable.range, unit: variable.unit,
+    observed, bars: variable.key === 'kp', range: variable.range, unit: variable.unit,
     quantiles: remaining && variable.quantile ? quantiles(remaining, variable.key) : undefined,
     // In a replay the outcome needs the forecast side, so levels get their own chart below.
     levels: variable.quantile || demo ? undefined : levels, scenarios, updates, outcome,
@@ -105,7 +105,7 @@ export default function ForecastBoard({ product, resource, now, measured }: {
   const measuredValue = shown && !point ? valueAt(observed, shown.time) : undefined;
   const cmePoint = shown && scenarios ? cmeSpeed?.points.find(item => Date.parse(item.valid_time) === shown.time) : undefined;
   const updateTime = values?.update_issued_at ?? point?.update_issued_at;
-  const title = `${variable.label} ${demo ? 'forecast and actual outcome' : 'measured and forecast'}`;
+  const title = `${variable.label} measured and forecast`;
   const chartProps = { hover, selected: pinned, onHover: setHover, onSelect: selectNearest };
 
   return <section aria-label={`${product.title} workspace`}>
@@ -117,21 +117,21 @@ export default function ForecastBoard({ product, resource, now, measured }: {
         <Clock3 size={13} aria-hidden="true" />Forecast issued <time dateTime={forecast.issue_time}>{formatForecastTime(forecast.issue_time)}</time>
       </p>}
       <div className={styles.horizonControl}>
-        <PeriodControls past={measured && { value: pastHours, onChange: measured.onPastHours }} next={{ value: nextHours, hours: nextOptions, onChange: setChosenHours }} />
+        <PeriodControls past={{ value: pastHours, onChange: measured.onPastHours }} next={{ value: nextHours, hours: nextOptions, onChange: setChosenHours }} />
       </div>
     </div>
-    {measured && window && <ConditionTiles variable={variable} snapshot={measured.snapshot} remaining={remaining} loading={!forecast && !error} observed={observed} pastHours={pastHours} />}
+    {window && <ConditionTiles variable={variable} snapshot={measured.snapshot} remaining={remaining} loading={!forecast && !error} observed={observed} pastHours={pastHours} />}
     <div className={styles.boardGrid}>
       <div className={styles.plots}>
-        {!forecast && (demo ? <p className={styles.notice} role="status">{error ?? 'No demo release is available at this time.'}</p> : <ResourceState error={error} retry={retry} label={`${product.title.toLowerCase()} forecast`} />)}
+        {!forecast && (demo ? <p className={styles.notice} role="status">{error}</p> : <ResourceState error={error} retry={retry} label={`${product.title.toLowerCase()} forecast`} />)}
         {forecast && expired && <p className={styles.notice} role="status">The latest forecast was issued {formatForecastTime(forecast.issue_time)} and has ended. A newer one is not available yet.</p>}
         {forecast && !forecast.available_variables.includes(variable.key) && <p className={styles.notice} role="status">{variable.label} is not available in this release.</p>}
-        {measured?.history.failed && <p className={styles.notice} role="alert">Measurements could not be refreshed. {history ? 'Showing the last response for this period.' : 'No measurements available for this period.'} Retrying automatically.</p>}
+        {measured.history.failed && <p className={styles.notice} role="alert">Measurements could not be refreshed. {history ? 'Showing the last response for this period.' : 'No measurements available for this period.'} Retrying automatically.</p>}
         {window && (forecast || history) && <section className={styles.chart} aria-label={title}>
           <div className={styles.chartHeading}><h2>{title} <small>{variable.unit}</small></h2></div>
           <div className={styles.chartLegend}>
             <TimelineLegend items={[
-              ...(demo ? [] : [variable.key === 'kp' ? legend.observedBars : legend.observed]),
+              variable.key === 'kp' ? legend.observedBars : legend.observed,
               ...(variable.quantile ? [separateCme ? legend.background : legend.median, legend.band] : []),
               ...(scenarios ? [...legend.scenarios, legend.arrival] : []), ...(updates?.length ? [legend.update] : []), ...(demo ? [legend.outcome] : []),
             ]} />
@@ -150,7 +150,7 @@ export default function ForecastBoard({ product, resource, now, measured }: {
         {forecast && !expired && variable.key === 'v' && <p className={styles.notice}>{!forecast.cme_speed || forecast.cme_speed.state === 'unavailable' ? 'CME speed outlook unavailable for this release.' : forecast.cme_speed.state === 'partial' ? 'Some CME arrivals have no supported speed estimate.' : `${forecast.cme_speed.events.length} CME impact ${forecast.cme_speed.events.length === 1 ? 'scenario' : 'scenarios'} in this release.`} <Link href={hrefFor('/conditions/solar-events')}>Solar events</Link></p>}
         {predictions.length > 0 && <ValuesTable variable={variable} predictions={predictions} selected={pinned} onSelect={select}
           cmeSpeed={scenarios ? cmeSpeed : null} hasUpdates={!!updates?.length} outcome={demo ? outcome : undefined} />}
-        {measured && <MeasurementDetails observed={variable.observed} label={variable.label} snapshot={measured.snapshot} coverage={history?.series[variable.observed]?.coverage} />}
+        <MeasurementDetails observed={variable.observed} label={variable.label} snapshot={measured.snapshot} coverage={history?.series[variable.observed]?.coverage} />
       </div>
       <aside className={styles.inspector} aria-label="Selected time" data-expanded={inspectorOpen}>
         <div className={styles.inspectorHeading}><Crosshair size={14} aria-hidden="true" /><span>Selected time</span>

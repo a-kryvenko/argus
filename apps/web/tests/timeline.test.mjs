@@ -9,7 +9,7 @@ async function load(path) {
   }).outputText;
   return import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
 }
-const { HOUR, timeWindow, timeToX, xToTime, hourAtX, timeTicks, segments, pointAt, valueDomain, levelBlocks, chanceBlocks, chanceStep } = await load('../src/timeline/timeline.ts');
+const { HOUR, timeWindow, timeToX, xToTime, hourAtX, timeTicks, segments, joinEnds, pointAt, valueDomain, levelBlocks, chanceBlocks, chanceStep } = await load('../src/timeline/timeline.ts');
 const { historyReadings } = await load('../src/observations/history.ts');
 const midnight = Date.parse('2026-10-19T00:00:00Z');
 const usable = point => point.value != null;
@@ -78,6 +78,15 @@ test('level blocks leave out hours before the present and beyond the visible per
   const window = timeWindow(midnight + 6 * HOUR, 24, 24);
   const points = [5, 6, 29, 30].map(hour => ({ time: midnight + hour * HOUR, probability: hour / 100 }));
   assert.deepEqual(levelBlocks(points, window, 1000).map(block => block.peak), [.06, .29]);
+});
+
+test('the last measurement is joined to the forecast unless too much is missing between them', () => {
+  const at = (hour, value) => ({ time: midnight + hour * HOUR, value });
+  assert.deepEqual(joinEnds([at(17, 1), at(18, 2), at(19, null)], [at(20, null), at(21, 5)]), [at(18, 2), at(21, 5)]);
+  assert.deepEqual(joinEnds([at(18, 0)], [at(24, 0)]), [at(18, 0), at(24, 0)]);
+  assert.equal(joinEnds([at(18, 2)], [at(25, 5)]), undefined);
+  assert.equal(joinEnds([], [at(20, 5)]), undefined);
+  assert.equal(joinEnds([at(18, 2)], []), undefined);
 });
 
 test('chance colors change at 10, 25, 50 and 75 percent', () => {

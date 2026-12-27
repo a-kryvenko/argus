@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { useSiteHref } from '@/app/demo/_components/DemoContext';
 import { formatProbability, formatShortTime } from '@/forecast/format';
 import { isOverdue, nextCmeArrival, peakChance, type CmeArrival } from '@/forecast/outlook';
 import { chanceState, conditionsSentence, geomagneticLevel, stormHeadline, worstTone } from '@/forecast/spaceWeatherScale';
@@ -12,7 +13,7 @@ export type Source<T> = { data?: T | null; failed: boolean };
 export type EventForecast = { issue_time: string; events: CmeArrival[] };
 
 /** The page's conclusion: what the next days bring, then what is happening now. */
-export default function NowHero({ now, measured, status, statusWarning, storm, events, href = path => path, children }: {
+export default function NowHero({ now, measured, status, statusWarning, storm, events, children }: {
   /** Undefined until the browser's clock is known. */
   now: number | undefined;
   /** Null marks a value that is missing or too old to describe the present. */
@@ -22,11 +23,10 @@ export default function NowHero({ now, measured, status, statusWarning, storm, e
   /** The part of the geomagnetic release that is still ahead. */
   storm: Source<Forecast>;
   events: Source<EventForecast>;
-  /** Maps a site path to the current context (the replay keeps its simulated hour). */
-  href?: (path: string) => string;
   /** Shown beside the conclusion. */
   children?: ReactNode;
 }) {
+  const href = useSiteHref();
   const level = measured?.kp == null ? null : geomagneticLevel(measured.kp);
   const peak = storm.data ? peakChance(storm.data, 'kp', 5) : null;
   // An arrival between the release and now has already happened.

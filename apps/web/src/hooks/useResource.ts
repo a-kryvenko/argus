@@ -1,9 +1,14 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useDemo } from "../app/demo/_components/DemoContext";
 import { freshResource, loadResource } from "../lib/resourceCache";
 
-/** Starts from a response younger than a minute when another page already loaded it; refreshes and retries always request. */
+/** Starts from a response younger than a minute when another page already loaded it; refreshes and retries always request. In the replay the archive answers instead. */
 export function useResource<T>(path: string, refreshMs?: number) {
+  const demo = useDemo();
+  const read = demo?.read;
+  const archived = useMemo(() => read?.(path) as T | undefined, [read, path]);
+  const live = !read;
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{
     path: string;
@@ -15,11 +20,12 @@ export function useResource<T>(path: string, refreshMs?: number) {
     return kept ? { path, attempt: 0, data: kept.data, error: null } : null;
   });
   useEffect(() => {
-    if (!refreshMs) return;
+    if (!refreshMs || !live) return;
     const timer = setInterval(() => setAttempt(value => value + 1), refreshMs);
     return () => clearInterval(timer);
-  }, [refreshMs]);
+  }, [refreshMs, live]);
   useEffect(() => {
+    if (!live) return;
     const controller = new AbortController();
     let active = true;
     const timeout = setTimeout(() => controller.abort(), 20000);
@@ -43,7 +49,12 @@ export function useResource<T>(path: string, refreshMs?: number) {
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [path, attempt]);
+  }, [path, attempt, live]);
+  if (demo) return {
+    data: archived ?? null,
+    error: archived ? null : "The replay has no release for this hour.",
+    retry: demo.retry,
+  };
   const current =
     state?.path === path && state.attempt === attempt ? state : null;
   return {

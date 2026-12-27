@@ -30,8 +30,8 @@ function pending({ data, failed }: Source<Forecast>, name: string, day: DayOutlo
 
 type DaySources = {
   now: number; storm: Source<Forecast>; wind: Source<Forecast>;
-  /** Hourly values before now, shown for the day in progress. A replay has none. */
-  measured?: { kp: Reading[]; speed: Reading[] };
+  /** Hourly values before now, shown for the day in progress. */
+  measured:{ kp: Reading[]; speed: Reading[] };
 };
 
 /** The next four UTC days at a glance and one of them by the hour. */
@@ -65,7 +65,7 @@ export default function NextDays({ now, storm, wind, measured }: DaySources) {
   </section>;
 }
 
-function DayDetail({ name, day, now, storm, wind, measured }: DaySources & { name: string; day: DayOutlook }) {
+function DayDetail({ name, day, now, storm, wind, measured }: Omit<DaySources, 'measured'> & Partial<Pick<DaySources, 'measured'>> & { name: string; day: DayOutlook }) {
   const [plot, width] = useWidth<HTMLDivElement>();
   const window = useMemo<TimeWindow>(() => ({ from: day.start, hour: day.from, now: Math.max(day.start, now), to: day.start + DAY }), [day.start, day.from, now]);
   const [hover, setHover] = usePointerTime(window);

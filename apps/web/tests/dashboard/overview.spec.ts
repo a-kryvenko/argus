@@ -64,7 +64,9 @@ test('the Now page opens with a conclusion, the next days and the current condit
 
   const speed = card(page, 'Solar wind speed');
   await expect(speed).toContainText('540km/s');
-  await expect(speed).toContainText('Up to 458 km/s, Mon 2 Nov, 13:00 UTC');
+  // The peak of the visible 24 hours; the wind forecast itself goes on for four days.
+  await expect(speed).toContainText('Up to 445 km/s, Sat 31 Oct, 04:00 UTC');
+  await expect(page.getByRole('region', { name: 'Conditions now and next' })).toContainText('Last 24 hoursNext 24 hours');
   await expect(speed.getByRole('link', { name: 'Solar wind speed' })).toHaveAttribute('href', '/conditions/solar-wind-speed');
   await expect(card(page, 'Kp index')).toContainText('Up to 47% chance of Kp ≥ 5, Sat 31 Oct, 09:00 UTC');
   await expect(card(page, 'Magnetic field Bz')).toContainText('-8nT');

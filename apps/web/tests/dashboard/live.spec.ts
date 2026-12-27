@@ -94,13 +94,23 @@ async function conditions(page: Page, options: Options = {}) {
 const row = (page: Page, name: string) => page.getByRole('group', { name, exact: true });
 const histories = (requests: URL[]) => requests.filter(url => url.pathname.endsWith('/history'));
 
-/** The middle of an hour on a chart showing the past 72 and the next 96 hours. */
-async function positionOf(chart: Locator, hours: number) {
+/** The middle of an hour on a chart showing the past 24 and the next `next` hours. */
+async function positionOf(chart: Locator, hours: number, next: number) {
   const { width, height } = (await chart.boundingBox())!;
-  return { x: 56 + (72 + hours + .5) / 168 * (width - 56 - 48), y: height / 2 };
+  return { x: 56 + (24 + hours + .5) / (24 + next) * (width - 56 - 48), y: height / 2 };
 }
-const pointAt = async (chart: Locator, hours: number) => chart.hover({ position: await positionOf(chart, hours) });
-const touchAt = async (chart: Locator, hours: number) => chart.tap({ position: await positionOf(chart, hours) });
+const pointAt = async (chart: Locator, hours: number, next: number) => chart.hover({ position: await positionOf(chart, hours, next) });
+const touchAt = async (chart: Locator, hours: number, next: number) => chart.tap({ position: await positionOf(chart, hours, next) });
+
+test('measured and forecast parts open equally long', async ({ page }) => {
+  await conditions(page);
+  for (const [path, period] of [['/conditions', '24 hours'], ['/conditions/solar-wind-speed', '24 hours'], ['/conditions/dst', '24 hours'],
+    ['/conditions/solar-events', '7 days']]) {
+    await page.goto(path);
+    await expect(page.getByRole('button', { name: `Past ${period}`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: `Next ${period}`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  }
+});
 
 test('the overview puts every quantity on one time axis and reads them together', async ({ page }) => {
   const errors: string[] = [];
@@ -131,16 +141,16 @@ test('the overview puts every quantity on one time axis and reads them together'
 
   const chart = speed.getByRole('img');
   await expect(kp.getByRole('img').getByText('%')).toHaveCount(0);
-  await pointAt(chart, 20);
+  await pointAt(chart, 20, 96);
   await expect(speed).toContainText('Most likely · range');
   await expect(kp).toContainText('Highest chance of Kp ≥ 5 in this block');
   await expect(kp.getByRole('img').getByText('%')).toHaveCount(3);
-  await pointAt(chart, -40);
+  await pointAt(chart, -20, 96);
   await expect(speed).toContainText('Measured');
-  await expect(row(page, 'Dst index')).toContainText('-19.6nT');
+  await expect(row(page, 'Dst index')).toContainText('-19.8nT');
   await expect(kp.getByRole('img').getByText('%')).toHaveCount(0);
   // The hour is missing for the speed only.
-  await pointAt(chart, -2);
+  await pointAt(chart, -2, 96);
   await expect(speed).toContainText('No measurement');
   await expect(row(page, 'Density')).toContainText('Measured');
   await page.mouse.move(0, 0);
@@ -189,7 +199,7 @@ test.describe('touch', () => {
     const kp = row(page, 'Kp index');
     await expect(kp).toContainText(/Up to \d+% chance of Kp ≥ 5/);
     await page.getByRole('button', { name: 'Next 96 hours', exact: true }).tap();
-    await touchAt(kp.getByRole('img'), 40);
+    await touchAt(kp.getByRole('img'), 40, 96);
     await expect(kp).toContainText('Highest chance of Kp ≥ 5 in this block');
     await page.getByRole('button', { name: 'Next 24 hours', exact: true }).tap();
     await expect(kp).toContainText(/Up to \d+% chance of Kp ≥ 5/);
@@ -202,12 +212,12 @@ test.describe('touch', () => {
     const inspector = page.getByRole('complementary', { name: 'Selected time' });
     const slider = page.getByRole('slider', { name: 'Time · UTC' });
     const chart = page.getByRole('img', { name: /^Solar Wind Speed measured and forecast/ });
-    await expect(slider).toHaveAttribute('max', '164');
-    await touchAt(chart, 10);
+    await expect(slider).toHaveAttribute('max', '44');
+    await touchAt(chart, 10, 24);
     await expect(inspector).toContainText('+10 hours from issue');
-    await slider.fill('98');
-    await expect(inspector).toContainText('+30 hours from issue');
-    await touchAt(chart, 10);
+    await slider.fill('35');
+    await expect(inspector).toContainText('+15 hours from issue');
+    await touchAt(chart, 10, 24);
     await expect(inspector).toContainText('+10 hours from issue');
     await page.locator('summary').filter({ hasText: 'Hourly forecast values' }).tap();
     await page.getByRole('button', { name: 'Inspect forecast at 20 Oct 2026, 08:00 UTC' }).tap();
@@ -290,15 +300,15 @@ test('a product page continues the measurements into the forecast', async ({ pag
   await expect(page.getByRole('region', { name: 'Forecast peak' })).toContainText('km/s most likely');
   // The time of the highest speed, not of the highest chance of 500 km/s, which comes two days earlier.
   await expect(page.getByRole('region', { name: 'Forecast peak' })).toContainText('Thu 22 Oct, 13:00 UTC');
-  await expect(page.getByRole('region', { name: 'Highest in the last 3 days' })).toContainText('421');
+  await expect(page.getByRole('region', { name: 'Highest in the last 24 hours' })).toContainText('420');
   expect(histories(requests)).toHaveLength(1);
 
   // The inspector starts at the first forecast hour and also reaches the measured hours, without the missing ones.
   const inspector = page.getByRole('complementary', { name: 'Selected time' });
   const slider = page.getByRole('slider', { name: 'Time · UTC' });
   await expect(inspector).toContainText('+1 hours from issue');
-  await expect(slider).toHaveAttribute('max', String(69 + 96 - 1));
-  await slider.fill('68');
+  await expect(slider).toHaveAttribute('max', String(21 + 24 - 1));
+  await slider.fill('20');
   await expect(inspector).toContainText('Measured');
   await expect(inspector).toContainText('4 h ago');
 

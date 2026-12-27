@@ -1,9 +1,12 @@
 import type { GicOutlook } from '@/components/gic/gicOutlook';
+import type { ReferenceLineSnapshot } from '@/components/gic/GicReferenceLine';
 import type { Forecast } from '@/forecast/types';
 import type { Reading } from '@/timeline/timeline';
 import type { DragAssessment } from '../../impacts/satellite-drag/DragRiskView';
 
 export type DemoObservation = { time: string; values: Record<string, number | null> };
+/** Hourly measurements from 30 days before the replay to its end; `values` start at `start`. */
+export type DemoObservations = { start: string; values: Record<string, (number | null)[]> };
 type ReplayOffsets = readonly [number, number];
 export const REPLAY_OFFSETS: ReplayOffsets = [-96, 72];
 
@@ -24,14 +27,14 @@ export type DemoL1Front = {
 export type DemoIssue = {
   as_of: string;
   forecast?: Forecast | null;
+  /** Every product's release by API target, for the pages that show them together. */
+  forecasts?: Record<string, Forecast | null>;
   actuals?: DemoObservation[];
-  observations?: Record<string, { value: number; observed_at: string }>;
   solar_events?: DemoEventReport | null;
   assessment?: DragAssessment | null;
   l1_front?: DemoL1Front | null;
-  gic?: { outlook: GicOutlook; currentA: number | null; currentAt: string | null };
-  /** Releases behind the Now page's outlook; only the Now section carries them. */
-  outlook?: { geomagnetic: Forecast | null; speed: Forecast | null };
+  gic?: { outlook: GicOutlook };
+  reference_line?: ReferenceLineSnapshot['reference_line'];
 };
 
 export type DemoEvent = {
@@ -47,7 +50,7 @@ export type DemoEvent = {
 export type DemoPageBundle = {
   event: DemoEvent;
   events: Pick<DemoEvent, 'id' | 'name'>[];
-  product?: string;
+  observations: DemoObservations;
   initialIssue: { offset: number; data: DemoIssue } | null;
 };
 
@@ -62,6 +65,12 @@ export function replayTime(bundle: Pick<DemoPageBundle, 'event'>, offset: number
 
 export function countdown(offset: number): string {
   return offset === 0 ? 'T0 · Event begins' : offset < 0 ? `T−${Math.abs(offset)} h · Until event` : `T+${offset} h · Since event`;
+}
+
+/** Whether the event's archive holds this site path. */
+export function hasDemoPage({ pages }: Pick<DemoEvent, 'pages'>, path: string): boolean {
+  const page = /^\/(?:conditions|impacts)\/([a-z0-9-]+)$/.exec(path)?.[1];
+  return ['/', '/conditions', '/aurora'].includes(path) || !!page && pages.includes(page);
 }
 
 export function demoHref(path: string, event: string, offset?: number): string {

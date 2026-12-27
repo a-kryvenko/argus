@@ -56,6 +56,19 @@ export function segments<T extends { time: number }>(points: T[], usable: (point
   return result;
 }
 
+/** A longer silence is missing data, and the chart shows it as a gap. */
+const LONGEST_JOIN = 6 * HOUR;
+
+/**
+ * The last measurement and the first later value, to be joined on a chart. The hour in progress always lies
+ * between them: its mean is not known yet, and a forecast starts with the next hour.
+ */
+export function joinEnds(observed: Reading[], later: Reading[]): [Reading, Reading] | undefined {
+  const last = observed.filter(point => point.value != null).at(-1);
+  const next = later.find(point => point.value != null);
+  return last && next && next.time > last.time && next.time - last.time <= LONGEST_JOIN ? [last, next] : undefined;
+}
+
 /** The hourly value that covers `time`, or undefined when that hour has none. */
 export function pointAt<T extends { time: number }>(points: T[], time: number): T | undefined {
   return points.find(point => point.time <= time && time < point.time + HOUR);

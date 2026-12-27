@@ -19,7 +19,8 @@ const axisPercent = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFr
 const probabilityBounds = [0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 0.75, 1];
 
 export function formatForecastInterval(start: string, end: string) {
-  return timeRangeFormat.formatRange(new Date(start), new Date(end)) + ' UTC';
+  // Node and browsers put different spaces around the dash, which would break hydration of the replay.
+  return timeRangeFormat.formatRange(new Date(start), new Date(end)).replace(/\s/g, ' ') + ' UTC';
 }
 
 const tickTime = (start: string) => utcClock.format(new Date(start));

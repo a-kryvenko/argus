@@ -12,12 +12,13 @@ import { useLiveQuery } from '@/hooks/useLiveQuery';
 import { useObservationHistory } from '@/hooks/useObservationHistory';
 import { useResource } from '@/hooks/useResource';
 import type { Summary } from '@/observations/observations';
+import { DEFAULT_HOURS } from '@/timeline/PeriodControls';
 import { HOUR } from '@/timeline/timeline';
 import ConditionsNav from './ConditionsNav';
 
 export default function ConditionProduct({ product }: { product: ProductConfig }) {
   const now = useClock();
-  const [pastHours, setPastHours] = useState(72);
+  const [pastHours, setPastHours] = useState(DEFAULT_HOURS);
   const resource = useResource<Forecast>(productApiPath(product));
   const observed = product.variables.map(variable => variable.observed);
   const history = useObservationHistory(observed, pastHours, now);
@@ -31,6 +32,6 @@ export default function ConditionProduct({ product }: { product: ProductConfig }
     <ProductTabs product={product} current="forecast" />
     <ForecastBoard key={product.slug} product={product} resource={resource} now={now}
       measured={{ pastHours, onPastHours: setPastHours, history, snapshot: { ...snapshot, now } }} />
-    <PageFooter note="Operational measurements and published forecasts · all times UTC" />
+    <PageFooter note={snapshot.archived ? 'Historical replay · all times UTC' : 'Operational measurements and published forecasts · all times UTC'} />
   </Page>;
 }

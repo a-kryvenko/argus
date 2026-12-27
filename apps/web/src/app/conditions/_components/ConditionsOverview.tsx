@@ -7,7 +7,7 @@ import { useClock } from '@/hooks/useClock';
 import { useLiveQuery } from '@/hooks/useLiveQuery';
 import { useObservationHistory } from '@/hooks/useObservationHistory';
 import { OVERVIEW_KEYS, type Summary } from '@/observations/observations';
-import PeriodControls from '@/timeline/PeriodControls';
+import PeriodControls, { DEFAULT_HOURS } from '@/timeline/PeriodControls';
 import { timeWindow } from '@/timeline/timeline';
 import { ChanceLegend, legend, TimelineAxis, TimelineLegend } from '@/timeline/TimelineChart';
 import { usePointerTime } from '@/timeline/usePointerTime';
@@ -18,8 +18,8 @@ import styles from './conditions.module.css';
 /** Everything measured and expected on one time axis, from the Sun to Earth. */
 export default function ConditionsOverview() {
   const now = useClock();
-  const [pastHours, setPastHours] = useState(72);
-  const [nextHours, setNextHours] = useState(24);
+  const [pastHours, setPastHours] = useState(DEFAULT_HOURS);
+  const [nextHours, setNextHours] = useState(DEFAULT_HOURS);
   const window = useMemo(() => now === undefined ? undefined : timeWindow(now, pastHours, nextHours), [now, pastHours, nextHours]);
   const [hover, setHover] = usePointerTime(window);
   const snapshot = useLiveQuery<Summary>(`/observations?observations=${OVERVIEW_KEYS.join(',')}`);
@@ -31,8 +31,8 @@ export default function ConditionsOverview() {
   const context: RowContext = { window, history, snapshot: { ...snapshot, now }, marks, hover, onHover: setHover };
   return <Page>
     <PageHeader title="Conditions & forecast" description="What was measured and what is expected, from the Sun to Earth. All times UTC."
-      status={snapshot.failed ? 'Refresh delayed' : outdated ? 'Old snapshot' : 'Live · updates every 60 s'} statusWarning={snapshot.failed || outdated}
-      actions={<PageAction href="/api/v1/observations" external aria-label="Observations API (JSON)">API</PageAction>} />
+      status={snapshot.archived ? 'Historical replay' : snapshot.failed ? 'Refresh delayed' : outdated ? 'Old snapshot' : 'Live · updates every 60 s'} statusWarning={snapshot.failed || outdated}
+      actions={!snapshot.archived && <PageAction href="/api/v1/observations" external aria-label="Observations API (JSON)">API</PageAction>} />
     <div className={styles.toolbar}>
       <div className={styles.legends}>
         <TimelineLegend items={[legend.observed, legend.median, legend.band, legend.arrival]} />
@@ -64,7 +64,7 @@ export default function ConditionsOverview() {
       </section>
     </div>
     <PageFooter note="Each block shows the highest chance at any one hour within it. Gaps in a line are missing measurements.">
-      <a href="/api/v1/observations/history?observations=v,n,bz,bt,kp,dst,f10_7&limit=168">Hourly history · JSON<ArrowUpRight size={12} aria-hidden="true" /></a>
+      {!snapshot.archived && <a href="/api/v1/observations/history?observations=v,n,bz,bt,kp,dst,f10_7&limit=168">Hourly history · JSON<ArrowUpRight size={12} aria-hidden="true" /></a>}
     </PageFooter>
   </Page>;
 }

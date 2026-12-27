@@ -2,7 +2,9 @@
 
 `/demo`: hourly replay T−96…T+72 around the
 [G4 onset, January 19, 2026, 19:38 UTC](https://swpc-drupal.woc.noaa.gov/news/g4-severe-geomagnetic-storm-levels-reached-19-jan-2026).
-Its root is the Now page at simulated time; each observation appears only once it was published (Kp/ap per 3 h, F10.7 daily, others hourly).
+It renders the site's own pages at simulated time. Each observation appears only once it was published (Kp/ap per 3 h, radiation indices daily, others hourly).
+Not archived: Accuracy, Sun images, solar wind temperature and European GIC stations.
+Measurements come from `data/demo/<event>/observations.json`; without it the event does not open. Add it to published events with `notebooks/.venv/bin/python -m notebooks.workflows.demo.history`.
 `/demo/conditions/solar-events`: archived ENLIL arrivals and CME speed scenarios.
 `/demo/impacts/satellite-drag`: JB2008/DTM2020 with fixed or forecast geomagnetic drivers, +1…+48 h.
 `/demo/impacts/power-grid`: 24-hour outlook for an illustrative line in western Montana from the replay Kp forecast.

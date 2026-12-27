@@ -182,8 +182,8 @@ export function DragAssessmentView({ assessment, receivedAt, loading, error, ref
       description={assessment
         ? `Reference example: a ${mass} kg satellite at ${altitude} km would lose about ${number.format(assessment.estimated_altitude_loss_m)} m of altitude over the next ${horizon} hours.`
         : `Reference example: ${horizon}-hour atmospheric drag for a ${mass} kg satellite at ${altitude} km.`}
-      actions={refresh && <>
-        <PageAction disabled={loading} onClick={refresh}>{loading ? 'Calculating…' : 'Refresh'}</PageAction>
+      actions={<>
+        {refresh && <PageAction disabled={loading} onClick={refresh}>{loading ? 'Calculating…' : 'Refresh'}</PageAction>}
         <PageAction href="/access">Assess your spacecraft</PageAction>
       </>} />
     {loading && <p className={styles.pending} role="status">{assessment ? 'Refreshing the assessment…' : 'Calculating drag from the latest density release…'}</p>}
@@ -210,9 +210,9 @@ export function DragAssessmentView({ assessment, receivedAt, loading, error, ref
       </div>}
       <ReferenceSatellite assessment={assessment} />
     </div>
-    {refresh && <PageFooter>
+    <PageFooter>
       <Link href="/access">Get this assessment for your spacecraft</Link>
       <a href="/api/v1/docs">API documentation</a>
-    </PageFooter>}
+    </PageFooter>
   </>;
 }

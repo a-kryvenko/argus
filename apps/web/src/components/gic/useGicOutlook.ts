@@ -13,6 +13,7 @@ export type GicEndpoint = '/risk/gic' | '/dashboard/risk/gic';
  */
 export function useGicOutlook<T extends { outlook?: GicOutlook | null }>(endpoint: GicEndpoint) {
   const snapshot = useLiveQuery<T>(endpoint);
+  // The replay's snapshots always carry the outlook of their hour.
   const published = snapshot.failed ? undefined : snapshot.data?.outlook;
   const needsForecast = !published && (snapshot.data !== undefined || snapshot.failed);
   const geomagnetic = useLiveQuery<Forecast>(needsForecast ? '/forecasts/geomagnetic-activity' : null);

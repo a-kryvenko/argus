@@ -1,14 +1,14 @@
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { productsBySlug } from '@/forecast/products';
-import { parseOffset, type DemoEvent, type DemoIssue, type DemoPageBundle } from './replay';
+import { parseOffset, type DemoEvent, type DemoIssue, type DemoObservations, type DemoPageBundle } from './replay';
 
 function demoDirectory() {
   return process.env.DEMO_PATH || path.resolve(process.cwd(), '../../data/demo');
 }
 
 export function isDemoSectionPath(section: string) {
-  return ['/', '/conditions', '/impacts/satellite-drag', '/impacts/power-grid', '/conditions/solar-events'].includes(section) ||
+  return ['/', '/conditions', '/aurora', '/impacts/satellite-drag', '/impacts/power-grid', '/conditions/solar-events'].includes(section) ||
     (section.startsWith('/conditions/') && Object.hasOwn(productsBySlug, section.slice('/conditions/'.length)));
 }
 
@@ -32,17 +32,36 @@ async function metadata(id: string): Promise<DemoEvent | null> {
   }
 }
 
+/** The pages with every quantity on them read all products of one hour. The archive stores each product on its own. */
+async function overview(event: DemoEvent, read: (page: string) => Promise<string>) {
+  const pages = event.pages.filter(page => Object.hasOwn(productsBySlug, page));
+  const [now, ...products] = (await Promise.all(['now', ...pages].map(read))).map(body => JSON.parse(body) as DemoIssue);
+  return JSON.stringify({
+    as_of: now.as_of, solar_events: now.solar_events,
+    // The CME scenario curves belong to the detailed pages.
+    forecasts: Object.fromEntries(products.map(({ forecast }, index) => [productsBySlug[pages[index]].apiTarget, forecast && { ...forecast, cme_speed: undefined }])),
+  });
+}
+
+/** The archive page behind a section with a page of its own. */
+const archivePage = (section: string) => section === '/aurora' ? 'geomagnetic-activity' : path.basename(section);
+
 async function snapshot(event: DemoEvent, section: string, offset: number) {
-  if (!isDemoSectionPath(section) || section === '/conditions') return null;
-  const page = section === '/' ? 'now' : path.basename(section);
-  if (!event.pages.includes(page)) return null;
+  if (!isDemoSectionPath(section)) return null;
+  const together = section === '/' || section === '/conditions';
+  if (!event.pages.includes(together ? 'now' : archivePage(section))) return null;
   const filename = offset > 0 ? `t+${offset}.json` : `t-${Math.abs(offset)}.json`;
-  // An admin may replace the whole event directory between these two reads.
-  const body = await readFile(path.join(demoDirectory(), event.id, 'snapshots', page, filename), 'utf8');
+  const read = (page: string) => readFile(path.join(demoDirectory(), event.id, 'snapshots', page, filename), 'utf8');
+  // An admin may replace the whole event directory between these reads.
+  const body = together ? await overview(event, read) : await read(archivePage(section));
   if ((await metadata(event.id))?.generated_at !== event.generated_at) return 'version_mismatch';
   const data = JSON.parse(body) as DemoIssue;
   if (Date.parse(data.as_of) !== Date.parse(event.starts_at) + offset * 3600000) return null;
   return { body, data };
+}
+
+async function observations(event: DemoEvent): Promise<DemoObservations> {
+  return JSON.parse(await readFile(path.join(demoDirectory(), event.id, 'observations.json'), 'utf8'));
 }
 
 export async function demoEvents(): Promise<DemoEvent[]> {
@@ -60,11 +79,12 @@ export async function demoEvents(): Promise<DemoEvent[]> {
 export async function readDemoBundle(events: DemoEvent[], event: DemoEvent, section: string, offsetText: string | null): Promise<DemoPageBundle | null> {
   try {
     const offset = parseOffset(offsetText, event.replay_offsets);
+    // First, so that the version check in snapshot covers both reads.
+    const history = await observations(event);
     const issue = await snapshot(event, section, offset);
     if (issue === 'version_mismatch') return null;
-    const product = section.startsWith('/conditions/') && section !== '/conditions/solar-events' ? path.basename(section) : undefined;
     return {
-      event, events: events.map(({ id, name }) => ({ id, name })), product,
+      event, events: events.map(({ id, name }) => ({ id, name })), observations: history,
       initialIssue: issue ? { offset, data: issue.data } : null,
     };
   } catch (error) {

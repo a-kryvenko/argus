@@ -34,7 +34,7 @@ from dashboard.services.dashboard_users import (
 )
 from dashboard.services.upstream import MonitoringClient
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix='/dashboard', tags=['dashboard'])
@@ -42,8 +42,14 @@ router = APIRouter(prefix='/dashboard', tags=['dashboard'])
 
 @router.post('/login', dependencies=[Depends(check_origin)])
 async def login(body: Credentials, request: Request, response: Response, db: AsyncSession = Depends(get_request_db_session)):
-    await limit_password_attempts(db, body.username)
-    account = (await db.execute(select(User.id, User.password_hash).where(User.username == body.username))).one_or_none()
+    # A username can look like another account's email; the username wins.
+    account = (await db.execute(
+        select(User.id, User.username, User.password_hash)
+        .where(or_(User.username == body.username, User.email == body.username))
+        .order_by((User.username == body.username).desc()).limit(1)
+    )).one_or_none()
+    # Both sign-in names count towards the same limit.
+    await limit_password_attempts(db, account.username if account else body.username)
     await prune_expired_sessions(db, datetime.now(UTC))
     await db.commit()
     valid = await password_work(verify_password, body.password, account.password_hash if account else DUMMY_HASH)

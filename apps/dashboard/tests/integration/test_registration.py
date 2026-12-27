@@ -130,6 +130,44 @@ def test_accounts_created_by_an_administrator_keep_their_username(run):
     run(scenario)
 
 
+def test_an_account_signs_in_with_its_username_or_email(run):
+    async def scenario(browser):
+        async with get_db_session() as db:
+            await create_user(db, UserCreate(username='client', password=PASSWORD))
+            await create_user(db, UserCreate(username='shared@example.com', password='owner-of-the-username'))
+        client = browser()
+        assert (await login(client, 'client')).status_code == 200
+        email = {'current_password': PASSWORD, 'email': 'client@example.com'}
+        assert (await client.patch('me', json=email)).status_code == 200
+
+        response = await login(browser(), 'Client@Example.com')
+        assert response.status_code == 200, response.text
+        assert response.json()['data']['username'] == 'client'
+        assert (await login(browser(), 'client@example.com', 'wrong')).status_code == 401
+
+        # Another account's email never takes over an existing username.
+        email['email'] = 'shared@example.com'
+        assert (await client.patch('me', json=email)).status_code == 200
+        response = await login(browser(), 'shared@example.com', 'owner-of-the-username')
+        assert response.json()['data']['username'] == 'shared@example.com'
+        assert (await login(browser(), 'shared@example.com')).status_code == 401
+    run(scenario)
+
+
+def test_username_and_email_share_the_sign_in_limit(run):
+    async def scenario(browser):
+        async with get_db_session() as db:
+            user = await create_user(db, UserCreate(username='client', password=PASSWORD))
+            await db.execute(update(User).where(User.id == user['id']).values(email='client@example.com'))
+            await db.commit()
+        for attempt in range(LOGIN_LIMIT):
+            name = ('client', 'client@example.com')[attempt % 2]
+            assert (await login(browser(), name, 'wrong')).status_code == 401
+        for name in ('client', 'client@example.com'):
+            assert (await login(browser(), name)).status_code == 429
+    run(scenario)
+
+
 @pytest.fixture
 def outbox(monkeypatch):
     """Collect the messages instead of handing them to an SMTP service."""

@@ -10,7 +10,7 @@ from dashboard.db.base import Base
 class User(Base):
     __tablename__ = 'dashboard_user'
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    # The sign-in name. Self-registered accounts use their email.
+    # A sign-in name along with the email. Self-registered accounts use their email here too.
     username: Mapped[str] = mapped_column(String(254), unique=True)
     password_hash: Mapped[str] = mapped_column(String(256))
     active: Mapped[bool] = mapped_column(Boolean, default=True)

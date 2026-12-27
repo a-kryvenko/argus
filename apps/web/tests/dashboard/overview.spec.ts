@@ -44,10 +44,10 @@ test('the Now page opens with a conclusion, the next days and the current condit
   await page.goto('/');
   await expect(hero(page).getByRole('heading', { level: 1 })).toHaveText('Storm possible on Saturday');
   await expect(hero(page)).toHaveAttribute('data-tone', 'watch');
-  await expect(hero(page)).toContainText('G0 · Quiet now');
+  await expect(hero(page).getByRole('list', { name: 'Current conditions' }).getByRole('listitem'))
+    .toHaveText(['G0 Quiet', 'Solar wind fast, 540 km/s', /^Bz -\S+ nT, southward, can drive storms$/]);
   await expect(hero(page)).toContainText('Observed 12:00 UTC');
   await expect(hero(page)).toContainText('A CME should reach Earth around Sat 31 Oct, 06:00 UTC. The chance of a geomagnetic storm (Kp ≥ 5) peaks at 47% on Sat 31 Oct, 09:00 UTC.');
-  await expect(hero(page)).toContainText('The solar wind is fast at 540 km/s with a southward magnetic field that can drive storms.');
   await expect(hero(page)).not.toContainText('was issued');
   await expect(hero(page).getByRole('link', { name: 'See how it develops' })).toHaveAttribute('href', '/conditions');
   await expect(page.locator('main h2')).toHaveText(['Next four days', 'Conditions now and next', 'The Sun in nine wavelengths']);
@@ -103,8 +103,7 @@ test('a storm in progress leads the page', async ({ page }) => {
   await page.goto('/');
   await expect(hero(page).getByRole('heading', { level: 1 })).toHaveText('Moderate storm in progress');
   await expect(hero(page)).toHaveAttribute('data-tone', 'warning');
-  await expect(hero(page)).toContainText('G2 · Moderate storm now');
-  await expect(hero(page).locator('h1 + p')).toHaveText(/^A moderate storm \(G2\) is in progress\./);
+  await expect(hero(page).getByRole('listitem').first()).toHaveText('G2 Moderate storm');
 });
 
 test('a CME that was due after the events release but before now is not announced', async ({ page }) => {
@@ -178,7 +177,8 @@ test('missing data makes no claims and recovers by itself', async ({ page }) => 
   const down = (url: URL) => url.pathname.startsWith('/api/v1/forecasts/') || url.pathname.startsWith('/api/v1/observations');
   await page.route(down, route => route.fulfill({ status: 503, json: { success: false, data: null, error: null } }));
   await page.goto('/');
-  await expect(hero(page)).toContainText('No current storm forecast is available. Current conditions are unavailable.');
+  await expect(hero(page)).toContainText('No current storm forecast is available.');
+  await expect(hero(page)).toContainText('Current conditions are unavailable.');
   await expect(hero(page).getByRole('heading', { level: 1 })).toHaveText('Space weather now');
   await expect(hero(page)).not.toHaveAttribute('data-tone');
   await expect(page.getByRole('main').getByRole('alert')).toContainText('Measurements could not be refreshed');

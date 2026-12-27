@@ -10,12 +10,21 @@
 .hero[data-tone='warning'] { --tone: var(--color-status-warning); }
 .hero[data-tone='severe'] { --tone: var(--color-status-severe); }
 .hero[data-tone='extreme'] { --tone: var(--color-status-extreme); }
-.heroStatus { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); min-height: 30px; }
-.observed { color: var(--color-text-secondary); font-size: var(--text-sm); }
+/* The present stands apart from the conclusion above it, which is about the days ahead. */
+.current { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-6); padding-top: var(--space-4); border-top: 1px solid color-mix(in srgb, var(--tone) 22%, var(--color-surface)); font-size: var(--text-sm); }
+.current strong { font-weight: var(--weight-semibold); }
+.current ul { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin: 0; padding: 0; list-style: none; }
+.current li[data-tone]::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: var(--space-2); border-radius: 50%; background: var(--level); }
+.current [data-tone='ok'] { --level: var(--color-status-ok); }
+.current [data-tone='watch'] { --level: var(--color-status-watch); }
+.current [data-tone='warning'] { --level: var(--color-status-warning); }
+.current [data-tone='severe'] { --level: var(--color-status-severe); }
+.current [data-tone='extreme'] { --level: var(--color-status-extreme); }
+.observed { margin-left: auto; color: var(--color-text-secondary); font-size: var(--text-sm); }
 .observed[data-warning='true'] { color: var(--color-status-watch); font-weight: var(--weight-medium); }
 .hero h1 { font-size: var(--text-3xl); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-tight); line-height: 1.15; }
 .hero p { max-width: 64ch; margin-top: var(--space-3); color: var(--color-text-secondary); font-size: var(--text-md); line-height: 1.5; }
-.heroLink { align-self: flex-start; padding: 9px var(--space-4); border-radius: var(--radius-pill); background: var(--color-accent); color: var(--color-surface); font-weight: var(--weight-medium); text-decoration: none; }
+.heroLink { display: inline-block; margin-top: var(--space-6); padding: 9px var(--space-4); border-radius: var(--radius-pill); background: var(--color-accent); color: var(--color-surface); font-weight: var(--weight-medium); text-decoration: none; }
 .heroLink:hover { background: color-mix(in srgb, var(--color-accent) 88%, var(--color-text)); }
 
 .panel { margin: var(--space-4) 0 var(--space-8); padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); }
@@ -57,6 +66,7 @@
 }
 @media (max-width: 680px) {
   .hero h1 { font-size: var(--text-2xl); }
+  .observed { margin-left: 0; }
   .cards { grid-template-columns: minmax(0, 1fr); }
   .note { min-height: 0; }
 }

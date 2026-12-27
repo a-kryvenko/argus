@@ -44,24 +44,11 @@ export function stormHeadline(level: GeomagneticLevel | null, peak: { probabilit
 }
 
 // Speeds above about 500 km/s usually come from coronal holes or CMEs and can drive storms.
-function windState(speed: number) {
+export function windState(speed: number) {
   if (speed >= 700) return 'very fast';
   if (speed >= 500) return 'fast';
   return 'calm';
 }
 
-export function conditionsSentence({ kp, speed, bz }: { kp: number | null; speed: number | null; bz: number | null }): string {
-  const parts: string[] = [];
-  if (kp != null) {
-    const level = geomagneticLevel(kp);
-    parts.push(level.scale === 'G0'
-      ? `Geomagnetic conditions are ${level.label.toLowerCase()}.`
-      : `A ${level.label.toLowerCase()} (${level.scale}) is in progress.`);
-  }
-  if (speed != null) {
-    // A southward field (negative Bz) lets solar wind energy into the magnetosphere.
-    const southward = bz != null && bz <= -5 ? ' with a southward magnetic field that can drive storms' : '';
-    parts.push(`The solar wind is ${windState(speed)} at ${Math.round(speed)} km/s${southward}.`);
-  }
-  return parts.length ? parts.join(' ') : 'Current conditions are unavailable.';
-}
+/** A southward field (negative Bz) lets solar wind energy into the magnetosphere. */
+export const drivesStorms = (bz: number) => bz <= -5;

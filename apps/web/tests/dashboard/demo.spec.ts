@@ -216,7 +216,7 @@ test('the replay clock follows the event minute and limits while navigation reta
   await expect(page.getByRole('group', { name: 'Day', exact: true }).getByRole('button')).toHaveText([/^Today/, /^Tuesday 20/, /^Wednesday 21/, /^Thursday 22/]);
   await expect(page.getByRole('region', { name: 'Demo time controls' }).locator('time'))
     .toHaveAttribute('datetime', '2026-01-19T19:38:00.000Z');
-  await expect(page.getByText(/The solar wind is calm at 441 km\/s/)).toBeVisible();
+  await expect(page.getByText('Solar wind calm, 441 km/s')).toBeVisible();
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Conditions & forecast' }).click();
   await expect(page).toHaveURL('/demo/january-2026/conditions?offset=0');
   await expect(page.getByRole('link', { name: /Solar Wind Temperature/ })).toHaveCount(0);

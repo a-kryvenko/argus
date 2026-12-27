@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const source = await readFile(new URL('../src/forecast/spaceWeatherScale.ts', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText;
-const { geomagneticLevel, conditionsSentence, stormHeadline } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
+const { drivesStorms, geomagneticLevel, stormHeadline, windState } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
 
 test('Kp maps to the NOAA G-scale, counting 5- as G1 and 9- as G4', () => {
   assert.deepEqual([0, 3.67, 4.33].map(kp => geomagneticLevel(kp).label), ['Quiet', 'Active', 'Active']);
@@ -31,10 +31,7 @@ test('the headline names a storm in progress first, then the day of the highest 
   assert.equal(headline(null, null), 'Space weather now');
 });
 
-test('the conditions sentence names the storm level, wind state and a southward field', () => {
-  assert.equal(conditionsSentence({ kp: 0, speed: 350.3, bz: 2.9 }),
-    'Geomagnetic conditions are quiet. The solar wind is calm at 350 km/s.');
-  assert.equal(conditionsSentence({ kp: 6, speed: 640, bz: -12 }),
-    'A moderate storm (G2) is in progress. The solar wind is fast at 640 km/s with a southward magnetic field that can drive storms.');
-  assert.equal(conditionsSentence({ kp: null, speed: null, bz: null }), 'Current conditions are unavailable.');
+test('wind is fast from 500 km/s and very fast from 700, and Bz drives storms from −5 nT down', () => {
+  assert.deepEqual([499, 500, 699, 700].map(windState), ['calm', 'fast', 'fast', 'very fast']);
+  assert.deepEqual([2.9, -4.9, -5, -12].map(drivesStorms), [false, false, true, true]);
 });

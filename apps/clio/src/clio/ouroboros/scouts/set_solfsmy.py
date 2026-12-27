@@ -13,6 +13,8 @@ class SetSolfsmyScout(Scout):
     SERVICE = "Space Environment Technologies"
     DESCRIPTION = "Centered 81-day means of the F10.7, S10, M10 and Y10 solar indices"
     URL = "https://sol.spacenvironment.net/JB2008/indices/SOLFSMY.TXT"
+    # Daily values in a full-history file; avoid frequent downloads.
+    POLL_INTERVAL = 60 * 60 * 6
     COLUMNS: ClassVar[dict[str, int]] = {
         "solar.f107.81mean": 4,
         "solar.s10.81mean": 6,

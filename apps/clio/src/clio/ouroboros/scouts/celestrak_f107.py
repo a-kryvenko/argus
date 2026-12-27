@@ -20,6 +20,8 @@ class CelestrakF107Scout(Scout):
     SERVICE = "CelesTrak"
     DESCRIPTION = "Daily observed F10.7 radio flux and its trailing 81-day mean"
     URL = "https://celestrak.org/SpaceData/SW-Last5Years.csv"
+    # Daily values in a multi-year file; avoid frequent downloads from CelesTrak.
+    POLL_INTERVAL = 60 * 60 * 6
     COLUMNS: ClassVar[dict[str, str]] = {
         "solar.f107": "F10.7_OBS",
         "solar.f107.81mean": "F10.7_OBS_LAST81",

@@ -244,6 +244,37 @@ async def test_main_skips_busy_scout_until_it_finishes(monkeypatch):
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("daily", ["celestrak.f107", "set.solfsmy"])
+async def test_scouts_wait_for_their_poll_interval_after_success(monkeypatch, daily):
+    clock = Mock(return_value=1000.0)
+    monkeypatch.setattr(main, "time", Mock(monotonic=clock))
+    monkeypatch.setattr(main, "penalties", {})
+    monkeypatch.setattr(main, "_save_observations", AsyncMock())
+    fetches = {}
+    for name in (daily, "swpc.kp.1m"):
+        fetches[name] = Mock(return_value=[])
+        monkeypatch.setattr(type(SCOUTS[name]), "fetch", fetches[name])
+
+    async def poll(at):
+        clock.return_value = at
+        for name in fetches:
+            await main._run_scout(SCOUTS[name])
+        return [fetch.call_count for fetch in fetches.values()]
+
+    hours = 60 * 60
+    assert await poll(1000) == [1, 1]
+    assert await poll(1060) == [1, 2]
+    assert await poll(1000 + 6 * hours - 1) == [1, 3]
+    assert await poll(1000 + 6 * hours) == [2, 4]
+
+    # A failure still retries after two minutes, not after the full interval.
+    fetches[daily].side_effect = requests.Timeout
+    assert await poll(1000 + 12 * hours) == [3, 5]
+    assert await poll(1000 + 12 * hours + 119) == [3, 6]
+    assert await poll(1000 + 12 * hours + 120) == [4, 7]
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT])
 async def test_serve_reports_heartbeat_and_finishes_scout_on_shutdown(monkeypatch, tmp_path, sig):
     heartbeat = tmp_path / "ouroboros-state.json"

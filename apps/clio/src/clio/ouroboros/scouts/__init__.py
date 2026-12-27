@@ -21,6 +21,8 @@ class Scout(ABC):
     # every scout class must assign both as string literals.
     SERVICE: ClassVar[str]
     DESCRIPTION: ClassVar[str]
+    # Minimum seconds between successful polls; 0 polls on every main loop pass.
+    POLL_INTERVAL: ClassVar[int] = 0
 
     @classmethod
     def get_name(cls) -> str:

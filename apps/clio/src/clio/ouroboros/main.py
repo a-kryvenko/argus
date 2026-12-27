@@ -15,6 +15,7 @@ from clio.ouroboros._utils import get_scouts as _get_scouts
 from clio.ouroboros.scouts import Scout, Snapshot
 from clio.ouroboros.scouts._donki import _DonkiScout
 
+# Scout name -> current failure penalty in seconds and the earliest next poll.
 penalties: dict[str, tuple[int, float]] = {}
 MAX_PENALTY = 60 * 60 * 6  # 6 hours
 
@@ -36,7 +37,7 @@ async def _run_scout(scout: Scout) -> None:
         else:
             await _save_observations(result)
         
-        penalties.pop(name, None)
+        penalties[name] = (0, time.monotonic() + scout.POLL_INTERVAL)
 
     except Exception:
         penalty = min(penalty * 2 or 120, MAX_PENALTY)

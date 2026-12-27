@@ -56,9 +56,8 @@ def test_warmup_threshold(monkeypatch, seconds, pending, expected):
     assert warmup.needs_warmup(None)
 
 
-def test_cold_start_collects_while_archive_is_blocked(monkeypatch, state_path):
+def test_shutdown_waits_for_running_warmup(monkeypatch, state_path):
     async def check():
-        collecting = asyncio.Event()
         backfilling = asyncio.Event()
         release = asyncio.Event()
         signals = {}
@@ -69,19 +68,14 @@ def test_cold_start_collects_while_archive_is_blocked(monkeypatch, state_path):
             await release.wait()
             return JobReport()
 
-        async def collect(stop):
-            collecting.set()
-            await stop.wait()
-
         normalize = AsyncMock(return_value=JobReport())
         monkeypatch.setattr("clio.backfill.main.backfill", backfill)
         monkeypatch.setattr("clio.scheduler.jobs.run_normalize", normalize)
-        monkeypatch.setattr(worker, "run_ouroboros", collect)
         loop = asyncio.get_running_loop()
         monkeypatch.setattr(loop, "add_signal_handler", lambda sig, callback: signals.update({sig: callback}))
 
         task = asyncio.create_task(worker.main(state_path))
-        await asyncio.wait_for(asyncio.gather(collecting.wait(), backfilling.wait()), timeout=2)
+        await asyncio.wait_for(backfilling.wait(), timeout=2)
         assert warmup.read_state(state_path)["warmup_pending"]
         normalize.assert_not_awaited()
         signals[signal.SIGTERM]()
@@ -135,10 +129,8 @@ def test_heartbeat_write_failure_stops_worker(monkeypatch, state_path):
 
     async def check():
         monkeypatch.setattr(asyncio.get_running_loop(), "add_signal_handler", lambda *args: None)
-        with pytest.raises(ExceptionGroup) as error:
+        with pytest.raises(OSError, match="heartbeat write failed"):
             await asyncio.wait_for(worker.main(state_path), timeout=2)
-        assert isinstance(error.value.exceptions[0], OSError)
-        assert str(error.value.exceptions[0]) == "heartbeat write failed"
         assert len(asyncio.all_tasks()) == 1
 
     asyncio.run(check())

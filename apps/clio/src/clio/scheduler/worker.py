@@ -12,7 +12,6 @@ from apscheduler.triggers.date import DateTrigger
 from common.runtime import setup_sentry
 from common.scheduler import WorkerScheduler, write_heartbeat
 
-from clio.ouroboros.main import serve as run_ouroboros
 from clio.report import JobReport, JobStatus
 from clio.scheduler import warmup
 from clio.scheduler.jobs import run_cleanup, run_file_backfill, run_normalize
@@ -103,9 +102,7 @@ async def main(heartbeat_path: Path):
 
     scheduler = WorkerScheduler(on_finished=report, heartbeat_state=state)
     configure_jobs(scheduler, warmup_required=required)
-    async with asyncio.TaskGroup() as tasks:
-        tasks.create_task(run_ouroboros(scheduler.stop))
-        await scheduler.serve(heartbeat_path)
+    await scheduler.serve(heartbeat_path)
 
 
 if __name__ == '__main__':

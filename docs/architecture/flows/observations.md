@@ -9,9 +9,12 @@ derivative cache. Public reads do not trigger collection or preparation.
 
 ```mermaid
 flowchart TD
-    providers["External observation providers"] --> collect["Clio worker<br/>Live collection and historical backfill"]
+    providers["External observation providers"] --> collect["Ouroboros<br/>Live collection"]
+    providers --> backfill["Clio worker<br/>Historical backfill and file downloads"]
     collect -->|Parsed measurements and receipts| raw[("Clio DB<br/>Measurements and archive receipts")]
-    collect -->|Original files| files[("Clio original file archive<br/>AIA / HMI / GONG")]
+    collect -->|Snapshot originals| files[("Clio original file archive<br/>AIA / HMI / GONG / DONKI")]
+    backfill -->|Historical measurements and file links| raw
+    backfill -->|Original files| files
     raw --> prepare["Clio worker<br/>Aggregation and normalization"]
     prepare --> prepared[("Clio DB<br/>Aggregates and normalized observations")]
     raw --> http["Clio HTTP<br/>Stored observations and original-file API"]
@@ -21,6 +24,6 @@ flowchart TD
     http -->|Observation contracts| api["Public API"]
 ```
 
-See [Clio](../../../apps/clio/README.md),
+See [Clio](../../../apps/clio/docs/README.md),
 [Prophet](../../../apps/prophet/README.md) and the
 [architecture overview](../README.md).

@@ -29,6 +29,10 @@ for module in {sorted(blocked)!r}:
     assert importlib.util.find_spec(module) is None, module
 importlib.import_module({entrypoint!r})
 '''
+    if application == 'clio':
+        code += '''
+import clio.ouroboros.main
+'''
     if application == 'prophet':
         code += '''
 import prophet.db.session

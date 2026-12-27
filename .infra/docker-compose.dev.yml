@@ -92,7 +92,7 @@ services:
       - ./packages/common/src:/var/www/packages/common/src:ro
   
   ouroboros:
-    image: ouroboros-dev
+    image: argus-clio-dev
     pull_policy: never
     build:
       context: .

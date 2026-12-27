@@ -101,6 +101,17 @@ def test_maintenance_failure_does_not_restart_old_services(server, tmp_path):
     assert "A switch" not in (tmp_path / "calls").read_text()
 
 
+@pytest.mark.parametrize("fail", ["", "image prune"])
+def test_deployment_prunes_images_once_before_pulling(server, tmp_path, fail):
+    result = server("B", fail=fail)
+    assert result.returncode == 0, result.stderr
+    calls = (tmp_path / "calls").read_text().splitlines()
+    assert calls[0] == "B image prune -af"
+    assert calls[1].endswith("pull")
+    assert not any("image prune" in call for call in calls[1:])
+    assert json.loads((tmp_path / "releases/state.json").read_text()) == {"live": "B", "previous": "A"}
+
+
 def test_failed_recovery_reports_both_errors(server):
     result = server("B", fail="both")
     assert result.returncode == 7

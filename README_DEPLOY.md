@@ -92,8 +92,9 @@ setting in `/var/www/releases/<RELEASE_ID>/`. Actions adds `.infra`, `configs`,
 
 ## Maintenance and recovery
 
-The [deployment hook](.infra/deployment/hook.py) waits up to 600 seconds
-for the lock, syncs the release and pulls images.
+The [deployment hook](.infra/deployment/hook) waits up to 600 seconds
+for the lock, syncs the release, removes all host images without a container
+and pulls new ones.
 
 - **First deployment or incompatible changes** — back up PostgreSQL and S3
   separately and use `--maintenance`. The hook runs `./argus up`, which serves
@@ -118,4 +119,4 @@ Rolling failures restore the last successful application when available.
 Rollback leaves database revisions and `data/` unchanged. Use compatible migrations.
 
 First deployment and maintenance failures require manual recovery. Check database
-revisions and backups before retrying `RELEASE_ID=<id> python3 .infra/deployment/hook.py`.
+revisions and backups before retrying `RELEASE_ID=<id> python3 .infra/deployment/hook`.

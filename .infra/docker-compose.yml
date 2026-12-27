@@ -285,7 +285,14 @@ services:
     volumes:
       - ./configs:/var/www/configs:ro
     stop_grace_period: 10s
-    command: [.venv/bin/python, -m, clio.ouroboros]
+    healthcheck:
+      test: [CMD, .venv/bin/python, -m, common.scheduler, /tmp/clio/ouroboros-state.json]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+      start_interval: 250ms
+    command: [.venv/bin/python, -m, clio.ouroboros.main, --heartbeat-file, /tmp/clio/ouroboros-state.json]
   
   prophet-api-blue:
     <<: *prophet-api

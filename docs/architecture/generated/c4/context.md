@@ -25,7 +25,7 @@ graph LR
     1-. "Explores observations and<br />forecasts<br/>[HTTPS]" .->5
     2-. "Reads public contracts<br/>[HTTPS]" .->5
     5-. "Sends account emails<br/>[SMTP]" .->4
-    5-. "Fetches observations and<br />original files<br/>[HTTP]" .->3
+    5-. "Polls live sources<br/>[HTTP]" .->3
 
   end
 ```

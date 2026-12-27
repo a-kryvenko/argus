@@ -11,8 +11,8 @@ Production uses the installed Compose files; `.active-color` selects blue/green 
 ```bash
 ./argus compose up -d --wait
 pnpm dev                         # Local frontend
-./argus compose restart clio-worker        # Python source changes
-./argus compose up -d --build clio-worker # Dependency changes
+./argus compose restart ouroboros clio-worker        # Python source changes
+./argus compose up -d --build ouroboros clio-worker # Dependency changes
 ./argus compose up -d --build public-api-blue # Go source changes
 ./argus compose down
 ```
@@ -43,7 +43,7 @@ Manual migrations do not stop writers or create backups.
 Backfill fills missing native slots within `clio.observations.*.backfill_days`.
 Published means need only a recent release.
 Cleanup uses `clio.retention`; restored originals must match their SHA256.
-Scheduler: `clio-worker` in dev and prod. Logs: `./argus logs clio`.
+Live collection: `ouroboros`. Scheduler: `clio-worker`. Logs: `./argus logs clio`.
 
 ## Prophet
 

@@ -13,7 +13,7 @@ Originals live in S3; PostgreSQL stores file references and observation metadata
 `GET /internal/v1/files?observation=aia_171_nrt&start=…&end=…` returns stored originals for a file observation.
 Files are downloaded to `tmp`, uploaded to S3, recorded in `file_observation`, then removed from `tmp`.
 
-`clio` serves authenticated HTTP; `clio-worker` runs Ouroboros continuously and schedules hourly file backfill, normalization and cleanup.
+`clio` serves authenticated HTTP; `ouroboros` collects live sources continuously; `clio-worker` schedules hourly file backfill, normalization and cleanup.
 Scouts poll every minute and skip busy slots. Warmup runs backfill once, then normalizes.
 Hourly normalization reads `raw_observations` and writes `observations` by raw metric and closed UTC hour.
 `value` holds the mean of valid samples or the `files.id` of the first valid FITS in that hour.

@@ -64,6 +64,9 @@ def _apply_release(release: Path, *, rollback: bool, maintenance: bool = False) 
     _sync_release(release)
 
     if not rollback:
+        # Prune before pulling: containers still hold the live images, which rollback needs.
+        # A cleanup failure must not block the release.
+        subprocess.run(("docker", "image", "prune", "-af"), cwd=ROOT, check=False)
         _run("./argus", "compose", "--profile", "*", "pull")
  
         if maintenance:

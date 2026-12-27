@@ -1,4 +1,5 @@
 import asyncio
+import signal
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, Mock
 
@@ -6,6 +7,7 @@ import pytest
 import requests
 from clio.ouroboros import main, scouts
 from clio.ouroboros._utils import get_scouts
+from common.scheduler import ready
 
 STAMP = "2024-01-01T03:00:00Z"
 AT = datetime.fromisoformat(STAMP)
@@ -235,11 +237,51 @@ async def test_main_skips_busy_scout_until_it_finishes(monkeypatch):
         elif tick == 3:
             stop.set()
 
-    monkeypatch.setattr(main, "_get_scouts", lambda: [scout])
     monkeypatch.setattr(main, "_run_scout", run)
     monkeypatch.setattr(stop, "wait", next_tick)
-    await main.main(stop)
+    await main.main(stop, [scout])
     assert run.await_count == 2
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT])
+async def test_serve_reports_heartbeat_and_finishes_scout_on_shutdown(monkeypatch, tmp_path, sig):
+    heartbeat = tmp_path / "ouroboros-state.json"
+    started = asyncio.Event()
+    release = asyncio.Event()
+    finished = Mock()
+    handlers = {}
+
+    async def run(scout):
+        started.set()
+        await release.wait()
+        finished()
+
+    monkeypatch.setattr(main, "_get_scouts", lambda: [SCOUTS["sdo.aia.nrt"]])
+    monkeypatch.setattr(main, "_run_scout", run)
+    monkeypatch.setattr(
+        asyncio.get_running_loop(), "add_signal_handler", lambda sig, callback: handlers.update({sig: callback})
+    )
+
+    assert not ready(heartbeat)
+    task = asyncio.create_task(main.serve(heartbeat))
+    await asyncio.wait_for(started.wait(), timeout=2)
+    assert ready(heartbeat)
+    handlers[sig]()
+    release.set()
+    await asyncio.wait_for(task, timeout=2)
+    finished.assert_called_once()
+
+
+@pytest.mark.anyio
+async def test_serve_writes_no_heartbeat_when_scouts_fail_to_load(monkeypatch, tmp_path):
+    heartbeat = tmp_path / "ouroboros-state.json"
+    monkeypatch.setattr(main, "_get_scouts", Mock(side_effect=ImportError("broken scout")))
+    monkeypatch.setattr(asyncio.get_running_loop(), "add_signal_handler", Mock())
+
+    with pytest.raises(ImportError, match="broken scout"):
+        await main.serve(heartbeat)
+    assert not heartbeat.exists()
 
 
 @pytest.mark.anyio

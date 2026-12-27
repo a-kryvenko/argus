@@ -1,6 +1,12 @@
+import argparse
 import asyncio
 import logging
+import signal
 import time
+from pathlib import Path
+
+from common.runtime import run_command
+from common.scheduler import write_heartbeat
 
 from clio.config import load_observation_config
 from clio.ouroboros._storage import save_observations as _save_observations
@@ -39,8 +45,7 @@ async def _run_scout(scout: Scout) -> None:
         logger.exception("Scout %s failed. Retrying in %s minutes", name, penalty // 60)
 
 
-async def main(stop: asyncio.Event, *, donki_enabled: bool = True) -> None:
-    scouts = [s for s in _get_scouts() if donki_enabled or not isinstance(s, _DonkiScout)]
+async def main(stop: asyncio.Event, scouts: list[Scout]) -> None:
     running: dict[Scout, asyncio.Task[None]] = {}
     async with asyncio.TaskGroup() as tasks:
         while not stop.is_set():
@@ -58,9 +63,37 @@ async def main(stop: asyncio.Event, *, donki_enabled: bool = True) -> None:
                 continue
 
 
-async def serve(stop: asyncio.Event) -> None:
-    await main(stop, donki_enabled=load_observation_config().solar_wind_events.enabled)
+async def _report_heartbeat(stop: asyncio.Event, path: Path) -> None:
+    while not stop.is_set():
+        write_heartbeat(path)
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=10)
+        except TimeoutError:
+            continue
+
+
+async def serve(heartbeat_path: Path) -> None:
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(sig, stop.set)
+
+    # Load before the heartbeat starts, so a broken scout never looks healthy.
+    donki_enabled = load_observation_config().solar_wind_events.enabled
+    scouts = [s for s in _get_scouts() if donki_enabled or not isinstance(s, _DonkiScout)]
+
+    async with asyncio.TaskGroup() as tasks:
+        tasks.create_task(main(stop, scouts))
+        tasks.create_task(_report_heartbeat(stop, heartbeat_path))
 
 
 if __name__ == "__main__":
-    asyncio.run(serve(asyncio.Event()))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--heartbeat-file", type=Path, required=True)
+    options = parser.parse_args()
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
+    run_command(lambda: asyncio.run(serve(options.heartbeat_file)))

@@ -58,6 +58,34 @@ test('only the offline page is stored on the device', async ({ page }) => {
   expect(cached).toEqual(['/offline.html']);
 });
 
+test('a push message is shown with the time in the reader\'s time zone', async ({ page, context }) => {
+  const devtools = await context.newCDPSession(page);
+  const registrationId = new Promise<string>(resolve => devtools.on('ServiceWorker.workerRegistrationUpdated',
+    ({ registrations }) => { if (registrations.length) resolve(registrations[0].registrationId); }));
+  await devtools.send('ServiceWorker.enable');
+  await openWithServiceWorker(page);
+  const deliver = async (message: object) => devtools.send('ServiceWorker.deliverPushMessage', {
+    origin: new URL(page.url()).origin, registrationId: await registrationId, data: JSON.stringify(message),
+  });
+  // The headless browser never allows notifications, so record what the worker asks it to show.
+  const [worker] = context.serviceWorkers();
+  await worker.evaluate(() => {
+    const scope = self as unknown as { shown: unknown[]; registration: { showNotification: unknown } };
+    scope.shown = [];
+    scope.registration.showNotification = async (title: string, { body, tag, data }: { body: string; tag: string; data: { url: string } }) => {
+      scope.shown.push({ title, body, tag, url: data.url });
+    };
+  });
+  const shown = () => worker.evaluate(() => (self as unknown as { shown: unknown[] }).shown);
+
+  await deliver({ title: 'CME expected', body: 'Estimated arrival: {time}, give or take a day.', at: '2026-12-27T12:00:00Z', url: '/conditions/solar-events', tag: 'cme' });
+  const cme = { title: 'CME expected', tag: 'cme', url: '/conditions/solar-events',
+    body: expect.stringMatching(/^Estimated arrival: Sunday.*\d:\d\d.*, give or take a day\.$/) };
+  await expect.poll(shown).toEqual([cme]);
+  await deliver({ title: 'Test notification', body: 'It works.', at: null, url: '/dashboard/settings', tag: 'test' });
+  await expect.poll(shown).toEqual([cme, { title: 'Test notification', tag: 'test', url: '/dashboard/settings', body: 'It works.' }]);
+});
+
 test('server errors are not replaced by the offline page', async ({ page }) => {
   await openWithServiceWorker(page);
   const response = await page.goto('/missing-page');

@@ -35,7 +35,8 @@ def _send(message: EmailMessage):
         server.send_message(message)
 
 
-async def send_mail(to: str, subject: str, text: str):
+async def send_mail(to: str, subject: str, text: str, *, unsubscribe_url: str | None = None):
+    """Send one message. Mail apps show their own unsubscribe button for `unsubscribe_url`, which must accept POST."""
     if not mail_configured():
         raise MailUnavailable('SMTP is not configured')
     try:
@@ -45,6 +46,9 @@ async def send_mail(to: str, subject: str, text: str):
         message['Subject'] = subject
         if os.getenv('MAIL_REPLY_TO'):
             message['Reply-To'] = os.environ['MAIL_REPLY_TO']
+        if unsubscribe_url is not None:
+            message['List-Unsubscribe'] = f'<{unsubscribe_url}>'
+            message['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click'
         message.set_content(text)
         await to_thread.run_sync(_send, message, limiter=_SENDERS)
     except (OSError, smtplib.SMTPException, ValueError) as exc:

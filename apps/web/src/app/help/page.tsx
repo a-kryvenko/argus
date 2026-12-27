@@ -16,6 +16,7 @@ const sections = [
   ["products", "Forecasts"],
   ["observations", "Observations"],
   ["metrics", "Accuracy"],
+  ["notifications", "Notifications"],
   ["api", "API & support"],
 ] as const;
 
@@ -107,6 +108,16 @@ export default function Help() {
               <div><dt>Continuous metrics</dt><dd>For quantile forecasts, the available metrics are shown separately for each variable. MAE and RMSE, when provided, measure prediction error in the variable’s units; lower values are better.</dd></div>
             </dl>
             <p>Historical evaluation describes performance on past observations. It does not guarantee the accuracy of an individual forecast.</p>
+          </section>
+
+          <section id="notifications" className={styles.section}>
+            <h2>Notifications</h2>
+            <p>Choose event types in <Link href="/dashboard/settings">Settings</Link>, by email and by push on each device. Each event is announced once; a storm also when it reaches G3.</p>
+            <dl className={styles.definitions}>
+              <div><dt>Geomagnetic storm</dt><dd>The chance of Kp 5 is at least 20% within 6 hours, or at least 50% from solar wind already measured near Earth. In a replay of past forecasts, about three in four such warnings were followed by a storm. Most storms came without a warning; these are announced once they start.</dd></div>
+              <div><dt>CME arrival</dt><dd>A direct hit is predicted within 24 hours. The actual arrival is often half a day earlier or later. Glancing blows are not announced.</dd></div>
+              <div><dt>High-speed solar wind</dt><dd>600 km/s is observed, or more likely than not within 12 hours.</dd></div>
+            </dl>
           </section>
 
           <section id="api" className={styles.section}>

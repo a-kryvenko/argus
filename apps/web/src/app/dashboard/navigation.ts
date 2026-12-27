@@ -27,7 +27,7 @@ export const dashboardLinks = navigation.flatMap(group => group.items);
 
 /** The dashboard pages that work without an account. */
 export const isGuestPage = (path: string) =>
-  ["/dashboard/login", "/dashboard/register", "/dashboard/reset-password", "/dashboard/confirm-email"].includes(path);
+  ["/dashboard/login", "/dashboard/register", "/dashboard/reset-password", "/dashboard/confirm-email", "/dashboard/unsubscribe"].includes(path);
 
 /** The signed-in menu: own sections, the public pages, then the examples the client has no own section for. */
 export function clientNavigation(permissions: string[]): NavigationGroup[] {

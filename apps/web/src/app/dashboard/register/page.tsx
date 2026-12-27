@@ -7,6 +7,7 @@ import { Button } from "@/app/dashboard/_components/ui/button";
 import { Input } from "@/app/dashboard/_components/ui/input";
 import { Label } from "@/app/dashboard/_components/ui/label";
 import { fullEmail, Message, Pending } from "../_components/presentation";
+import { forgetOtherAccount } from "../_lib/push";
 import { dashboardRequest, useSetSession, type User } from "../session";
 import Turnstile from "./Turnstile";
 
@@ -33,11 +34,13 @@ export default function Register() {
     setBusy(true);
     setError("");
     try {
-      setUser(await dashboardRequest<User>("/register", "POST", {
+      const user = await dashboardRequest<User>("/register", "POST", {
         email: data.get("email"),
         password: data.get("password"),
         turnstile_token: token,
-      }));
+      });
+      await forgetOtherAccount();
+      setUser(user);
       router.replace("/dashboard");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not create the account");

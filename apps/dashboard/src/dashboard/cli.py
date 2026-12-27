@@ -1,5 +1,6 @@
-"""API server and maintenance commands."""
+"""API server, notification worker and maintenance commands."""
 import argparse
+from pathlib import Path
 
 from dashboard.commands.manage_user import create, reset_password
 
@@ -11,7 +12,9 @@ def main(argv=None):
     serve = commands.add_parser('serve')
     serve.add_argument('--host', default='0.0.0.0')
     serve.add_argument('--port', type=int, default=8000)
-    
+
+    commands.add_parser('worker').add_argument('--heartbeat-file', type=Path)
+    commands.add_parser('push-key', help='print a new VAPID_PRIVATE_KEY')
 
     user = commands.add_parser('user')
     user_commands = user.add_subparsers(dest='action', required=True)
@@ -38,6 +41,17 @@ def main(argv=None):
             return run_command(lambda: create(args), include_request_data=False)
         if args.action == 'reset-password':
             return run_command(lambda: reset_password(args), include_request_data=False)
+
+    if args.command == 'worker':
+        from common.runtime import run_command
+
+        from dashboard.worker import worker
+        return run_command(lambda: worker(args.heartbeat_file), include_request_data=False)
+
+    if args.command == 'push-key':
+        from dashboard.services.notifications.push import create_private_key
+        print(create_private_key())
+        return None
 
     if args.command == 'serve':
         import uvicorn

@@ -51,6 +51,7 @@ from dashboard.services.mail import (
     send_in_background,
     send_mail,
 )
+from dashboard.services.notifications.choices import forget_devices
 from dashboard.services.turnstile import turnstile_keys, verify_person
 from dashboard.services.upstream import TurnstileClient
 from fastapi import (
@@ -166,6 +167,7 @@ async def sign_out_everywhere(request: Request, response: Response, principal: P
     # Every account change locks the user first, so this one cannot deadlock with a password reset.
     await session_principal(db, request.cookies.get(COOKIE), lock_user=True)
     await revoke_sessions(db, principal.id)
+    await forget_devices(db, principal.id)
     await db.commit()
     response.delete_cookie(COOKIE, **cookie_options())
     return success_response({'signed_out': True})

@@ -7,6 +7,7 @@ import { Button } from "@/app/dashboard/_components/ui/button";
 import { Input } from "@/app/dashboard/_components/ui/input";
 import { Label } from "@/app/dashboard/_components/ui/label";
 import { Message } from "../_components/presentation";
+import { forgetOtherAccount } from "../_lib/push";
 import { dashboardRequest, useSetSession, type User } from "../session";
 
 export default function Login() {
@@ -28,10 +29,12 @@ export default function Login() {
                   setError("");
                   const data = new FormData(e.currentTarget);
                   try {
-                    setUser(await dashboardRequest<User>("/login", "POST", {
+                    const user = await dashboardRequest<User>("/login", "POST", {
                       username: data.get("username"),
                       password: data.get("password"),
-                    }));
+                    });
+                    await forgetOtherAccount();
+                    setUser(user);
                     router.replace("/dashboard");
                   } catch (e) {
                     setError(e instanceof Error ? e.message : "Sign-in failed");

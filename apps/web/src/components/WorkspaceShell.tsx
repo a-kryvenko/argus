@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { BookOpen, ChevronRight, CircleHelp, CircleUserRound, Menu, LogOut, Play, Scale, Settings as SettingsIcon } from 'lucide-react';
+import { forgetThisDevice } from '../app/dashboard/_lib/push';
 import { clientNavigation, isGuestPage, roleName } from '../app/dashboard/navigation';
 import { dashboardRequest, useSession, useSetSession, type User } from '../app/dashboard/session';
 import { useDemo, useSiteHref } from '../app/demo/_components/DemoContext';
@@ -19,6 +20,7 @@ function Account({ user }: { user: User }) {
     setSigningOut(true);
     setError('');
     try {
+      await forgetThisDevice();
       await dashboardRequest('/logout', 'POST');
       setUser(null);
       router.replace('/dashboard/login');

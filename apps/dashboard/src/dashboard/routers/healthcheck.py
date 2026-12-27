@@ -8,9 +8,10 @@ from sqlalchemy import text
 router = APIRouter()
 logger = logging.getLogger(__name__)
 READINESS_QUERY = text('''
-    SELECT u.password_hash, u.email, u.email_verified, u.created_at, g.permissions, m.group_name, s.expires_at, a.window, t.email
+    SELECT u.password_hash, u.email, u.email_verified, u.created_at, g.permissions, m.group_name, s.expires_at, a.window, t.email, n.kind, d.kinds
     FROM dashboard_user u, dashboard_group g, dashboard_membership m,
-         dashboard_session s, dashboard_login_attempt a, dashboard_email_token t
+         dashboard_session s, dashboard_login_attempt a, dashboard_email_token t,
+         notification_email n, notification_device d
     LIMIT 0
 ''')
 

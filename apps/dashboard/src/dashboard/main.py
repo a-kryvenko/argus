@@ -17,6 +17,7 @@ from dashboard.routers.density_advisory import router as density_advisory_router
 from dashboard.routers.drag_monitor import router as drag_monitor_router
 from dashboard.routers.gic import router as gic_router
 from dashboard.routers.healthcheck import router as healthcheck_router
+from dashboard.routers.notifications import router as notifications_router
 from dashboard.schemas.response import error_response
 from dashboard.services.authentication import dashboard_origins
 from dashboard.services.gic import MagnetometerMonitor
@@ -56,7 +57,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
         openapi_url=None,
     )
-    application.state.dashboard_origins = tuple(dashboard_origins())
+    application.state.dashboard_origins = dashboard_origins()
 
     @application.exception_handler(StarletteHTTPException)
     async def http_error(_: Request, exc: StarletteHTTPException):
@@ -96,6 +97,7 @@ def create_app() -> FastAPI:
     router = APIRouter(prefix=PREFIX)
     router.include_router(dashboard_router)
     router.include_router(account_router)
+    router.include_router(notifications_router)
     router.include_router(drag_monitor_router)
     router.include_router(density_advisory_router)
     router.include_router(gic_router)

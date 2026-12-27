@@ -11,7 +11,8 @@ def without_local_settings(monkeypatch):
     # Loads .env and .env.local once, so they cannot return the settings during a test.
     get_config()
     for name in ('DASHBOARD_ORIGINS', 'DASHBOARD_COOKIE_SECURE', 'TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY',
-                 'SMTP_HOST', 'SMTP_PORT', 'SMTP_TLS', 'SMTP_USER', 'SMTP_PASSWORD', 'MAIL_FROM', 'MAIL_REPLY_TO'):
+                 'SMTP_HOST', 'SMTP_PORT', 'SMTP_TLS', 'SMTP_USER', 'SMTP_PASSWORD', 'MAIL_FROM', 'MAIL_REPLY_TO',
+                 'VAPID_PRIVATE_KEY'):
         monkeypatch.delenv(name, raising=False)
 
 

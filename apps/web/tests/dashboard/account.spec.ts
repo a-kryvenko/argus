@@ -19,6 +19,7 @@ async function mockAccount(page: Page, initial: typeof visitor | null) {
     if (request.method() !== 'GET') state.writes.push({ path, body: request.postDataJSON() });
     const failure = state.failures[path];
     if (failure) { delete state.failures[path]; return fail(failure); }
+    if (path === '/dashboard/notifications') return succeed({ email: [], devices: [], push_key: null });
     if (path === '/dashboard/registration') return succeed({ site_key: 'site-key' });
     if (path === '/dashboard/register') state.user = visitor;
     if (path === '/dashboard/me/sign-out-everywhere' || path === '/dashboard/me/delete') {

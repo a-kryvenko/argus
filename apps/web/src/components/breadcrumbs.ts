@@ -13,6 +13,7 @@ const pageTitles: Record<string, string> = {
   '/dashboard/register': 'Create account',
   '/dashboard/reset-password': 'Reset password',
   '/dashboard/confirm-email': 'Confirm email',
+  '/dashboard/unsubscribe': 'Stop emails',
   '/access': 'Client access',
   '/help': 'Methodology',
   '/terms-of-service': 'Terms of service',

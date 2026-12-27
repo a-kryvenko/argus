@@ -76,9 +76,14 @@ async def password_work(function, *args):
     return await to_thread.run_sync(function, *args, limiter=_PASSWORD_WORKERS)
 
 
-def dashboard_origins() -> frozenset[str]:
+def dashboard_origins() -> tuple[str, ...]:
     configured = os.getenv('DASHBOARD_ORIGINS', 'http://localhost:3000,http://127.0.0.1:3000')
-    return frozenset(value.strip().rstrip('/') for value in configured.split(',') if value.strip().rstrip('/'))
+    return tuple(value.strip().rstrip('/') for value in configured.split(',') if value.strip().rstrip('/'))
+
+
+def site_url() -> str:
+    """The address for links in messages that no request asked for."""
+    return dashboard_origins()[0]
 
 
 def check_origin(request: Request):

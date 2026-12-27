@@ -55,7 +55,7 @@ def status_from_observations(observations, *, now=None):
                 'measurements': measurements}
 
 
-async def _clio_data(client: httpx.AsyncClient, path: str, params: dict[str, str] | None = None) -> object:
+async def clio_data(client: httpx.AsyncClient, path: str, params: dict[str, str] | None = None) -> object:
     payload = await read_status(client, path, 'OBSERVATIONS_URL', 'OBSERVATIONS_SERVICE_TOKEN', params=params)
     if not isinstance(payload, dict) or payload.get('success') is not True:
         raise ValueError('Invalid Clio response')
@@ -63,7 +63,7 @@ async def _clio_data(client: httpx.AsyncClient, path: str, params: dict[str, str
 
 
 async def _numeric_observations(client: httpx.AsyncClient) -> dict[str, dict]:
-    data = await _clio_data(client, '/internal/v1/observations/latest')
+    data = await clio_data(client, '/internal/v1/observations/latest')
     if not isinstance(data, dict) or not isinstance(data.get('samples'), dict):
         raise ValueError('Invalid observation samples')  # noqa: TRY004 - invalid upstream payload
     observations = {}
@@ -78,7 +78,7 @@ async def _numeric_observations(client: httpx.AsyncClient) -> dict[str, dict]:
 
 
 async def _file_observations(client: httpx.AsyncClient, metrics: list[str]) -> dict[str, dict]:
-    data = await _clio_data(client, '/internal/v1/files', {'observation': ','.join(metrics)})
+    data = await clio_data(client, '/internal/v1/files', {'observation': ','.join(metrics)})
     if not isinstance(data, list):
         raise ValueError('Invalid observation files')  # noqa: TRY004 - invalid upstream payload
     observations = {}

@@ -6,6 +6,7 @@ import { expectAccessible } from './axe';
 const pages = ['/', '/conditions', '/conditions/solar-wind-speed', '/conditions/solar-wind-speed/accuracy',
   '/conditions/solar-events', '/aurora', '/accuracy', '/impacts/satellite-drag', '/impacts/power-grid', '/access', '/help', '/terms-of-service', '/dashboard/login', '/dashboard/register',
   '/dashboard/reset-password', '/dashboard/reset-password#token', '/dashboard/confirm-email', '/dashboard/confirm-email#token',
+  '/dashboard/unsubscribe', '/dashboard/unsubscribe#token',
   '/demo?offset=0', '/demo/conditions?offset=0', '/demo/conditions/geomagnetic-activity?offset=0', '/demo/conditions/solar-events?offset=0',
   '/demo/aurora?offset=0', '/demo/impacts/satellite-drag?offset=0', '/demo/impacts/power-grid?offset=0'];
 

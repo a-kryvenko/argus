@@ -129,6 +129,9 @@ x-dashboard: &dashboard
     MAIL_FROM: ${MAIL_FROM:-}
     MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
 
+    # Signs push messages. A new key silently stops messages to every subscribed browser.
+    VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+
     <<: *upstream-environment
 
   volumes:
@@ -410,10 +413,18 @@ services:
   
   dashboard-worker:
     <<: *dashboard
-    restart: "no"
     image: ghcr.io/a-kryvenko/argus-dashboard:${DASHBOARD_IMAGE_VERSION}
     container_name: dashboard-worker
-    profiles: [dashboard-worker]
+    command: [dashboard, worker, --heartbeat-file, /tmp/dashboard/worker-state.json]
+    healthcheck:
+      test: [CMD, .venv/bin/python, -m, common.scheduler, /tmp/dashboard/worker-state.json]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+      start_interval: 250ms
+    # Finish the message being sent.
+    stop_grace_period: 30s
   
   maintenance:
     image: nginx:alpine

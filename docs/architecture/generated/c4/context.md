@@ -17,12 +17,15 @@ graph LR
     style 2 fill:#eff6ff,stroke:#a7acb2,color:#172554
     3["Observation providers<br/>[Software System]<br/>SWPC, OMNI, JSOC, GONG and<br />other sources"]
     style 3 fill:#eff6ff,stroke:#a7acb2,color:#172554
-    4["Argus Sunwatch<br/>[Software System]<br/>Collects observations,<br />publishes forecasts and<br />assesses impacts"]
+    4["Message delivery<br/>[Software System]<br/>Resend and browser push<br />services"]
     style 4 fill:#eff6ff,stroke:#a7acb2,color:#172554
+    5["Argus Sunwatch<br/>[Software System]<br/>Collects observations,<br />publishes forecasts and<br />assesses impacts"]
+    style 5 fill:#eff6ff,stroke:#a7acb2,color:#172554
 
-    1-. "Explores observations and<br />forecasts<br/>[HTTPS]" .->4
-    2-. "Reads public contracts<br/>[HTTPS]" .->4
-    4-. "Fetches observations and<br />original files<br/>[HTTP]" .->3
+    1-. "Explores observations and<br />forecasts<br/>[HTTPS]" .->5
+    2-. "Reads public contracts<br/>[HTTPS]" .->5
+    5-. "Sends account emails<br/>[SMTP]" .->4
+    5-. "Fetches observations and<br />original files<br/>[HTTP]" .->3
 
   end
 ```

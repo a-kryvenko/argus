@@ -62,6 +62,9 @@ Open [Argus](http://argus.local). SeaweedFS creates `argus-private` and
   `SMTP_USER=resend`, `SMTP_PASSWORD` to an API key, `MAIL_FROM` and `MAIL_REPLY_TO`.
   Use `SMTP_PORT=2465` where the host blocks 465. No mail is sent without
   `SMTP_HOST` and `MAIL_FROM`.
+- Set `VAPID_PRIVATE_KEY` to the output of `./argus dashboard push-key`. Push stays
+  off without it. Keep the key: replacing it disconnects every subscribed browser.
+- Links in emails use the first address in `DASHBOARD_ORIGINS`.
 - Configure production S3 endpoints, public URL and separate writer and reader
   keys. Prophet workers need list and delete access under
   `argus-private/prophet/forecasts/`. Set the Loki, Prometheus and monitoring

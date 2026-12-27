@@ -13,7 +13,7 @@ export default function Terms() {
     <Page>
       <PageHeader title="Terms of service"
         description={<><strong>Personal, non-commercial use only.</strong> Any other use requires the owner’s explicit written permission.</>}
-        status={<>Effective <time dateTime="2026-12-26">26 December 2026</time></>} />
+        status={<>Effective <time dateTime="2026-12-27">27 December 2026</time></>} />
 
       <div className={styles.terms}>
         <section>
@@ -55,11 +55,12 @@ export default function Terms() {
           <h2>7. Personal data</h2>
           <p>The Owner is responsible for the personal data the Service holds. It is used only to run and protect the Service. It is not sold or used for advertising.</p>
           <ul>
-            <li><strong>Account:</strong> your username, email, a one-way hash of your password, the registration date and your access groups. Client workspaces also hold the data you enter there. The email is used to sign you in, confirm your address and reset your password.</li>
+            <li><strong>Account:</strong> your username, email, a one-way hash of your password, the registration date and your access groups. Client workspaces also hold the data you enter there. The email is used to sign you in, confirm your address, reset your password and send the notifications you turn on.</li>
+            <li><strong>Notifications:</strong> the event types you choose, and for push the browser name and the address its push service gave it. Sent messages are recorded for 30 days. You can turn notifications off in Settings; every notification email also has a link that stops emails of its type.</li>
             <li><strong>Visits:</strong> the server log records the IP address, browser type, requested address, the page you came from and the time of each request. It is used to find faults, stop abuse and count traffic.</li>
             <li><strong>Cookies:</strong> signing in sets one cookie, which keeps you signed in for up to 12 hours. Cloudflare may set its own cookies to tell people from bots.</li>
           </ul>
-          <p>Some data passes through companies that help run the Service: Cloudflare (site traffic and the security check at registration), Resend (email delivery), and hosting and monitoring providers. Images and videos of the Sun load directly from NASA, which receives your IP address and browser type. These organizations may process the data in other countries.</p>
+          <p>Some data passes through companies that help run the Service: Cloudflare (site traffic and the security check at registration), Resend (email delivery), the push service of your browser (Google, Mozilla, Apple or Microsoft) if you turn on push, and hosting and monitoring providers. Images and videos of the Sun load directly from NASA, which receives your IP address and browser type. These organizations may process the data in other countries.</p>
           <p>Account data is kept until the account is deleted. You can change your email or delete a free account in Settings; backups may hold a copy until they are replaced. To delete a client account, or to get a copy of your data, correct it or object to its use, email <a href={`mailto:${contactEmail}`}>{contactEmail}</a>.</p>
         </section>
 

@@ -8,11 +8,12 @@ dependencies = [
   "fastapi>=0.115",
   "uvicorn>=0.30",
   "httpx>=0.28,<1",
-  "common[sentry]", "gic",
+  "common[scheduler,sentry]", "gic",
   "sentry-sdk>=2.61.1",
   "pydantic>=2.13.4",
   "sqlalchemy[asyncio]>=2.0,<3",
   "psycopg[binary]>=3.2,<4",
+  "pywebpush>=2.5,<3",
 ]
 
 [project.scripts]

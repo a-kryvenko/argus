@@ -65,7 +65,7 @@ Usage: ./argus <command>
     - Check forecast input integrity
 
   dashboard <arguments>
-    - Dashboard management: user create, user reset-password
+    - Dashboard management: user create, user reset-password, push-key
   
   dev <arguments>
     - Alias for dev commands
@@ -99,7 +99,7 @@ case "${1:-help}" in
       "$root/argus" compose up -d --wait storage mailpit
     fi
 
-    "$root/argus" compose up -d --wait ouroboros clio-worker prophet-worker intelligence-worker
+    "$root/argus" compose up -d --wait ouroboros clio-worker prophet-worker intelligence-worker dashboard-worker
     "$root/.infra/blue-green-services.sh" up
     "$root/argus" compose up -d --wait redis nginx-back proswin 
 

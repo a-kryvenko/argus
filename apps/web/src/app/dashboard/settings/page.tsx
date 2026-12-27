@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/ui/Page";
 import { contactEmail } from "@/contact";
 import { fullEmail, Message } from "../_components/presentation";
 import { dashboardRequest, useSession, useSetSession, type User } from "../session";
+import NotificationSettings from "./NotificationSettings";
 
 function Section({ title, description, children }: { title: string; description: ReactNode; children?: ReactNode }) {
   const id = useId();
@@ -85,6 +86,9 @@ export default function Settings() {
 
   return <>
     <PageHeader title="Settings" description={<>Signed in as {user.username}.</>} />
+    <Section title="Notifications" description="Messages about space weather events, sent once per event.">
+      <NotificationSettings emailConfirmed={user.email_verified} />
+    </Section>
     <Section title="Email" description={user.email
       ? <>{user.email} · {user.email_verified ? "confirmed" : "not confirmed yet"}</>
       : "No email yet. You will need one to reset a forgotten password."}>

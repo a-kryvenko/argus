@@ -107,3 +107,21 @@ def test_new_speed_artifact_uses_causal_residual_mode_for_cme_probabilities(mode
     expected = 1-np.searchsorted(expected_samples, 0., side='left')/len(expected_samples)
     assert results['plasma_speed_threshold'].frame.loc[1, 'p_v_ge_500'] == pytest.approx(expected)
     np.testing.assert_array_equal(results['plasma_speed_quantile'].frame.v_q50, [400, 500, 400, 400])
+
+
+def test_coronablend_probabilities_shift_the_residuals_of_their_own_mode():
+    request, results, services, outlook = setup()
+    request.registry['solar_event_speed']['integration']['version'] = 'cme-arrival-arc-v3'
+    samples = {'blend': np.linspace(-20, 80, 101), 'fallback': np.linspace(-50, 50, 101),
+               'blend_raw': np.linspace(-90, 60, 101), 'fallback_raw': np.linspace(-70, 90, 101)}
+    services['plasma_speed_threshold'].models_bundle = {'format': 'coronablend_v1', 'thresholds': [450, 500, 600],
+        'residuals': {mode: [values] * 4 for mode, values in samples.items()}}
+    frame = results['plasma_speed_threshold'].frame
+    frame['speed_residual_mode'] = ['fallback', 'blend_raw', 'fallback', 'fallback']
+    for threshold in (450, 500, 600):
+        frame.loc[1, f'p_v_ge_{threshold}'] = np.mean(samples['blend_raw'] >= threshold - 400)
+    integrate_speed_forecast(request, results, services, outlook)
+    # The CME scenario raises the second hour from 400 to 500 km/s.
+    shifted = results['plasma_speed_threshold'].frame
+    assert shifted.loc[1, 'p_v_ge_500'] == pytest.approx(np.mean(samples['blend_raw'] >= 0))
+    assert shifted.loc[0, 'p_v_ge_450'] == pytest.approx(np.mean(samples['fallback'] >= 50))

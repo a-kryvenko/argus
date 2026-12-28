@@ -24,8 +24,8 @@ def calculate_speed(request, events, *, baseline=None):
         import joblib
         import pandas as pd
         from forecast.calculation import calculate_snapshot
-        from forecast_core.inference.plasma.speed.dlinear_proswin import (
-            DlinearProswinPlasmaSpeedQuantileFS,
+        from forecast_core.inference.plasma.speed.coronablend import (
+            CoronaBlendSpeedQuantileFS,
         )
         from forecast_core.solar_events.artifacts import cme_speed_model_bytes
         from forecast_core.solar_events.speed_model import (
@@ -40,7 +40,7 @@ def calculate_speed(request, events, *, baseline=None):
             raise ValueError('CME model fingerprint differs from approved release')
         bundle=joblib.load(io.BytesIO(content))
         if baseline is None:
-            service,metadata=load_model(DlinearProswinPlasmaSpeedQuantileFS,workdir=request.workdir,registry=request.registry)
+            service,metadata=load_model(CoronaBlendSpeedQuantileFS,workdir=request.workdir,registry=request.registry)
             issue=request.inputs.as_of.astimezone(UTC).replace(minute=0,second=0,microsecond=0)
             baseline=calculate_snapshot(service,request.inputs,issue_time=issue,model_info=metadata)
         metadata=baseline.model_info
@@ -117,6 +117,7 @@ def integrate_speed_forecast(request, results, services, outlook):
     active = increment > 0
     if active.any():
         bundle = services['plasma_speed_threshold'].models_bundle
+        # CoronaBlend frames already carry ``speed_residual_mode``.
         translation_frame = p
         if bundle.get('format') in ('proswin_revalidated', 'proswin_revalidated_raw'):
             from forecast_core.inference.plasma.speed.dlinear_proswin import (

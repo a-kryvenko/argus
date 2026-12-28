@@ -34,8 +34,8 @@ The hourly Kp/ap, plasma density, temperature and HMF models use Clio's normaliz
 Verification runs daily at 01:30 UTC and processes incomplete releases from mature UTC issue days, oldest first. At that time the latest mature issue day is six days earlier. The worker prepares rolling statistics at startup and hourly at :40 using `prophet.verification_days` (30 days).
 Verification uses normalized hourly observations. Reports from minute-derived observations are retained, and rolling statistics prefer hourly reports for each model.
 
-Prophet prepares calibrated GOES indices and reads PROSWIN predictions before freezing the
-input snapshot.
+Prophet prepares calibrated GOES indices, reads PROSWIN predictions and turns the latest GONG map into
+coronal-hole wind descriptors before freezing the input snapshot. PROSWIN needs `data/models/proswin-ensemble-nrt-v1`.
 
 ## HTTP
 

@@ -31,16 +31,16 @@ class Product:
 
 PRODUCTS = {
     'solar-wind-events': Product((Model('solar_wind_events', bundled=False),),
-                                ('events',), ('hourly', 'proswin_cache')),
+                                ('events',), ('hourly', 'coronal_track', 'proswin_cache')),
     'geomagnetic-activity': Product((
         Model('geomagnetic_ordinal', 'inference.geomagnetic.ordinal:OrdinalGeomagneticForecaster',
               outputs=('kp_threshold', 'ap_quantile')),), ('normalized_hourly',)),
     'dst': Product((Model('dst_quantile', 'inference.geomagnetic.dst.lightgbm:LightgbmDstQuantileFS'),),
                    ('hourly',), requires_normalized=True),
     'solar-wind-speed': Product((
-        Model('plasma_speed_quantile', 'inference.plasma.speed.dlinear_proswin:DlinearProswinPlasmaSpeedQuantileFS'),
-        Model('plasma_speed_threshold', 'inference.plasma.speed.dlinear_proswin:DlinearProswinPlasmaSpeedProbabilityFS')),
-        ('hourly',), ('events', 'proswin_cache', 'proswin_queue')),
+        Model('plasma_speed_quantile', 'inference.plasma.speed.coronablend:CoronaBlendSpeedQuantileFS'),
+        Model('plasma_speed_threshold', 'inference.plasma.speed.coronablend:CoronaBlendSpeedProbabilityFS')),
+        ('hourly',), ('events', 'coronal_track', 'proswin_cache', 'proswin_queue')),
     'solar-wind-density': Product((Model('plasma_density_quantile',
         'inference.plasma.density.recent:RecentPlasmaDensityQuantileFS', run_details='last_status'),),
         ('normalized_hourly',)),

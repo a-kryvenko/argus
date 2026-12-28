@@ -13,8 +13,18 @@ class ProswinPrediction(BaseModel):
     image_slot: AwareDatetime
     available_at: AwareDatetime
     value: FiniteFloat = Field(gt=0)
+    # Mean of the five published folds; ``value`` stays the fold used by the temperature and CME models.
+    ensemble_value: FiniteFloat | None = Field(default=None, gt=0)
     source_cutoff: AwareDatetime | None = None
     model_version: Literal['proswin-fold1-nrt-v1', 'proswin-fold1-science-v1'] = 'proswin-fold1-nrt-v1'
+
+
+class CoronalTrack(BaseModel):
+    """Coronal-hole wind near the sub-Earth latitude: field by latitude offset by Carrington longitude."""
+
+    observed_at: AwareDatetime
+    sha256: str
+    values: list[list[list[FiniteFloat | None]]]
 
 
 class GeomagneticKpObservation(BaseModel):
@@ -48,6 +58,7 @@ class ForecastInputs(ObservationInputs):
 
     proswin_ready_at: AwareDatetime | None = None
     proswin_job: dict = Field(default_factory=dict)
+    coronal_track: CoronalTrack | None = None
     solar_wind_events: EventInputs | None = None
     coronal_holes: CoronalHoleFrame | None = None
     hss_input_status: dict = Field(default_factory=dict)

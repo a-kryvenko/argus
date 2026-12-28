@@ -1,0 +1,26 @@
+{
+  "model": "argus-plasma-speed-coronablend-2026-v1",
+  "last_verified_hour": "2026-11-23 01:00:00+00:00",
+  "mode_share_2026": {
+    "blend": 0.6913,
+    "fallback": 0.2393,
+    "blend_raw": 0.0442,
+    "fallback_raw": 0.0252
+  },
+  "sha256": {
+    "data/models/argus-plasma-speed-coronablend-2026-v1.joblib": "267b8772e3399216b50da171b4892eb25a9cc32525049dedde3f0bb6f391ffea",
+    "data/models/argus-plasma-speed-dlinear-2026-v2.joblib": "7dafb879ef417dc7648f33900eb586b2a75debbdb02315ca8fe1e61e8dcd1d2b",
+    "data/mnt/experiments/proswin_check_v1/downloads/predictions_on_new_data.zip": "78705d8f79bf88090e3f561a16ac67e4ced7c6423f25f3160d8f681df28c24bc",
+    "data/mnt/experiments/proswin_check_v1/downloads/predictions_best_model.zip": "d6500d3c3ec8333b25d09c7301f3ff1ea421bde8d30eb7faff4bbf0fd2182647",
+    "data/mnt/accuracy_reach/plasma/omni2_2026.dat.gz": "5ce50d10340d32ddb75f4a777e58f580c6727e212d19447dffd75d206f74184a",
+    "data/research_tmp/pfss/track.npz": "dbce96a3ab768a7be4f1fe5976b682d73d204ff9df148edb74f100281423673f",
+    "data/mnt/experiments/accuracy_reach_v1/plasma/coronablend/forecast_2024.npz": "47f1d2f8e21fe8bc59f83ecad82137e69d66adfdf0b3f7bc72e64f223f1dba97",
+    "data/mnt/experiments/accuracy_reach_v1/plasma/coronablend/forecast_2025.npz": "25bd3d982c51312834cefa4914bb01e66a220ff3a1c4aaedaf81fc2a3302feac",
+    "data/mnt/experiments/accuracy_reach_v1/plasma/coronablend/forecast_2026.npz": "8cf4a8df4a81eaa6bdb6d54c42e08135c916b9f7c3ccd2a7e27e9ad705a811c6",
+    "data/mnt/experiments/accuracy_reach_v1/plasma/coronablend/track_2026h2.npz": "f893a34352c6e9db339c6e56a3112ae0b5d5fa6aaa4f3492b83d0122ef4924d3",
+    "data/mnt/experiments/accuracy_reach_v1/plasma/coronablend/bundle_2024.joblib": "86c1f58672dac17b8e4fb1d6a64226f6e5113d26ff4344d6a6db6394c1d0f960",
+    "data/mnt/experiments/accuracy_reach_v1/plasma/coronablend/bundle_2025.joblib": "4a532f5216d7c90038d25f484b0aba1364758764c47ceaac0f929f17f3b93f82",
+    "data/models/proswin-ensemble-nrt-v1/manifest.json": "56254eeecdd44db6db7e5557022767caf5657ccb94a099261510082e5630aaa2"
+  },
+  "proswin_from_july_sha256": "f4b03e18d3195a4faf5b74e96327a30ef30577f84b2dec3454fb0630d18bbc84"
+}

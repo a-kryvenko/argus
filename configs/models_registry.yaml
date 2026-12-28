@@ -19,13 +19,13 @@ models:
     metrics: data/metrics/plasma/speed_2026_v3/fallback
 
   plasma_speed_quantile:
-    model: argus-plasma-speed-proswin-2026-v3
-    metrics: data/metrics/plasma/speed_2026_v3/quantile
+    model: argus-plasma-speed-coronablend-2026-v1
+    metrics: data/metrics/plasma/speed_coronablend_2026_v1/quantile
     metrics_report: configs/evaluations/solar-wind-speed.json
 
   plasma_speed_threshold:
-    model: argus-plasma-speed-proswin-2026-v3
-    metrics: data/metrics/plasma/speed_2026_v3/probability
+    model: argus-plasma-speed-coronablend-2026-v1
+    metrics: data/metrics/plasma/speed_coronablend_2026_v1/probability
 
   plasma_density_quantile:
     model: argus-plasma-density-recent-l1-v1

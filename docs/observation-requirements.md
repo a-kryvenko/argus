@@ -1,6 +1,6 @@
 # Observation requirements
 
-Repository configuration as of October 10, 2026. Live data coverage is not verified.
+Repository configuration as of December 28, 2026. Live data coverage is not verified.
 
 ## Data to collect
 
@@ -16,7 +16,7 @@ History below is the configured backfill depth, except where stated otherwise.
 | F10.7 trailing 81-day mean, sfu (`f10_7_81mean`) | CelesTrak `F10.7_OBS_LAST81` | Daily, published mean | No backfill; raw means kept 14 days |
 | S10/M10/Y10 81-day means | SET SOLFSMY | Published means held unchanged; timestamps mark window ends | No backfill; raw means kept 14 days |
 | GOES EUV, Lyman-alpha, Mg II, X-ray background and Earth–Sun correction | GOES live/archive | Hourly means → daily solar indices | 35 days |
-| GONG magnetograms | GONG live/archive | Hourly collection | 2 days; freshness limit 3 hours |
+| GONG magnetograms | GONG live/archive | Hourly collection | 2 days; freshness limit 3 hours, 4 days for speed |
 | AIA 171/211 Å image pairs | Clio SDO archive | Hourly slots | PROSWIN target = image time +96 hours |
 | Monthly sunspot number | SILSO, fetched by PROSWIN | Monthly | 12 consecutive available months required |
 
@@ -35,7 +35,7 @@ S10/M10/Y10 where available. Exact feature subsets come from each model artifact
 | Registry entry / model | Required inputs |
 | --- | --- |
 | `plasma_speed_dlinear` | Observed hourly v; 57 days of context plus fill buffer |
-| `plasma_speed_quantile`, `plasma_speed_threshold` | DLinear v history; optional PROSWIN speed |
+| `plasma_speed_quantile`, `plasma_speed_threshold` | Observed hourly v; 57 days of context. Optional: PROSWIN ensemble speed, 27 days of hourly Bx/By/Bz/n/t, latest GONG map |
 | `plasma_density_quantile` | Observed hourly n; recent n/v and optional PROSWIN speed for blend heads |
 | `plasma_temperature_quantile` | Hourly t over a 48-hour window, latest ≤2 hours old; n/v and PROSWIN for richer heads |
 | PROSWIN | AIA 171/211 pairs; 49 hourly v values at target −672…−624 hours; 12 sunspot months |

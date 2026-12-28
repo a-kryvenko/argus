@@ -25,12 +25,13 @@
 - [Fast L1 Kp/ap](frozen/2026-11-26-kp-ap-fast-l1-v1/README.md) · [Metrics JSON](frozen/2026-11-26-kp-ap-fast-l1-v1/metrics.json)
 - [48-hour Kp/ap](frozen/2026-11-26-kp-ap-v1/README.md)
 - [Solar-wind density](frozen/2026-11-26-solar-wind-density-recent-l1-v1/README.md)
-- [Solar-wind speed](frozen/2026-10-21-speed-release-v1/README.md)
+- [Solar-wind speed](frozen/2026-12-28-solar-wind-speed-coronablend-v1/README.md) · [Metrics JSON](frozen/2026-12-28-solar-wind-speed-coronablend-v1/metrics.json)
 - [CME correction in solar-wind speed](frozen/2026-10-15-cme-window-release-v1/README.md)
 - [JB2008 / DTM2020 accuracy](ATMOSPHERIC.md)
 
 ## Earlier evaluations
 
+- [October DLinear + PROSWIN speed release](frozen/2026-10-21-speed-release-v1/README.md)
 - [October ap/Dst release](frozen/2026-10-15-ap-dst-release-v1/README.md)
 - [October hourly Bt/Bs release](frozen/2026-10-15-imf-release-v1/README.md) · [Test results](frozen/2026-10-15-imf-v2/README.md) · [Bs with GONG](frozen/2026-10-15-imf-gong-v1/README.md)
 - [October 12 plasma evaluation](frozen/2026-10-12-plasma-campaign-v2/README.md)

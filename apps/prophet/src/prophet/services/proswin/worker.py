@@ -104,11 +104,12 @@ def is_prepared(path: Path, slot: pd.Timestamp) -> bool:
     except (OSError, ValueError):
         logger.warning('Rebuilding invalid PROSWIN record: %s', path)
         return False
-    return (saved.valid_time == slot + HORIZON and saved.image_slot == slot
+    return (saved.ensemble_value is not None
+            and saved.valid_time == slot + HORIZON and saved.image_slot == slot
             and slot <= saved.available_at <= pd.Timestamp.now(tz='UTC'))
 
 
-def predict(runtime, features, images: dict[str, dict], slot: pd.Timestamp) -> float:
+def predict(runtime, features, images: dict[str, dict], slot: pd.Timestamp) -> list[float]:
     crops = {}
     for channel, image in images.items():
         with temporary_file(image['file']) as path:
@@ -136,17 +137,19 @@ def cycle(inputs: ObservationInputs, *, clio, web, load_runtime: Callable) -> No
             if runtime is None:
                 runtime = load_runtime()
             features = physical_features(inputs, slot, sunspots)
-            value = predict(runtime, features, images, slot)
+            folds = predict(runtime, features, images, slot)
+            value, ensemble = folds[0], sum(folds) / len(folds)
             atomic_write(path, json.dumps({
                 'valid_time': valid.isoformat(), 'image_slot': slot.isoformat(),
                 'available_at': pd.Timestamp.now(tz='UTC').isoformat(), 'value': value,
+                'ensemble_value': ensemble, 'fold_values': folds,
                 'model_version': 'proswin-fold1-nrt-v1', 'source_cutoff': now.isoformat(),
                 'inputs_read_at': inputs.read_at.isoformat(), 'image_receipts': images, 'features': features,
                 'ssn_sha256': sunspots_snapshot['sha256'], 'ssn_snapshot': sunspots_snapshot,
                 'ssn_month_selection': 'period_end+7d<=image_slot; revised values known at generation',
             }, allow_nan=False).encode())
             completed += 1
-            logger.info('PROSWIN ready: %s %.2f km/s', valid, value)
+            logger.info('PROSWIN ready: %s %.2f km/s, ensemble %.2f km/s', valid, value, ensemble)
         except (OSError, ValueError, KeyError, RuntimeError, httpx.HTTPError):
             logger.exception('PROSWIN unavailable for %s; DLinear remains active', valid)
     logger.info('PROSWIN cycle: %d new predictions, %d image slots', completed, len(slots))
@@ -157,7 +160,7 @@ def cycle(inputs: ObservationInputs, *, clio, web, load_runtime: Callable) -> No
 
 def load_runtime():
     from forecast_core.models.proswin import ProswinRuntime
-    default = get_config().data_root / 'models/proswin-fold1-nrt-v1'
+    default = get_config().data_root / 'models/proswin-ensemble-nrt-v1'
     return ProswinRuntime(Path(os.getenv('PROPHET_PROSWIN_ASSETS', default)))
 
 

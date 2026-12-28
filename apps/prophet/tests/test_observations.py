@@ -122,6 +122,47 @@ def test_temperature_uses_proswin_speed_when_it_is_ready(monkeypatch, prepared):
     assert inputs.proswin_ready_at == (ready_at if prepared else None)
 
 
+def test_speed_reads_the_latest_magnetic_map_and_the_previous_rotation(monkeypatch, tmp_path):
+    from uuid import uuid4
+
+    import numpy as np
+    from astropy.io import fits
+    from common.data import datamanager
+    from prophet.services.proswin import cache, queue
+
+    latitude = np.arange(180)[:, None] / 90 - 1
+    header = fits.Header({'CRVAL1': 40., 'CRPIX1': 1., 'CDELT1': 1.})
+    fits.writeto(tmp_path / 'map.fits', 10 * latitude * np.ones(360), header)
+    keys = []
+
+    def read_file(bucket, key, **_):
+        keys.append(key)
+        return (tmp_path / 'map.fits').read_bytes()
+
+    def handler(request):
+        if request.url.path != '/internal/v1/files':
+            return resource_response(request, stored_inputs().model_dump(mode='json'))
+        assert request.url.params['observation'] == 'gong'
+        assert request.url.params['end'] == '2026-09-12T12:00:00Z'
+        return httpx.Response(200, json={'success': True, 'data': [
+            {'observation': 'gong', 'observed_at': (NOW - timedelta(hours=age)).isoformat(), 'sha256': 'a' * 64,
+             'source_product': 'mrzqs', 'file': {'id': str(uuid4()), 'timestamp': NOW.isoformat(),
+                                                 'bucket': 'argus-private', 'key': f'{age}h.fits'}}
+            for age in (30, 3, 27)]})
+
+    monkeypatch.setattr(datamanager, 'read_file', read_file)
+    monkeypatch.setattr(cache, 'read_predictions', lambda as_of: [])
+    monkeypatch.setattr(queue, 'prepare', lambda inputs: inputs)
+    configure(monkeypatch, handler)
+
+    inputs = load_inputs('solar-wind-speed')
+
+    assert keys == ['3h.fits']
+    assert inputs.coronal_track.observed_at == NOW - timedelta(hours=3)
+    assert np.shape(inputs.coronal_track.values) == (4, 3, 144)
+    assert inputs.solar_wind_hourly['series']['bx']['points'][0]['value'] == 1
+
+
 def test_density_forecast_uses_stored_hours_without_minute_metadata(monkeypatch):
     import io
     from pathlib import Path
@@ -283,7 +324,7 @@ def test_verification_targets_preserve_hourly_values_and_gaps():
 def mock_models(monkeypatch):
     from types import SimpleNamespace
     load = Mock(side_effect=lambda service, **_: (
-        SimpleNamespace(registry_name=service.registry_name, last_status={}, model_info={}), {'sha256': 'test'},
+        SimpleNamespace(registry_name=service.registry_name, last_status={}, model_info={}), {'model': 'test', 'sha256': 'test'},
     ))
     compute = Mock(side_effect=lambda service, *args, **kwargs:
                    ForecastResult(service.registry_name, pd.DataFrame({'value': [1]}), {}))

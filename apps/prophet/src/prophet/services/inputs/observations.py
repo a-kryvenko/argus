@@ -53,7 +53,8 @@ def read_observations(client: httpx.Client, as_of: datetime) -> ObservationInput
     density = [{'issue_time': row['time'], 'n': row['n']} for row in rows
                if row.get('n') is not None and row['n'] >= 0 and row['n'] != 999.9]
     return ObservationInputs(as_of=as_of, read_at=read_at, observations=observations,
-        measurements=indices, speed_observations=speed, density_observations=density)
+        measurements=indices, speed_observations=speed, density_observations=density,
+        solar_wind_hourly=normalized_hourly(rows))
 
 
 def read_published_means(client: httpx.Client) -> list[SourceMeasurement]:

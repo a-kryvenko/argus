@@ -43,17 +43,13 @@ def proswin_metadata(product, inputs, metadata):
         'proswin_job': {key: value for key, value in inputs.proswin_job.items() if key != 'predictions'},
     }
     if product == 'solar-wind-speed':
-        from forecast_core.inference.plasma.speed.dlinear_proswin import (
-            KNOTS,
-            VERSION,
-            WEIGHTS,
-        )
-        from forecast_core.models.proswin import CHECKPOINT_SHA
-        identity = {'base_bundle_sha256': metadata['sha256'], 'version': VERSION,
-                    'proswin_checkpoint_sha256': CHECKPOINT_SHA, 'knots': KNOTS, 'weights': WEIGHTS}
+        from forecast_core.models.proswin import CHECKPOINTS
+        identity = {'base_bundle_sha256': metadata['sha256'], 'proswin_checkpoints_sha256': list(CHECKPOINTS)}
+        track = inputs.coronal_track
         details.update(identity, sha256=hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest(),
-                       model=VERSION, speed_point_model=VERSION,
-                       uncertainty='DLinear empirical offsets; blend calibration pending')
+                       speed_point_model=metadata['model'],
+                       coronal_track=track and {'observed_at': track.observed_at.isoformat(), 'sha256': track.sha256},
+                       uncertainty='Residual q10/q90 by lead and input mode, October-December 2025')
     elif product == 'solar-wind-temperature':
         speed_input = ' and PROSWIN speed' if inputs.proswin_predictions else ''
         details.update(temperature_point_model='LightGBM with T/n/v history' + speed_input,

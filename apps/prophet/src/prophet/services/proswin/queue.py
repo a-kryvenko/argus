@@ -27,7 +27,7 @@ def prepare(inputs, timeout=TIMEOUT):
     deadline = datetime.now(UTC) + timedelta(seconds=timeout)
     source = inputs.model_dump(mode='json', exclude={
         'proswin_predictions', 'proswin_ready_at', 'proswin_job',
-        'solar_wind_events', 'coronal_holes', 'hss_input_status'})
+        'solar_wind_events', 'coronal_holes', 'coronal_track', 'hss_input_status'})
     source.update(observations={'points': []}, files=[], measurements=[],
                   solar_wind_hourly=None, density_observations=[])
     atomic_write(job / 'inputs.json', json.dumps(source).encode())

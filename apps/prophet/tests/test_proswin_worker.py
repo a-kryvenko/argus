@@ -61,7 +61,7 @@ def test_failed_slot_resumes_and_completed_slot_is_immutable(tmp_path, monkeypat
 
     def predict(*_):
         state['predictions'] += 1
-        return 500.
+        return [500., 520., 480., 510., 540.]
 
     def load_runtime():
         state['loaded'] += 1
@@ -85,14 +85,20 @@ def test_failed_slot_resumes_and_completed_slot_is_immutable(tmp_path, monkeypat
 
     def unexpected_model_load():
         raise AssertionError('Cached predictions must not load the neural model')
+    assert record['value'] == 500 and record['ensemble_value'] == 510
     run(as_of=pd.Timestamp(record['source_cutoff']), load_runtime=unexpected_model_load)
     run(load_runtime=unexpected_model_load)
     assert path.read_bytes() == saved and state['predictions'] == 1
 
+    # Records written before the ensemble existed are computed again.
+    path.write_text(json.dumps({key: value for key, value in record.items() if key != 'ensemble_value'}))
+    run()
+    assert json.loads(path.read_text())['ensemble_value'] == 510
+
     path.write_text('{broken')
     run()
     assert json.loads(path.read_text())['value'] == 500
-    assert state['predictions'] == 2
+    assert state['predictions'] == 3
 
 
 def test_worker_downloads_fits_from_object_storage_without_clio_file_requests(tmp_path, monkeypatch):
@@ -125,7 +131,7 @@ def test_worker_downloads_fits_from_object_storage_without_clio_file_requests(tm
 
     def crop(path, *_):
         assert path.read_bytes() == content
-    runtime = SimpleNamespace(crop=crop, predict=lambda *_: 500.)
+    runtime = SimpleNamespace(crop=crop, predict=lambda *_: [500.] * 5)
     worker.cycle(observation_inputs(now), clio=CLIO, web=WEB, load_runtime=lambda: runtime)
     path, = (tmp_path / 'predictions').glob('*.json')
     record = json.loads(path.read_text())

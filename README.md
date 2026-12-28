@@ -37,7 +37,7 @@ The configured forecasting pipeline uses the following models:
 | Forecast | Model and inputs | Published output |
 |---|---|---|
 | **CME** | **ENLIL** | Coronal Mass Ejection forecast |
-| **Solar-wind speed (`v`)** | **DLinear + PROSWIN**: hourly speed history combined with the official PROSWIN fold-1 model using AIA 171/211 Å images and physical features. Blend weights depend on lead time and were fitted on 2025 data. | Central speed forecast, q10/q90 intervals and speed-threshold probabilities. Missing PROSWIN predictions fall back to DLinear. |
+| **Solar-wind speed (`v`)** | **CoronaBlend** (`argus-plasma-speed-coronablend-2026-v1`): DLinear on hourly speed history blended with the five-fold PROSWIN ensemble on AIA 171/211 Å images. LightGBM corrects the blend from L1 plasma and coronal holes in the latest GONG map (PFSS/WSA). | Central speed forecast, q10/q90 intervals and speed-threshold probabilities. Without PROSWIN it corrects DLinear alone. Without L1 plasma or a GONG map it publishes the uncorrected blend. |
 | **Proton density (`n`)** | **DLinear + LightGBM**, using hourly n/v history and the native PROSWIN **speed forecast** as an additional input. | q10/q50/q90 density forecast.
 | **Proton temperature (`T`)** | **LightGBM** with hourly T/n/v history and the PROSWIN speed forecast as an input (`argus-plasma-temperature-proswin-v1`). | Hourly q10/q50/q90 in K over +1…+96 h; without PROSWIN uses T/n/v history, then T-only if n/v is unavailable. |
 | **Kp** | Calibrated classification models using solar-wind and geomagnetic history (`argus-kp-t-v2`). | Probabilities of exceeding Kp thresholds. |

@@ -222,16 +222,18 @@ async def test_kept_release_is_logged_without_claiming_publication(setup, caplog
 async def test_timed_out_optional_input_uses_fallback(monkeypatch):
     from datetime import UTC, datetime
 
-    from forecast.inputs import ForecastInputs
+    from forecast.inputs import CoronalTrack, ForecastInputs
     from forecast.observation import Observation
     from prophet.services.inputs import loader
 
     now = datetime.now(UTC)
     inputs = ForecastInputs(as_of=now, read_at=now, observations=Observation(points=[]))
-    execute = Mock(side_effect=[inputs, TimeoutError('input preparation exceeded budget'), []])
+    track = CoronalTrack(observed_at=now, sha256='0' * 64, values=[])
+    execute = Mock(side_effect=[inputs, TimeoutError('input preparation exceeded budget'), track, []])
     monkeypatch.setattr(loader, 'execute', execute)
     result = await loader.load_product_inputs('solar-wind-speed', now, {}, timeout_seconds=540)
     assert result.solar_wind_events is None
+    assert result.coronal_track == track
     assert execute.call_args_list == [
-        call(loader.read_source, source, now, timeout_seconds=540) for source in ('hourly', 'events', 'proswin_cache')
+        call(loader.read_source, source, now, timeout_seconds=540) for source in ('hourly', 'events', 'coronal_track', 'proswin_cache')
     ]

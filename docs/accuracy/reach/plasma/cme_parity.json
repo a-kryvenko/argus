@@ -1,88 +1,88 @@
 {
   "runtime": [
     {
-      "issue": "2026-01-01 13:00:00+00:00",
+      "issue": "2026-01-06 23:00:00+00:00",
+      "leads": 8,
+      "runs": 5,
+      "state": "published_hit",
+      "max_abs_error": 2.8421709430404007e-13
+    },
+    {
+      "issue": "2026-01-19 01:00:00+00:00",
       "leads": 8,
       "runs": 7,
       "state": "published_hit",
-      "max_abs_error": 5.684341886080802e-14
+      "max_abs_error": 0.00030291645327906735
     },
     {
-      "issue": "2026-01-09 07:00:00+00:00",
+      "issue": "2026-02-17 09:00:00+00:00",
       "leads": 8,
-      "runs": 7,
+      "runs": 5,
       "state": "published_hit",
-      "max_abs_error": 5.684341886080802e-14
+      "max_abs_error": 5.684341886080801e-13
     },
     {
-      "issue": "2026-02-04 04:00:00+00:00",
-      "leads": 8,
-      "runs": 4,
-      "state": "published_hit",
-      "max_abs_error": 5.684341886080802e-14
-    },
-    {
-      "issue": "2026-03-31 03:00:00+00:00",
+      "issue": "2026-03-30 23:00:00+00:00",
       "leads": 8,
       "runs": 3,
       "state": "published_hit",
-      "max_abs_error": 1.1368683772161603e-13
+      "max_abs_error": 2.2737367544323206e-13
     },
     {
-      "issue": "2026-04-24 18:00:00+00:00",
+      "issue": "2026-04-24 22:00:00+00:00",
       "leads": 8,
       "runs": 7,
       "state": "published_hit",
-      "max_abs_error": 6.821210263296962e-13
+      "max_abs_error": 7.958078640513122e-13
     },
     {
       "issue": "2026-05-17 15:00:00+00:00",
       "leads": 8,
       "runs": 3,
       "state": "published_hit",
-      "max_abs_error": 2.2737367544323206e-13
+      "max_abs_error": 1.1368683772161603e-13
     },
     {
-      "issue": "2026-06-04 23:00:00+00:00",
+      "issue": "2026-06-04 21:00:00+00:00",
       "leads": 8,
       "runs": 10,
       "state": "published_hit",
-      "max_abs_error": 2.2737367544323206e-13
+      "max_abs_error": 1.7053025658242404e-13
     },
     {
-      "issue": "2026-06-11 17:00:00+00:00",
+      "issue": "2026-06-08 05:00:00+00:00",
       "leads": 8,
-      "runs": 4,
+      "runs": 10,
       "state": "published_hit",
-      "max_abs_error": 3.410605131648481e-13
+      "max_abs_error": 3.979039320256561e-13
     },
     {
-      "issue": "2026-07-03 11:00:00+00:00",
+      "issue": "2026-07-12 06:00:00+00:00",
       "leads": 8,
       "runs": 12,
       "state": "published_hit",
       "max_abs_error": 1.7053025658242404e-13
     },
     {
-      "issue": "2026-08-02 01:00:00+00:00",
+      "issue": "2026-08-10 15:00:00+00:00",
       "leads": 8,
-      "runs": 4,
-      "state": "published_hit",
-      "max_abs_error": 8.526512829121202e-13
-    },
-    {
-      "issue": "2026-09-07 17:00:00+00:00",
-      "leads": 8,
-      "runs": 13,
-      "state": "published_hit",
-      "max_abs_error": 9.094947017729282e-13
-    },
-    {
-      "issue": "2026-11-17 14:00:00+00:00",
-      "leads": 8,
-      "runs": 4,
+      "runs": 9,
       "state": "published_hit",
       "max_abs_error": 5.684341886080802e-14
+    },
+    {
+      "issue": "2026-09-07 13:00:00+00:00",
+      "leads": 8,
+      "runs": 12,
+      "state": "published_hit",
+      "max_abs_error": 6.252776074688882e-13
+    },
+    {
+      "issue": "2026-11-17 13:00:00+00:00",
+      "leads": 8,
+      "runs": 4,
+      "state": "published_hit",
+      "max_abs_error": 0.0
     }
   ],
   "refit_2026_register_parity": {

@@ -34,6 +34,9 @@ def read_source(source, as_of, *, inputs=None):
         return prepared.proswin_predictions, prepared.proswin_ready_at, prepared.proswin_job
 
     with clio_client(timeout=60 if source == 'events' else 180) as client:
+        if source == 'coronal_track':
+            from prophet.services.inputs.corona import read_coronal_track
+            return read_coronal_track(client, as_of)
         if source == 'hourly':
             return read_observations(client, as_of)
         if source == 'normalized_hourly':
@@ -76,6 +79,9 @@ async def load_product_inputs(product: str, as_of: datetime, cache: dict, *, tim
             inputs.measurements = list(result.measurements)
             inputs.speed_observations = result.speed_observations
             inputs.density_observations = result.density_observations
+            if 'coronal_track' in spec.optional_inputs:
+                # The speed correction reads L1 plasma one solar rotation back, beyond the 29-day window.
+                inputs.solar_wind_hourly = result.solar_wind_hourly
             if spec.requires_normalized and not inputs.observations.points:
                 raise RuntimeError('No stored observations available in the requested history range; check ingestion')
         elif source == 'normalized_hourly':
@@ -93,6 +99,8 @@ async def load_product_inputs(product: str, as_of: datetime, cache: dict, *, tim
             apply_solar_measurements(inputs, result)
         elif source == 'published_means':
             inputs.measurements.extend(result)
+        elif source == 'coronal_track':
+            inputs.coronal_track = result
         elif source == 'proswin_cache':
             inputs.proswin_predictions = result
         elif source == 'proswin_queue':

@@ -25,6 +25,7 @@ Put local credentials and overrides in `.env.local`.
 | `S3_ENDPOINT_URL`, `S3_PUBLIC_BASE_URL` | `http://storage:8333`, `http://argus.local:8333/argus-public` |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | `clio-dev` credentials from [SeaweedFS](.docker/seaweedfs/s3.json) |
 | `S3_READ_ACCESS_KEY_ID`, `S3_READ_SECRET_ACCESS_KEY` | `models-dev` credentials from the same file |
+| `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | `backup-dev` credentials from the same file |
 
 ```bash
 ./argus compose --profile '*' config -q
@@ -33,8 +34,8 @@ Put local credentials and overrides in `.env.local`.
 ./argus compose ps
 ```
 
-Open [Argus](http://argus.local). SeaweedFS creates `argus-private` and
-`argus-public` on the persistent `seaweed-data` volume. Use `./argus down` to stop.
+Open [Argus](http://argus.local). SeaweedFS creates `argus-private`,
+`argus-public` and `argus-backups` on the persistent `seaweed-data` volume. Use `./argus down` to stop.
 
 ### Development checks
 
@@ -90,15 +91,45 @@ Local uploads put demo data, metrics, models and the `.release` maintenance
 setting in `/var/www/releases/<RELEASE_ID>/`. Actions adds `.infra`, `configs`,
 `argus` and `.env.release`. A bundle's `.release` overrides the workflow input.
 
+## Database backups
+
+Create a private `argus-backups` bucket on the `S3_ENDPOINT_URL` account and set
+`BACKUP_S3_ACCESS_KEY_ID` and `BACKUP_S3_SECRET_ACCESS_KEY` in `/var/www/.env.local`
+to a read and write key limited to it. Releases overwrite `/var/www/.env`.
+Dumps are stored as `<database>/<UTC time>.dump`. Set retention with a bucket
+lifecycle rule per `<database>/` prefix.
+
+Add to the crontab of a user with Docker access:
+
+```cron
+0 3 * * * cd /var/www && ./argus db backup >> "$HOME/argus-db-backup.log" 2>&1
+```
+
+`.env.local` and S3 objects are not included. Keep a separate copy of the credentials.
+
+To restore, download the dump, then replace the database. This **drops its current data**.
+For a lost server, download and restore all four databases before `./argus up`.
+
+```bash
+./argus compose run --rm -T db-backup lsf backup:argus-backups/argus_api/
+./argus compose run --rm -T db-backup cat backup:argus-backups/argus_api/<UTC time>.dump > argus_api.dump
+./argus maintenance
+./argus db up
+./.infra/deployment/db-setup.sh --apply
+./argus compose exec -T postgres sh -c \
+  'pg_restore -U "$POSTGRES_USER" -d postgres --clean --if-exists --create --exit-on-error' < argus_api.dump
+./argus up
+```
+
 ## Maintenance and recovery
 
 The [deployment hook](.infra/deployment/hook) waits up to 600 seconds
 for the lock, syncs the release, removes all host images without a container
 and pulls new ones.
 
-- **First deployment or incompatible changes** — back up PostgreSQL and S3
-  separately and use `--maintenance`. The hook runs `./argus up`, which serves
-  HTTP 503, stops the stack behind nginx-front, provisions databases, migrates
+- **First deployment or incompatible changes** — back up existing databases with
+  `./argus db backup` and S3 separately, and use `--maintenance`. The hook runs
+  `./argus up`, which serves HTTP 503, stops the stack behind nginx-front, provisions databases, migrates
   and starts all HTTP services on blue before restoring traffic.
 - **Rolling deployment** — migrations run with existing workers active. Each
   HTTP service with a new image starts on the opposite color. After readiness

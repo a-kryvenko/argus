@@ -31,6 +31,9 @@ Usage: ./argus <command>
   db down
     - Down service database
 
+  db backup
+    - Upload a dump of every service database to the argus-backups bucket
+
   db migrate [SERVICE]
     - Apply migrations of some specific service or all services if none specified
 
@@ -150,6 +153,9 @@ case "${1:-help}" in
         down)
           exec "$root/argus" compose stop postgres;
           ;;
+        backup)
+          exec "$root/.infra/deployment/db-backup.sh"
+          ;;
         migrate)
             service="${2:-}"
             if [[ "$service" != "" ]]; then
@@ -168,7 +174,7 @@ case "${1:-help}" in
             fi
             exec "$root/argus" compose run --rm --no-deps "$service" alembic "$@"
             ;;
-        *) fail 'Expected db up|down|migrate|migration' ;;
+        *) fail 'Expected db up|down|backup|migrate|migration' ;;
     esac;;
   dashboard|clio|prophet|intelligence)
     app="$1"

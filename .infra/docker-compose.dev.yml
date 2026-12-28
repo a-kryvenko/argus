@@ -210,7 +210,7 @@ services:
   storage:
     image: chrislusf/seaweedfs:4.52
     entrypoint: [weed]
-    command: [mini, -dir=/data, -ip=storage, -ip.bind=0.0.0.0, -s3.config=/etc/seaweedfs/s3.json, '-bucket=argus-private,argus-public']
+    command: [mini, -dir=/data, -ip=storage, -ip.bind=0.0.0.0, -s3.config=/etc/seaweedfs/s3.json, '-bucket=argus-private,argus-public,argus-backups']
     restart: unless-stopped
     volumes:
       - seaweed-data:/data

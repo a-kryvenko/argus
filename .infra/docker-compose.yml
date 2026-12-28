@@ -226,7 +226,22 @@ services:
       start_interval: 1s
     networks:
       backend:
-  
+
+  db-backup:
+    image: rclone/rclone:1.76.1
+    profiles: [db-backup]
+    environment:
+      RCLONE_CONFIG_BACKUP_TYPE: s3
+      RCLONE_CONFIG_BACKUP_PROVIDER: Cloudflare
+      RCLONE_CONFIG_BACKUP_ENDPOINT: ${S3_ENDPOINT_URL:-}
+      RCLONE_CONFIG_BACKUP_REGION: ${S3_REGION:-auto}
+      RCLONE_CONFIG_BACKUP_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_BACKUP_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
+      # A key limited to one bucket cannot check or create buckets.
+      RCLONE_CONFIG_BACKUP_NO_CHECK_BUCKET: 'true'
+    networks:
+      backend:
+
   redis:
     image: redis:7-alpine
     container_name: argus-redis

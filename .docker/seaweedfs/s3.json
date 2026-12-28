@@ -10,6 +10,11 @@
       "credentials": [{"accessKey": "argus-dev-reader", "secretKey": "argus-dev-reader-secret"}],
       "actions": ["Read:argus-private", "Read:argus-public"]
     },
+    {
+      "name": "backup-dev",
+      "credentials": [{"accessKey": "argus-dev-backup", "secretKey": "argus-dev-backup-secret"}],
+      "actions": ["Read:argus-backups", "Write:argus-backups", "List:argus-backups"]
+    },
     {"name": "anonymous", "actions": ["Read:argus-public"]}
   ]
 }

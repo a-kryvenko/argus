@@ -29,6 +29,7 @@ Services: `api`, `clio`, `prophet`, `intelligence`.
 | Command | Purpose |
 | --- | --- |
 | `./argus db provision [--apply]` | Preview/create owners and databases |
+| `./argus db backup` | Upload dumps of all databases to S3; [setup and restore](../README_DEPLOY.md#database-backups) |
 | `./argus db migrate` | Upgrade all services; stop on first error |
 | `./argus <service> migrate` | Upgrade one service to head |
 | `./argus <service> migration create -m "description"` | Create a migration; dev only |

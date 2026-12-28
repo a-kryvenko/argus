@@ -137,7 +137,7 @@ test('homepage tiles reflow without page overflow', async ({ page }) => {
   await expect(cards[0]).toBeVisible();
   await expect(days).toHaveCount(4);
   const navigation = page.getByRole('navigation', { name: 'Main navigation' });
-  await expect(navigation.locator('svg')).toHaveCount(0);
+  await expect(navigation.locator('a > svg')).toHaveCount(4);
   const impacts = page.getByRole('navigation', { name: 'Impacts' });
   await expect(impacts.getByRole('link', { name: 'Satellite drag' })).toHaveAttribute('href', '/impacts/satellite-drag');
   await expect(impacts.getByRole('link', { name: 'Power grid' })).toHaveAttribute('href', '/impacts/power-grid');

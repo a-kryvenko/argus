@@ -2,12 +2,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BookOpen, ChevronRight, CircleHelp, CircleUserRound, Menu, LogOut, Play, Scale, Settings as SettingsIcon } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { forgetThisDevice } from '../app/dashboard/_lib/push';
 import { clientNavigation, isGuestPage, roleName } from '../app/dashboard/navigation';
 import { dashboardRequest, useSession, useSetSession, type User } from '../app/dashboard/session';
 import { useDemo, useSiteHref } from '../app/demo/_components/DemoContext';
 import { breadcrumbs, pageTitle } from './breadcrumbs';
+import MenuIcon from './MenuIcon';
 import { demoNavigation, impactsNavigation, isActivePath, primaryNavigation } from './navigation';
 import styles from './workspace.module.css';
 
@@ -29,13 +30,13 @@ function Account({ user }: { user: User }) {
   }
   return <>
     <button type="button" className={styles.accountButton} popoverTarget="account-menu" aria-label="Account menu" title={user.username}>
-      <CircleUserRound size={20} strokeWidth={1.5} aria-hidden="true" /><span>{user.username}</span>
+      <MenuIcon name="account" /><span>{user.username}</span>
     </button>
     {/* The browser closes a popover on Escape and on a click outside it. */}
     <div id="account-menu" popover="auto" className={styles.accountMenu}>
       <p>{user.username}<small>{roleName(user.groups)}</small></p>
-      <Link href="/dashboard/settings" onClick={event => event.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover()}><SettingsIcon size={16} strokeWidth={1.5} aria-hidden="true" />Settings</Link>
-      <button type="button" disabled={signingOut} onClick={logout}><LogOut size={16} strokeWidth={1.5} aria-hidden="true" />{signingOut ? 'Signing out…' : 'Sign out'}</button>
+      <Link href="/dashboard/settings" onClick={event => event.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover()}><MenuIcon name="settings" />Settings</Link>
+      <button type="button" disabled={signingOut} onClick={logout}><MenuIcon name="signOut" />{signingOut ? 'Signing out…' : 'Sign out'}</button>
       {error && <p className={styles.accountError} role="alert">{error}</p>}
     </div>
   </>;
@@ -93,34 +94,34 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
       }}>
       <Link className={styles.brand} href={hrefFor('/')} aria-label="Argus SunWatch home"><span>ARGUS<small>SUNWATCH</small></span></Link>
       {items.length > 0 && <nav className={styles.navigation} aria-label="Main navigation">
-        {items.map(({ href, title }) => {
+        {items.map(({ href, title, icon }) => {
           const active = isActivePath(currentPath, href);
-          return <Link href={hrefFor(href)} key={href} aria-current={active ? 'page' : undefined}><span>{title}</span></Link>;
+          return <Link href={hrefFor(href)} key={href} aria-current={active ? 'page' : undefined}><MenuIcon name={icon} /><span>{title}</span></Link>;
         })}
       </nav>}
       {groups.length > 0 && <div className={styles.secondaryNavigation}>{groups.map(group => <div key={group.title}>
         <div className={styles.navLabel}>{group.title}</div>
         <nav className={styles.navigation} aria-label={group.title}>
-          {group.items.map(({ href, title }) => {
+          {group.items.map(({ href, title, icon }) => {
             const active = dashboard ? pathname === href : isActivePath(currentPath, href);
-            return <Link href={hrefFor(href)} key={href} aria-current={active ? 'page' : undefined}><span>{title}</span></Link>;
+            return <Link href={hrefFor(href)} key={href} aria-current={active ? 'page' : undefined}><MenuIcon name={icon} /><span>{title}</span></Link>;
           })}
         </nav>
       </div>)}</div>}
       <div className={styles.sidebarBottom}>
         <div className={styles.navLabel}>RESOURCES</div>
         <nav className={styles.navigation} aria-label="Resources">
-          <Link href="/demo" aria-label="Storm replay" title="Storm replay"><Play size={17} strokeWidth={1.5} aria-hidden="true" /><span>Storm replay</span></Link>
-          <Link href="/help" aria-label="Methodology" title="Methodology" aria-current={pathname === "/help" ? "page" : undefined}><CircleHelp size={17} strokeWidth={1.5} aria-hidden="true" /><span>Methodology</span></Link>
-          <a href="/api/v1/docs" aria-label="API documentation" title="API documentation"><BookOpen size={17} strokeWidth={1.5} aria-hidden="true" /><span>API documentation</span></a>
-          <Link href="/terms-of-service" aria-label="Terms of service" title="Terms of service" aria-current={pathname === "/terms-of-service" ? "page" : undefined}><Scale size={17} strokeWidth={1.5} aria-hidden="true" /><span>Terms of service</span></Link>
+          <Link href="/demo" aria-label="Storm replay" title="Storm replay"><MenuIcon name="replay" /><span>Storm replay</span></Link>
+          <Link href="/help" aria-label="Methodology" title="Methodology" aria-current={pathname === "/help" ? "page" : undefined}><MenuIcon name="methodology" /><span>Methodology</span></Link>
+          <a href="/api/v1/docs" aria-label="API documentation" title="API documentation"><MenuIcon name="api" /><span>API documentation</span></a>
+          <Link href="/terms-of-service" aria-label="Terms of service" title="Terms of service" aria-current={pathname === "/terms-of-service" ? "page" : undefined}><MenuIcon name="terms" /><span>Terms of service</span></Link>
         </nav>
       </div>
     </aside>
     <div className={styles.workspaceMain}>
       <header className={styles.commandBar}>
         <button ref={menuButton} type="button" className={styles.menuButton} aria-controls="workspace-navigation" aria-expanded={drawerOpen}
-          onClick={() => setDrawerPath(drawerOpen ? null : pathname)}><Menu size={16} aria-hidden="true" />Menu</button>
+          onClick={() => setDrawerPath(drawerOpen ? null : pathname)}><MenuIcon name="menu" size={16} />Menu</button>
         <Link className={styles.mobileBrand} href={hrefFor('/')} aria-label="Argus SunWatch home">ARGUS</Link>
         <nav className={styles.breadcrumb} aria-label="Breadcrumb">
           <ol>{trail.map((item, index) => <li key={index}>

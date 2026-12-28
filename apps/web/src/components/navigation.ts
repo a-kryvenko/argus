@@ -1,19 +1,21 @@
-export type NavigationItem = { href: string; title: string };
+import type { MenuIconName } from './MenuIcon';
+
+export type NavigationItem = { href: string; title: string; icon: MenuIconName };
 export type NavigationGroup = { title: string; items: NavigationItem[] };
 
 export const primaryNavigation: NavigationItem[] = [
-  { href: '/', title: 'Now' },
-  { href: '/conditions', title: 'Conditions & forecast' },
-  { href: '/aurora', title: 'Aurora' },
-  { href: '/accuracy', title: 'Accuracy' },
+  { href: '/', title: 'Now', icon: 'now' },
+  { href: '/conditions', title: 'Conditions & forecast', icon: 'conditions' },
+  { href: '/aurora', title: 'Aurora', icon: 'aurora' },
+  { href: '/accuracy', title: 'Accuracy', icon: 'accuracy' },
 ];
 
 // Reference examples of client assessments; /impacts itself has no page.
 export const impactsNavigation: NavigationGroup = {
   title: 'Impacts',
   items: [
-    { href: '/impacts/satellite-drag', title: 'Satellite drag' },
-    { href: '/impacts/power-grid', title: 'Power grid' },
+    { href: '/impacts/satellite-drag', title: 'Satellite drag', icon: 'satellite' },
+    { href: '/impacts/power-grid', title: 'Power grid', icon: 'powerGrid' },
   ],
 };
 
